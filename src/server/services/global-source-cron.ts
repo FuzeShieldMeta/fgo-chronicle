@@ -15,6 +15,7 @@ import { collectAnnouncementsWithAuthority } from "./global-announcement-collect
 import { createImportProgress, type ImportProgress } from "./import-progress";
 import { boundedGlobalExportLoader } from "./global-export-source";
 import type { GlobalSummonCatalogue } from "./global-summon-servants";
+import type { GlobalBannerInitializationReport } from "./global-banner-initialization";
 
 type Dependencies = {
   collectAtlas?: typeof collectGlobalCandidatesWithAuthority;
@@ -64,14 +65,27 @@ export async function collectGlobalSourcesWithAuthority(
     from.getTime() +
       (GLOBAL_SOURCE_LIMITS.maxRangeDays - 1) * MILLISECONDS_PER_DAY,
   );
-  const result = {
+  const result: {
+    atlas: { status: "success" | "failed"; inserted: number; examined: number };
+    publisher: {
+      status: "success" | "failed";
+      inserted: number;
+      examined: number;
+      coverageLimited: boolean;
+      publishedCount: number;
+      publishedBannerCount: number;
+      publicationFailures: number;
+      bannerCreation?: GlobalBannerInitializationReport;
+    };
+    publication: "official-dates" | "blocked";
+  } = {
     atlas: {
-      status: "failed" as "success" | "failed",
+      status: "failed",
       inserted: 0,
       examined: 0,
     },
     publisher: {
-      status: "failed" as "success" | "failed",
+      status: "failed",
       inserted: 0,
       examined: 0,
       coverageLimited: false,
@@ -79,7 +93,7 @@ export async function collectGlobalSourcesWithAuthority(
       publishedBannerCount: 0,
       publicationFailures: 0,
     },
-    publication: "official-dates" as "official-dates" | "blocked",
+    publication: "official-dates",
   };
   try {
     const load = boundedGlobalExportLoader();
@@ -158,6 +172,9 @@ export async function collectGlobalSourcesWithAuthority(
       publishedCount: publisher.publishedCount ?? 0,
       publishedBannerCount: publisher.publishedBannerCount ?? 0,
       publicationFailures: publisher.publicationFailures ?? 0,
+      ...("bannerCreation" in publisher && publisher.bannerCreation
+        ? { bannerCreation: publisher.bannerCreation }
+        : {}),
     };
   } catch (error) {
     result.publication = "blocked";

@@ -515,6 +515,280 @@ function summonSections(
   );
 }
 
+type SummonClaimScope = "ARTICLE" | "PICKUP" | "GENERAL_WARNING" | "UNRESOLVED";
+function summonFormatEvidence(
+  article: Node | undefined,
+  articleName: string,
+  lines: readonly string[],
+  unsupportedContexts: readonly string[],
+  sections: ReturnType<typeof summonSections>,
+) {
+  const normalize = (value: string) => value.replace(/\s+/gu, " ").trim();
+  const nodes = article ? walk(article) : [];
+  const order = new Map(nodes.map((node, index) => [node, index]));
+  const warningHeadings = nodes.filter(
+    (node) =>
+      attribute(node, "id") === "summonInfo" &&
+      "parentNode" in node &&
+      node.parentNode === article &&
+      /^Summon (?:Information|Info) (?:&|and) Warnings$/iu.test(
+        normalize(plainText(node).join(" ")),
+      ),
+  );
+  const warningHeading =
+    warningHeadings.length === 1 ? warningHeadings[0] : undefined;
+  const pickupIds = new Set(
+    sections.map((section) => section.sourceSectionId).filter(Boolean),
+  );
+  const scopeFor = (node: Node): SummonClaimScope => {
+    let ancestor: Node | null = node;
+    for (
+      let depth = 0;
+      ancestor &&
+      ancestor !== article &&
+      depth < GLOBAL_SUMMON_SECTION_LIMITS.maxScopeDepth;
+      depth++
+    ) {
+      if (
+        hasClass(ancestor, "servant_container") ||
+        pickupIds.has(attribute(ancestor, "id") ?? "")
+      )
+        return "PICKUP";
+      if (
+        warningHeading &&
+        order.get(node)! > order.get(warningHeading)! &&
+        "parentNode" in ancestor &&
+        ancestor.parentNode === article &&
+        (hasClass(ancestor, "attention_allred") ||
+          hasClass(ancestor, "attention_gray"))
+      )
+        return "GENERAL_WARNING";
+      ancestor = "parentNode" in ancestor ? ancestor.parentNode : null;
+    }
+    return ancestor && ancestor !== article ? "UNRESOLVED" : "ARTICLE";
+  };
+  const hasNamedOrIsoDate = (value: string) =>
+    /\d{4}[-/]\d|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d/iu.test(
+      value,
+    );
+  const hasShortDate = (value: string) => /\b\d{1,2}[/-]\d{1,2}\b/u.test(value);
+  const hasRelativeDay = (value: string) =>
+    /\b(?:today|tomorrow|tonight|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/iu.test(
+      value,
+    );
+  const hasCalendarDate = (value: string) =>
+    hasNamedOrIsoDate(value) || hasShortDate(value) || hasRelativeDay(value);
+  const hasScheduleClaim = (value: string) =>
+    /\b(?:schedule|correction|starts?|ends?|until|from|period|available)\b/iu.test(
+      value,
+    );
+  const negative =
+    /\b(?:not|never|cannot|except|unless|excluded|ineligible)\b|\b(?:can't|won't|isn't|aren't)\b/iu;
+  const ignoredCounterClauses = new Map<string, number>();
+  let counterClauseCount = 0;
+  const claims: {
+    scope: SummonClaimScope;
+    kind: string;
+    contentHash: string;
+    nodeIndex: number;
+  }[] = [];
+  const claimKeys = new Set<string>();
+  let claimLimitExceeded = false;
+  const record = (
+    scope: SummonClaimScope,
+    kind: string,
+    text: string,
+    node: Node,
+  ) => {
+    const contentHash = createHash("sha256").update(text).digest("hex");
+    const nodeIndex = order.get(node)!;
+    const key = `${scope}/${kind}/${nodeIndex}/${contentHash}`;
+    if (claimKeys.has(key)) return;
+    if (claims.length >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims) {
+      claimLimitExceeded = true;
+      return;
+    }
+    claimKeys.add(key);
+    claims.push({ scope, kind, contentHash, nodeIndex });
+  };
+  const declaredCounts: { servants: number; pickups: number }[] = [];
+  let standardElevenSummon = false,
+    freeQuartzAndTickets = false,
+    contradictoryFormat = false;
+  for (const node of nodes) {
+    if (!/^(?:p|h[1-6])$/u.test(node.nodeName)) continue;
+    const scope = scopeFor(node);
+    for (const sentence of normalize(plainText(node).join(" ")).split(
+      /(?<=[.!?])\s+/u,
+    )) {
+      if (sentence.length > LIMITS.maxContextCharacters) {
+        if (
+          /\b(?:summon|pickup|servants?|quartz|tickets?)\b|\d{1,2}:\d{2}/iu.test(
+            sentence,
+          )
+        )
+          claimLimitExceeded = true;
+        continue;
+      }
+      if (scope === "PICKUP" && [...sentence.matchAll(RANGE)].length)
+        record(scope, "PICKUP_PERIOD", sentence, node);
+      const ordinarySubject = /^(?:[-*]\s*)?(?:Each|Every) 11x Summon\b/iu.test(
+        sentence,
+      );
+      if (
+        (ordinarySubject && negative.test(sentence)) ||
+        (/\b(?:Free Saint Quartz|Summon Tickets)\b/iu.test(sentence) &&
+          /\b(?:cannot|excluded|ineligible)\b|\bnot (?:be )?(?:used|accepted|count|included|allowed|eligible|usable)|\bcan't\b/iu.test(
+            sentence,
+          ) &&
+          /\b(?:this|these) (?:Pickup )?Summons?\b/iu.test(sentence) &&
+          !/\b(?:1x|once a day|Story Summon|Friend Point Summon)\b/iu.test(
+            sentence,
+          ))
+      ) {
+        contradictoryFormat = true;
+        record(scope, "CONFLICTING_FORMAT", sentence, node);
+      }
+      const clocks = [...sentence.matchAll(/\b\d{1,2}:\d{2}\b/gu)];
+      const reset = /\b(?:reset|resets|resetting)\b/iu.test(sentence);
+      const daily = /\b(?:each day|every day|daily)\b/iu.test(sentence);
+      const paidCounter =
+        /^(?:[-*]\s*)?(?:The\s+)?(?:count for (?:the\s+)?)?["“]?1x Summon["”]? for (?:one|1) Paid Saint Quartz\b/iu.test(
+          sentence,
+        );
+      const pickupExample =
+        /^For (?:example|instance),?\b/iu.test(sentence) &&
+        /\bDaily Pickup Summon\b/iu.test(sentence) &&
+        /\bSummon Count\b/iu.test(sentence);
+      if (
+        scope === "GENERAL_WARNING" &&
+        clocks.length === 1 &&
+        reset &&
+        daily &&
+        (paidCounter || pickupExample) &&
+        !hasCalendarDate(sentence) &&
+        !hasScheduleClaim(sentence) &&
+        !negative.test(sentence)
+      ) {
+        if (counterClauseCount >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims)
+          claimLimitExceeded = true;
+        else {
+          ignoredCounterClauses.set(
+            sentence,
+            (ignoredCounterClauses.get(sentence) ?? 0) + 1,
+          );
+          counterClauseCount++;
+        }
+        record(scope, "COUNTER_CLOCK", sentence, node);
+      }
+      if (scope === "PICKUP" || scope === "UNRESOLVED") continue;
+      if (
+        !negative.test(sentence) &&
+        !/\b(?:if|may|might|could|provided|when|only|example|instance)\b/iu.test(
+          sentence,
+        ) &&
+        /^(?:[-*]\s*)?(?:Each|Every) 11x Summon (?:is guaranteed to (?:include|contain)|guarantees)\b/iu.test(
+          sentence,
+        ) &&
+        /\b(?:one|1) ★4 \(SR\) or (?:above|higher) card\b/iu.test(sentence) &&
+        /\b(?:one|1) ★3 \(R\) or (?:above|higher) Servant\b/iu.test(sentence)
+      ) {
+        standardElevenSummon = true;
+        record(scope, "ORDINARY_GUARANTEE", sentence, node);
+      }
+      if (
+        !negative.test(sentence) &&
+        !/\b(?:if|unless|except|only|provided|when|example|instance)\b/iu.test(
+          sentence,
+        ) &&
+        /\bPaid Saint Quartz\b/iu.test(sentence) &&
+        /\bFree Saint Quartz\b/iu.test(sentence) &&
+        /\bSummon Tickets\b/iu.test(sentence) &&
+        /\b(?:are all included|all count|can be used|are accepted)\b/iu.test(
+          sentence,
+        ) &&
+        /\b(?:Summon Count|(?:these|this|the) (?:Pickup )?Summons?)\b/iu.test(
+          sentence,
+        )
+      ) {
+        freeQuartzAndTickets = true;
+        record(scope, "SUMMON_CURRENCIES", sentence, node);
+      }
+      if (
+        scope === "ARTICLE" &&
+        !negative.test(sentence) &&
+        !/\b(?:if|at least|up to|more than|less than|approximately|example|instance)\b/iu.test(
+          sentence,
+        ) &&
+        /\b(?:will be|are) featured\b/iu.test(sentence)
+      ) {
+        for (const match of sentence.matchAll(
+          /(\d+) Servants\b[^.!?]*?\b(?:in|across) (\d+) Pickup Summons?\b/giu,
+        )) {
+          if (
+            declaredCounts.length >=
+            GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims
+          ) {
+            claimLimitExceeded = true;
+            break;
+          }
+          declaredCounts.push({
+            servants: Number(match[1]),
+            pickups: Number(match[2]),
+          });
+          record(scope, "DECLARED_PICKUPS", sentence, node);
+        }
+      }
+    }
+  }
+  const withoutCounterClauses = (value: string) => {
+    let remaining = normalize(value);
+    for (const [clause, occurrences] of ignoredCounterClauses)
+      for (let occurrence = 0; occurrence < occurrences; occurrence++)
+        remaining = remaining.replace(clause, "");
+    return remaining;
+  };
+  const unresolvedCalendar = (value: string) =>
+    hasNamedOrIsoDate(value) ||
+    /\d{1,2}:\d{2}/u.test(value) ||
+    (hasScheduleClaim(value) && (hasShortDate(value) || hasRelativeDay(value)));
+  const sourceText = normalize(lines.join(" "));
+  const scheduleText = withoutCounterClauses(sourceText);
+  const formatText = `${articleName} ${sourceText}`;
+  const formatScheduleText = `${articleName} ${scheduleText}`;
+  return {
+    claims,
+    claimLimitExceeded,
+    declaredCounts,
+    standardElevenSummon,
+    freeQuartzAndTickets,
+    contradictoryFormat,
+    unresolvedDates:
+      unsupportedContexts.some(
+        (context) =>
+          context.length >= LIMITS.maxContextCharacters ||
+          unresolvedCalendar(withoutCounterClauses(context)),
+      ) ||
+      unresolvedCalendar(scheduleText.replace(RANGE, "")) ||
+      (hasScheduleClaim(articleName) && unresolvedCalendar(articleName)),
+    restricted:
+      /\b(?:GSSR|Destiny Order|paid[- ]only|paid Saint Quartz only|only (?:with |using )?paid Saint Quartz|requires? paid Saint Quartz)\b|guaranteed ★5 \(SSR\) Servant Summon/iu.test(
+        formatText,
+      ),
+    rotating:
+      /\bdaily (?:rotating |rotation )?pickup\b/iu.test(formatScheduleText) ||
+      formatScheduleText
+        .split(/[.!?]/u)
+        .some(
+          (sentence) =>
+            /\bpickup (?:lineup|servants?)\b/iu.test(sentence) &&
+            /\b(?:rotates?|rotation|changes? (?:daily|each day))\b/iu.test(
+              sentence,
+            ),
+        ),
+  };
+}
+
 export function parsePublisherAnnouncement(
   body: string,
   sourceUrl: string,
@@ -707,6 +981,13 @@ export function parsePublisherAnnouncement(
     ...(pickups.length
       ? {
           summonSections: pickups,
+          summonFormatEvidence: summonFormatEvidence(
+            article,
+            name,
+            lines,
+            unsupportedDateContexts,
+            pickups,
+          ),
           relatedArticleUrls: [...relatedArticleUrls]
             .sort()
             .slice(0, LIMITS.maxRelatedArticles),

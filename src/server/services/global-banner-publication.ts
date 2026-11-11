@@ -12,7 +12,11 @@ import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
 import { bannerIdentitySnapshotInclude } from "./banner-source-identity";
 import { importBannerDataset } from "./banner-import";
 import { bannerDatasetSchema } from "./banner-dataset";
-import { lockSourcePublicationAuthority } from "./global-source-authority";
+import {
+  lockSourcePublicationAuthority,
+  requireSourceAuthority,
+  type GlobalSourceAuthority,
+} from "./global-source-authority";
 import { effectiveBanner, eventIsHidden } from "./effective-schedule";
 import { announcementEventTypes } from "./global-announcement-match";
 import { verifiedAtlasAlias } from "./global-announcement-alias";
@@ -22,6 +26,7 @@ import {
 } from "./global-announcement-parser";
 import {
   bindGlobalSummonCatalogue,
+  automaticGlobalSummonIssues,
   resolveGlobalSummonServants,
   type GlobalSummonCatalogue,
 } from "./global-summon-servants";
@@ -473,11 +478,21 @@ export async function previewGlobalBannerPublication(
 
 export async function publishGlobalBannerSources(
   database: PrismaClient,
-  actorId: string,
+  authorization: string | GlobalSourceAuthority,
   article: Article,
   catalogue: GlobalSummonCatalogue,
   rawAcceptance: unknown,
 ) {
+  if (typeof authorization !== "string") {
+    await requireSourceAuthority(database, authorization);
+    if (automaticGlobalSummonIssues(article).length)
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Automatic Global pickup evidence requires review.",
+      });
+  }
+  const actorId =
+    typeof authorization === "string" ? authorization : authorization.actorId;
   const { reason, expectedDatabaseFingerprint, ...review } =
     globalBannerAcceptanceSchema.parse(rawAcceptance);
   const initial = await previewGlobalBannerPublication(
@@ -499,7 +514,7 @@ export async function publishGlobalBannerSources(
   if (!dataset.banners.length) {
     return database.$transaction(
       async (tx) => {
-        await lockSourcePublicationAuthority(tx, actorId);
+        await lockSourcePublicationAuthority(tx, authorization);
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('global-source-candidates'))::text`;
         const plan = await publicationPlan(tx, article, catalogue, review);
         if (plan.rows.some((row) => row.status !== "UNCHANGED"))
@@ -518,7 +533,7 @@ export async function publishGlobalBannerSources(
   await importBannerDataset(
     database,
     dataset,
-    (tx) => lockSourcePublicationAuthority(tx, actorId),
+    (tx) => lockSourcePublicationAuthority(tx, authorization),
     {
       beforeWrite: async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "EventFamily" WHERE "id" IN (SELECT "familyId" FROM "Event" WHERE "id"=${review.eventId}) FOR UPDATE`;
@@ -597,6 +612,9 @@ export async function publishGlobalBannerSources(
                 rosterEvidenceHash: row.selected.rosterEvidenceHash,
                 completeRoster: true,
                 standardRates: true,
+                ...(typeof authorization !== "string"
+                  ? { automaticPolicyRevision: LIMITS.automaticPolicyRevision }
+                  : {}),
                 databaseFingerprint: initial.databaseFingerprint,
               }),
             ) as Prisma.InputJsonValue,

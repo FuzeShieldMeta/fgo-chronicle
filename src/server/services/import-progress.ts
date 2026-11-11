@@ -13,6 +13,7 @@ type Stage =
   | "maintenance_compensation"
   | "reviewed_family_timing"
   | "jp_banner_initialization"
+  | "global_banner_creation"
   | "jp_fandom"
   | "atlas_global"
   | "atlas_global_recent"

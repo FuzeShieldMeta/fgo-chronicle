@@ -21,6 +21,7 @@ import {
   bindGlobalSummonCatalogue,
   type GlobalSummonCatalogue,
 } from "./global-summon-servants";
+import { initializeGlobalBannerSources } from "./global-banner-initialization";
 import { loadPublisherAnnouncements } from "./global-announcement-source";
 import {
   assessAnnouncementArticle,
@@ -118,6 +119,9 @@ export function announcementCandidateRows(
       const snapshot = {
         ...period,
         ...(pickupSection ? { pickupSection } : {}),
+        ...(pickupSection
+          ? { summonFormatEvidence: article.summonFormatEvidence }
+          : {}),
         articleName: article.name,
         parserRevision: GLOBAL_ANNOUNCEMENT_LIMITS.parserRevision,
         targetEventId: null,
@@ -538,6 +542,8 @@ export async function collectAnnouncementsWithAuthority(
             publishedCount: 0,
             publishedBannerCount: 0,
             publicationFailures: 0,
+            events,
+            assessedRecords,
           };
         const result = await tx.globalEventCandidate.createMany({
           data: assessedRecords,
@@ -648,14 +654,18 @@ async function publishStoredAnnouncements(
     events: AnnouncementMatchEvent[];
     assessedRecords: Prisma.GlobalEventCandidateCreateManyInput[];
   },
-  execution: { allowPublication?: boolean },
+  execution: {
+    allowPublication?: boolean;
+    dryRun?: boolean;
+    servantCatalogue?: GlobalSummonCatalogue;
+  },
   progress: ImportProgress,
 ) {
   let publishedCount = 0;
   let publishedBannerCount = 0;
   let publicationFailures = 0;
   const proposals =
-    execution.allowPublication === false
+    execution.allowPublication === false || execution.dryRun
       ? []
       : report.articles.flatMap((article) => {
           const matches = assessAnnouncementArticle(article, stored.events);
@@ -767,6 +777,7 @@ async function publishStoredAnnouncements(
   }
   if (
     execution.allowPublication !== false &&
+    !execution.dryRun &&
     report.articles.some((article) =>
       article.periods.some(
         (period) => period.kind === "SUMMON" && period.issues.length === 0,
@@ -821,6 +832,23 @@ async function publishStoredAnnouncements(
       }
     }
   }
+  const bannerCreation = report.articles.some(
+    (article) =>
+      (article.summonSections?.length ?? 0) > 0 ||
+      article.periods.some((period) => period.kind === "SUMMON"),
+  )
+    ? await progress.stage("global_banner_creation", () =>
+        initializeGlobalBannerSources(
+          database,
+          authority,
+          report.articles,
+          execution.servantCatalogue,
+          execution,
+        ),
+      )
+    : undefined;
+  publishedBannerCount += bannerCreation?.created ?? 0;
+  publicationFailures += bannerCreation?.failures ?? 0;
   return {
     inserted: stored.inserted,
     examined: stored.examined,
@@ -829,5 +857,6 @@ async function publishStoredAnnouncements(
     publishedCount,
     publishedBannerCount,
     publicationFailures,
+    ...(bannerCreation ? { bannerCreation } : {}),
   };
 }

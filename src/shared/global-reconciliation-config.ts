@@ -42,7 +42,7 @@ export const GLOBAL_ANNOUNCEMENT_LIMITS = {
   maxContextCharacters: 1_200,
   maxTitleCharacters: 500,
   maxArticlePathCharacters: 160,
-  parserRevision: 5,
+  parserRevision: 7,
   fetchTimeoutMs: 15_000,
   collectionTimeoutMs: 45_000,
   maxArticles: 30,
@@ -52,11 +52,13 @@ export const GLOBAL_ANNOUNCEMENT_LIMITS = {
 
 export const GLOBAL_SUMMON_SECTION_LIMITS = {
   maxMembers: 100,
+  maxFormatClaims: 100,
   maxLabelCharacters: 200,
   maxScopeDepth: 24,
 } as const;
 
 export const GLOBAL_BANNER_PUBLICATION_LIMITS = {
+  automaticPolicyRevision: 1,
   maxBindings: 100,
   maxTargets: 1_000,
   maxIdentifierCharacters: 100,

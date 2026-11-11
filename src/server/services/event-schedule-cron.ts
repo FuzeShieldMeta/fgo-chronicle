@@ -213,6 +213,7 @@ export async function handleEventScheduleCron(
         : report.totals.warningCount > 0 ||
             !cacheWarmed ||
             globalSources.publisher.coverageLimited ||
+            (globalSources.publisher.bannerCreation?.held.length ?? 0) > 0 ||
             maintenance.coverageLimited ||
             maintenance.unresolved > 0 ||
             bannerFamilyTiming.held.length > 0 ||
