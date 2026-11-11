@@ -6,6 +6,13 @@ import {
 import { storyChapters, type StoryChapter } from "../_lib/story-progress";
 
 import Image from "next/image";
+import { BannerCampaignDetails } from "./banner-campaign-details";
+import {
+  groupTimelineCampaigns,
+  pickupPlanningDay,
+  type CampaignEntry,
+  type CampaignPickup,
+} from "../_lib/banner-campaign";
 import { RailServantThumbnails } from "./rail-servant-thumbnails";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import {
@@ -44,7 +51,10 @@ import type { TimelineAccountUser } from "~/app/timeline/_components/timeline-ac
 import { TimelineAccountDetails } from "~/app/timeline/_components/timeline-account-details";
 import { TimelineMethodologyDetails } from "./timeline-methodology";
 import { TimelinePanelHeader } from "./timeline-panel-header";
-import { formatCalendarDay } from "../_lib/schedule-date";
+import {
+  scheduleStatusNames as statusNames,
+  formatCalendarDay,
+} from "../_lib/schedule-date";
 import {
   TimelineSettingsDetails,
   useTimelineSettings,
@@ -117,18 +127,12 @@ import type { RouterOutputs } from "~/trpc/react";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 type TimelineWindow = PublicTimelineWindow;
-type LedgerEntry = TimelineEntry & ScheduleInterval;
+type LedgerEntry = CampaignEntry & ScheduleInterval;
 
 const categoryNames = {
   EVENT: "Events",
   SUMMONING_CAMPAIGN: "Summoning campaigns",
   INCOME_SOURCE: "Income sources",
-} as const;
-
-const statusNames = {
-  OFFICIAL: "Official",
-  CURATED: "Curated",
-  PROJECTED: "Projected",
 } as const;
 
 type LocalCalendar = {
@@ -163,7 +167,7 @@ function dateLabel(dayKey: string, formatter: Intl.DateTimeFormat) {
   };
 }
 
-function intervalLabel(entry: TimelineEntry, timeZone: string) {
+function intervalLabel(entry: CampaignEntry, timeZone: string) {
   const start = calendarDayKey(
     entry.startsAt,
     entry.startsAtPrecision,
@@ -185,7 +189,7 @@ function intervalLabel(entry: TimelineEntry, timeZone: string) {
           ", ",
         )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
     : "";
-  return `${entry.name}. ${statusNames[entry.status]}. ${start} to ${end}.${featured}`;
+  return `${entry.name}.${entry.pickups ? ` ${entry.pickups.length} pickups.` : ""} ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
 
 function Rail({
@@ -301,6 +305,7 @@ function Rail({
           ) : null}
           <span ref={labelTitleRef} className="timeline-rail-name-text">
             {entry.name}
+            {entry.pickups ? ` · ${entry.pickups.length} pickups` : ""}
           </span>
           {entry.kind === "BANNER" && entry.featuredServants?.length ? (
             <RailServantThumbnails
@@ -349,8 +354,26 @@ function CategoryRow({
           <Rail
             key={entry.key}
             entry={entry}
-            selected={entry.key === selectedKey}
-            marker={markers.get(entry.key)}
+            selected={
+              entry.key === selectedKey ||
+              Boolean(
+                entry.pickups?.some((pickup) => pickup.key === selectedKey),
+              )
+            }
+            marker={
+              entry.pickups?.some((pickup) => markers.has(pickup.key))
+                ? entry.pickups.reduce<PersonalChangeMarker>(
+                    (combined, pickup) => {
+                      const marker = markers.get(pickup.key);
+                      return {
+                        reward: combined.reward || Boolean(marker?.reward),
+                        summon: combined.summon || Boolean(marker?.summon),
+                      };
+                    },
+                    { reward: false, summon: false },
+                  )
+                : markers.get(entry.key)
+            }
             timeZone={timeZone}
             onSelect={onSelect}
             onShowTooltip={onShowTooltip}
@@ -739,10 +762,15 @@ function TimelineScheduleContent({
     };
   }, []);
 
+  const displayEntries = useMemo(
+    () => groupTimelineCampaigns(entries),
+    [entries],
+  );
+
   const view = useMemo(() => {
     const endDay = loadedTimeline.throughDay;
     const days = calendarDays(calendar.today, endDay);
-    const scheduleEntries = entries.filter(
+    const scheduleEntries = displayEntries.filter(
       (entry) => entry.category !== "INCOME_SOURCE",
     );
     const layouts = layoutSchedule(scheduleEntries as LedgerEntry[], {
@@ -766,7 +794,7 @@ function TimelineScheduleContent({
   }, [
     catalogue,
     calendar,
-    entries,
+    displayEntries,
     incomeContributions,
     playerProfile,
     rewardPreferences,
@@ -809,12 +837,50 @@ function TimelineScheduleContent({
   );
 
   const selectedEntry = useMemo(
-    () => entries.find((entry) => entry.key === selectedKey) ?? null,
-    [entries, selectedKey],
+    () =>
+      displayEntries.find(
+        (entry) =>
+          entry.key === selectedKey ||
+          entry.pickups?.some((pickup) => pickup.key === selectedKey),
+      ) ?? null,
+    [displayEntries, selectedKey],
   );
   const selectedIncomeCell = selectedIncomeKey
     ? (view.incomeCells.get(selectedIncomeKey) ?? null)
     : null;
+
+  async function openPickupPlan(pickup: CampaignPickup, servantId?: number) {
+    const day = pickupPlanningDay(
+      pickup,
+      calendar.today,
+      scheduleEndDay,
+      calendar.timeZone,
+    );
+    if (!day) return false;
+    if (day > loadedTimeline.throughDay) {
+      entryNavigationRef.current?.abort();
+      const controller = new AbortController();
+      entryNavigationRef.current = controller;
+      try {
+        const { fetched } = await loadThroughDay(day, controller);
+        if (controller.signal.aborted) return false;
+        setLoadedWindows((current) => {
+          const next = new Map(current);
+          for (const window of fetched) next.set(window.index, window);
+          return next;
+        });
+      } catch {
+        if (!controller.signal.aborted) setTimelineLoadError(true);
+        return false;
+      }
+    }
+    setSelectedDayBannerId(pickup.id);
+    setSelectedDaySessionId(null);
+    setSelectedDayServantId(servantId ?? null);
+    setSelectedKey(null);
+    setSelectedDay(day);
+    return true;
+  }
 
   function saveProfile(profile: PlayerForecastProfile) {
     setPlayerProfile(profile);
@@ -1207,6 +1273,10 @@ function TimelineScheduleContent({
                   : selectedEntry
                     ? `entry:${selectedEntry.key}`
                     : "placeholder";
+  useEffect(
+    () => () => entryNavigationRef.current?.abort(),
+    [detailsSelectionKey, selectedKey],
+  );
   const detailsHeadingId = settingsPanelOpen
     ? "timeline-settings-heading"
     : changesPanelOpen
@@ -1792,6 +1862,25 @@ function TimelineScheduleContent({
               }}
               onClose={() => setSelectedIncomeKey(null)}
             />
+          ) : selectedEntry?.kind === "BANNER" && selectedEntry.pickups ? (
+            <BannerCampaignDetails
+              key={selectedKey}
+              entry={selectedEntry}
+              timeZone={calendar.timeZone}
+              onPlan={openPickupPlan}
+              today={calendar.today}
+              endDay={scheduleEndDay}
+              onClose={closeActiveDetails}
+              selectedKey={selectedKey}
+              onBack={
+                searchResultKey === selectedKey
+                  ? () => {
+                      setSelectedKey(null);
+                      setSearchPanelOpen(true);
+                    }
+                  : undefined
+              }
+            />
           ) : selectedEntry ? (
             <TimelineEntryDetails
               key={selectedEntry.key}
@@ -1816,37 +1905,7 @@ function TimelineScheduleContent({
               }
               onPlanSummons={
                 selectedEntry.kind === "BANNER"
-                  ? (servantId) => {
-                      const starts = calendarDayKey(
-                        selectedEntry.startsAt,
-                        selectedEntry.startsAtPrecision,
-                        calendar.timeZone,
-                      );
-                      const ends = selectedEntry.endsAt
-                        ? calendarDayKey(
-                            selectedEntry.endsAt,
-                            selectedEntry.endsAtPrecision ?? "EXACT",
-                            calendar.timeZone,
-                          )
-                        : starts;
-                      const preferredDay =
-                        calendar.today >= starts && calendar.today <= ends
-                          ? calendar.today
-                          : starts;
-                      const firstDay = view.days[0] ?? preferredDay;
-                      const lastDay = view.days.at(-1) ?? preferredDay;
-                      const day =
-                        preferredDay < firstDay
-                          ? firstDay
-                          : preferredDay > lastDay
-                            ? lastDay
-                            : preferredDay;
-                      setSelectedDayBannerId(selectedEntry.id);
-                      setSelectedDaySessionId(null);
-                      setSelectedDayServantId(servantId ?? null);
-                      setSelectedKey(null);
-                      setSelectedDay(day);
-                    }
+                  ? (servantId) => openPickupPlan(selectedEntry, servantId)
                   : undefined
               }
               onClose={closeActiveDetails}

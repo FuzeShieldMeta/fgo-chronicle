@@ -2,6 +2,7 @@ import storyChapters from "~/data/story-chapters.json";
 import { plannerChangesLimits } from "~/shared/planner-changes";
 import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
+import { verifiedBannerCampaign } from "~/server/services/banner-campaign";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import superjson from "superjson";
@@ -170,6 +171,7 @@ const bannerSelect = {
           id: true,
           name: true,
           rarity: true,
+          className: true,
           faceId: true,
           thumbnailPath: true,
           atlasNaAvailable: true,
@@ -178,6 +180,13 @@ const bannerSelect = {
     },
     orderBy: { servantId: "asc" },
   },
+  sourcePublication: {
+    select: { sourceKey: true, ownedFields: true, articleContentHash: true },
+  },
+  sourceIdentities: {
+    select: { sourceKey: true, sourceUrl: true, articleContentHash: true },
+  },
+  _count: { select: { summonLineups: true } },
   dateOverlay: publicBannerDateOverlaySelect,
   id: true,
   name: true,
@@ -510,6 +519,48 @@ async function queryTimelineList(
       : Promise.resolve([]),
   ]);
 
+  const completeBanners = new Map(banners.map((banner) => [banner.id, banner]));
+  const campaignMembership = new Map<string, string>();
+  const campaignSources = new Map<
+    string,
+    { familyId: string; sourceUrl: string }
+  >();
+  for (const banner of banners) {
+    if (!overlapsRange(effectiveBanner(banner), input.from, input.to)) continue;
+    const key = verifiedBannerCampaign(banner);
+    if (key && banner.family && banner.sourceUrl) {
+      campaignMembership.set(banner.id, key);
+      campaignSources.set(key, {
+        familyId: banner.family.id,
+        sourceUrl: banner.sourceUrl,
+      });
+    }
+  }
+  const campaignKeys = new Set(campaignSources.keys());
+  if (campaignKeys.size && !input.servantId && !input.statuses) {
+    const members = await database.banner.findMany({
+      relationLoadStrategy: "join",
+      where: {
+        hidden: false,
+        OR: [...campaignSources.values()],
+        sourceRegion: "NA",
+        sourcePublication: { is: { ownedFields: { has: "ROSTER" } } },
+      },
+      select: bannerSelect,
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: timelineSchedule.maximumCampaignPickups + 1,
+    });
+    if (members.length > timelineSchedule.maximumCampaignPickups)
+      campaignKeys.clear();
+    for (const member of members) {
+      const key = verifiedBannerCampaign(member);
+      if (key && campaignKeys.has(key)) {
+        completeBanners.set(member.id, member);
+        campaignMembership.set(member.id, key);
+      }
+    }
+  }
+
   return [
     ...events
       .filter((event) => !eventIsHidden(event))
@@ -528,28 +579,52 @@ async function queryTimelineList(
         confidence: null,
         sourceLastCheckedAt: event.lastSyncedAt,
       })),
-    ...banners
-      .map((banner) => effectiveBanner(banner))
+    ...[...completeBanners.values()]
+      .map((banner) => {
+        const campaignKey = campaignMembership.get(banner.id);
+        return {
+          ...effectiveBanner(banner),
+          campaignKey:
+            !input.servantId &&
+            !input.statuses &&
+            campaignKey &&
+            campaignKeys.has(campaignKey)
+              ? campaignKey
+              : null,
+        };
+      })
       .filter(
         (banner) =>
-          overlapsRange(banner, input.from, input.to) &&
+          (overlapsRange(banner, input.from, input.to) ||
+            (banner.campaignKey !== null &&
+              campaignKeys.has(banner.campaignKey))) &&
           (!input.statuses || input.statuses.includes(banner.status)),
       )
-      .map(({ featured, ...banner }) => ({
-        ...banner,
-        ...({
-          featuredServants: (featured ?? []).map(({ servant }) =>
-            withServantThumbnail(servant),
-          ),
-        } as {
-          featuredServants?: FeaturedServant[];
+      .map(
+        ({
+          featured,
+          sourcePublication: _publication,
+          sourceIdentities: _identities,
+          _count: _counts,
+          campaignKey,
+          ...banner
+        }) => ({
+          ...banner,
+          campaignKey,
+          ...({
+            featuredServants: (featured ?? []).map(({ servant }) =>
+              withServantThumbnail(servant),
+            ),
+          } as {
+            featuredServants?: FeaturedServant[];
+          }),
+          family: banner.family ? effectiveFamily(banner.family) : null,
+          key: `banner:${banner.id}`,
+          kind: "BANNER" as const,
+          category: "SUMMONING_CAMPAIGN" as const,
+          confidence: null,
         }),
-        family: banner.family ? effectiveFamily(banner.family) : null,
-        key: `banner:${banner.id}`,
-        kind: "BANNER" as const,
-        category: "SUMMONING_CAMPAIGN" as const,
-        confidence: null,
-      })),
+      ),
   ].sort(compareTimelineEntries);
 }
 
@@ -661,7 +736,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v5"],
+  ["timeline-list-v6"],
   publicTimelineCacheOptions,
 );
 
@@ -675,7 +750,7 @@ const cachedIncomePayload = unstable_cache(
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineWindow(db, input)),
-  ["timeline-window-v7"],
+  ["timeline-window-v8"],
   publicTimelineCacheOptions,
 );
 

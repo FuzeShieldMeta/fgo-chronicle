@@ -20,15 +20,10 @@ import { ServantIdentity } from "./servant-thumbnail";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
+  scheduleStatusNames as statuses,
   formatCalendarDay,
   formatSearchAvailability,
 } from "../_lib/schedule-date";
-
-const statuses = {
-  OFFICIAL: "Official",
-  CURATED: "Curated",
-  PROJECTED: "Projected",
-};
 
 export type TimelineSearchState = { query: string; expanded: string[] };
 

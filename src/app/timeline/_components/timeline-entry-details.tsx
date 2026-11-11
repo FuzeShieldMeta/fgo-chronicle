@@ -19,6 +19,7 @@ import {
 } from "~/app/timeline/_lib/reward-preferences";
 import type { PlayerForecastProfile } from "~/app/timeline/_lib/player-forecast";
 import {
+  scheduleStatusNames as statusNames,
   formatCalendarDay,
   formatScheduleDate,
 } from "~/app/timeline/_lib/schedule-date";
@@ -33,12 +34,6 @@ import {
 import { api, type RouterOutputs } from "~/trpc/react";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
-
-const statusNames = {
-  OFFICIAL: "Official",
-  CURATED: "Curated",
-  PROJECTED: "Projected",
-} as const;
 
 function formatType(value: string) {
   return value
@@ -552,6 +547,14 @@ export function TimelineEntryDetails({
       {data?.kind === "BANNER" ? (
         <section className="timeline-detail-section">
           <h3>Featured Servants</h3>
+          {data.featured.length >= timelineLayout.servantRosterFilterMinimum &&
+          data.summonLineups.length === 0 &&
+          data.sourceRegion === "JP_PROJECTED" ? (
+            <p>
+              Individual pickup periods are not recorded. Check the announcement
+              before planning.
+            </p>
+          ) : null}
           {data.featured.length > 0 ? (
             <FeaturedServantList
               featured={data.featured}

@@ -1912,6 +1912,74 @@ button {
   gap: 16px;
 }
 
+.timeline-roster-filters {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.timeline-roster-filters :is(input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--timeline-control-height);
+  padding: 8px;
+  border: 1px solid var(--md-outline);
+  border-radius: 4px;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+}
+
+.timeline-roster-filter-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.timeline-roster-filter-selects label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-roster-filter-summary,
+.timeline-campaign-pickup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timeline-campaign-dates,
+.timeline-campaign-pickups p {
+  overflow-wrap: anywhere;
+}
+
+.timeline-campaign-pickups {
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-detail-section .timeline-campaign-pickups > li {
+  display: block;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--md-outline-variant);
+  border-radius: 0;
+  background: transparent;
+}
+
+.timeline-campaign-pickups h4 {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.timeline-campaign-pickups > li[data-focused="true"] {
+  border-inline-start: 3px solid var(--md-primary);
+  padding-inline-start: 12px;
+}
+
 .timeline-servant-group h4 {
   margin: 0 0 6px;
   color: var(--md-on-surface-variant);
