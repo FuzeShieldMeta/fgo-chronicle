@@ -27,6 +27,41 @@ const syncReportSchema = z.object({
     registered: stageCount,
     initialized: stageCount,
     unchanged: stageCount,
+    sourceCampaigns: z
+      .object({
+        status: z.enum(["success", "failed"]),
+        failedCampaign: z.string().nullable(),
+        passes: stageCount,
+        converged: z.boolean(),
+        examined: stageCount,
+        created: stageCount,
+        adopted: stageCount,
+        updated: stageCount,
+        unchanged: stageCount,
+        wouldChange: stageCount,
+        held: z
+          .array(
+            z.object({
+              sourceUrl: z.string(),
+              sectionId: z.string().nullable(),
+              issues: z.array(z.string()),
+            }),
+          )
+          .max(BANNER_SYNC_LIMITS.maxBanners),
+      })
+      .optional(),
+    campaignAssociations: z
+      .object({
+        campaignChanges: stageCount.optional(),
+        examined: stageCount,
+        changed: stageCount,
+        unchanged: stageCount,
+        wouldChange: stageCount.optional(),
+        held: z
+          .array(z.object({ sourceUrl: z.string(), reason: z.string() }))
+          .max(BANNER_SYNC_LIMITS.maxBanners),
+      })
+      .optional(),
     inspectedArticles: stageCount,
     discoveryLimited: z.boolean(),
     held: z
@@ -46,11 +81,13 @@ const syncReportSchema = z.object({
       .optional(),
   }),
   banners: z.object({
-    status: z.literal("success"),
-    examined: stageCount,
-    imported: stageCount,
-    changedBanners: stageCount,
-    servants: stageCount,
+    status: z.enum(["success", "failed"]),
+    source: z.literal("announcements"),
+    wouldChange: stageCount,
+    created: stageCount,
+    adopted: stageCount,
+    updated: stageCount,
+    unchanged: stageCount,
   }),
   servants: z.object({
     status: z.enum(["success", "failed"]),
@@ -107,8 +144,6 @@ type CronDependencies = Pick<
   | "syncImages"
   | "syncMaintenance"
   | "syncBannerFamilies"
-  | "downloadBanners"
-  | "importBanners"
   | "initializeJpBanners"
   | "collectJpBannerSources"
 > & {
@@ -179,8 +214,6 @@ export async function handleEventScheduleCron(
         syncImages: dependencies.syncImages,
         syncMaintenance: dependencies.syncMaintenance,
         syncBannerFamilies: dependencies.syncBannerFamilies,
-        downloadBanners: dependencies.downloadBanners,
-        importBanners: dependencies.importBanners,
         initializeJpBanners: dependencies.initializeJpBanners,
         collectJpBannerSources: dependencies.collectJpBannerSources,
       },
