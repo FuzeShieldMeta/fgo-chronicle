@@ -1907,7 +1907,6 @@ button {
 }
 
 .timeline-featured-servants {
-  container-type: inline-size;
   display: grid;
   gap: 16px;
 }
@@ -1943,18 +1942,12 @@ button {
   min-width: 0;
 }
 
-.timeline-roster-filter-summary,
-.timeline-campaign-pickup-actions {
+.timeline-roster-filter-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.timeline-campaign-dates,
-.timeline-campaign-pickups p {
-  overflow-wrap: anywhere;
 }
 
 .timeline-campaign-pickups {
@@ -1971,13 +1964,26 @@ button {
 }
 
 .timeline-campaign-pickups h4 {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
+  font-size: var(--timeline-type-body);
+  font-weight: 650;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .timeline-campaign-pickups > li[data-focused="true"] {
-  border-inline-start: 3px solid var(--md-primary);
-  padding-inline-start: 12px;
+  outline: 2px solid var(--md-primary);
+  outline-offset: 4px;
+}
+
+.timeline-pickup-roster {
+  margin-top: 16px;
+}
+
+.timeline-pickup-source {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: var(--timeline-type-label);
 }
 
 .timeline-servant-group h4 {
@@ -2005,52 +2011,101 @@ button {
 
 .timeline-detail-section .timeline-servant-group li[data-plannable="true"] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
 }
 
-.timeline-detail-section .timeline-servant-group li[data-plannable="true"] > .timeline-servant-link {
+.timeline-detail-section
+  .timeline-servant-group
+  li[data-plannable="true"]
+  > .timeline-servant-link {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: 12px 0;
+}
+
+.timeline-detail-section
+  .timeline-servant-group
+  li[data-plannable="true"]
+  .timeline-servant-description {
+  overflow-wrap: break-word;
+}
+
+.timeline-servant-schedule {
+  grid-column: 2;
+  min-width: 0;
+  margin-block: 6px 4px;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-label);
+}
+
+.timeline-detail-section .timeline-servant-periods {
+  display: grid;
+  gap: 6px;
+}
+
+.timeline-detail-section .timeline-servant-periods > li {
+  display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--timeline-type-label);
+  line-height: 1.5;
+}
+
+.timeline-servant-periods .timeline-status-chip {
+  min-height: 20px;
+  padding-inline: 6px;
+  font-size: var(--timeline-type-dense);
+}
+
+.timeline-servant-actions,
+.timeline-campaign-pickup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  width: min(100%, calc(2 * var(--timeline-decision-action-min-width) + 8px));
+  padding-block: 0 12px;
 }
 
 .timeline-servant-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: end;
-  min-width: 0;
-  gap: 4px;
-  padding-block: 6px;
+  grid-column: 2;
+  justify-self: start;
 }
 
-.timeline-servant-actions .timeline-servant-plan-button {
-  min-width: var(--timeline-control-height);
-  padding-inline: 8px;
-  font-size: var(--timeline-type-dense);
-  letter-spacing: normal;
-  text-transform: none;
+.timeline-campaign-pickup-actions {
+  margin-top: 16px;
+  padding-bottom: 0;
+}
+
+.timeline-servant-actions .timeline-servant-action-button,
+.timeline-campaign-pickup-actions .timeline-servant-action-button {
+  width: 100%;
+  min-width: 0;
+  height: var(--timeline-control-height);
+  padding: 0 18px;
   white-space: nowrap;
 }
 
-.timeline-servant-plan-label-short {
-  display: none;
+.timeline-servant-action-button[aria-pressed="true"] {
+  outline: 2px solid var(--md-primary);
+  outline-offset: -2px;
 }
 
-@container (max-width: 320px) {
-  .timeline-servant-plan-label-full {
-    display: none;
-  }
-
-  .timeline-servant-plan-label-short {
-    display: inline;
-  }
+.timeline-servant-action-button:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 3px;
 }
 
 .timeline-detail-section .timeline-servant-group li > .timeline-servant-link {
   display: grid;
   width: 100%;
   min-height: 44px;
-  grid-template-columns: auto minmax(0, 1fr) 7rem;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 10px 0;
@@ -2082,28 +2137,8 @@ button {
 }
 
 .timeline-servant-description > span {
+  font-size: var(--timeline-type-body);
   font-weight: 600;
-}
-
-.timeline-detail-section .timeline-servant-rate-up {
-  white-space: nowrap;
-  text-align: right;
-}
-
-@container (max-width: 300px) {
-  .timeline-detail-section .timeline-servant-group li > .timeline-servant-link {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 4px;
-  }
-
-  .timeline-servant-group li:not([data-plannable="true"]) > .timeline-servant-link > .servant-thumbnail {
-    grid-row: span 2;
-  }
-
-  .timeline-detail-section .timeline-servant-link > .timeline-servant-rate-up {
-    grid-column: 2;
-    text-align: left;
-  }
 }
 
 .timeline-rail[data-density="compact"] .timeline-rail-name {
@@ -2215,22 +2250,6 @@ button {
   border-radius: 4px;
   background: var(--md-surface);
   box-shadow: var(--md-elevation-panel);
-}
-
-.timeline-details[data-has-planning-action="true"] {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  padding: 0;
-  overflow: hidden;
-}
-
-.timeline-entry-details-content {
-  min-width: 0;
-  min-height: 0;
-  padding: var(--timeline-details-padding);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: var(--timeline-panel-header-height, 8px) 8px;
 }
 
 .timeline-details-layer {
@@ -3724,4 +3743,29 @@ button {
 .timeline-story-progress summary:focus-visible {
   outline: 2px solid var(--md-primary);
   outline-offset: 2px;
+}
+
+.timeline-availability-day-column {
+  position: absolute;
+  z-index: -1;
+  top: var(--timeline-date-axis-height);
+  bottom: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--md-primary) 9%, transparent);
+  border-inline: 1px dashed
+    color-mix(in srgb, var(--md-primary) 48%, transparent);
+}
+
+.timeline-availability-rail-segment {
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  bottom: 2px;
+  pointer-events: none;
+  border: 2px dashed var(--md-primary);
+  background: color-mix(in srgb, var(--md-primary) 10%, transparent);
+}
+
+.timeline-availability-rail-segment[data-estimated="true"] {
+  border-style: dotted;
 }

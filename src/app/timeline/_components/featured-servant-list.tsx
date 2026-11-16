@@ -1,43 +1,55 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import type { AvailabilityAction } from "../_lib/banner-campaign";
 import {
   sortFeaturedServants,
+  emptyServantRosterFilters,
+  servantMatchesRosterFilters,
+  type ServantRosterFilters,
   servantAtlasUrl,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { ServantIdentity } from "./servant-thumbnail";
-import {
-  normaliseSearchText,
-  servantMatchesSearch,
-} from "~/shared/timeline-search";
+import { servantMatchesSearch } from "~/shared/timeline-search";
 
 type Featured = {
   servant: FeaturedServant & { className: string };
-  soloRateUp?: boolean;
 };
 
 export function FeaturedServantList({
   featured,
+  showFilterControls = true,
+  filterControl,
+  canPlanServant,
   searchQuery,
   onPlanSummons,
+  onAvailabilityChange,
+  pinnedServantId,
+  detailsByServant,
 }: {
   featured: readonly Featured[];
+  showFilterControls?: boolean;
+  filterControl?: {
+    value: ServantRosterFilters;
+    onChange: (filters: ServantRosterFilters) => void;
+  };
+  canPlanServant?: (id: number) => boolean;
   searchQuery?: string;
   onPlanSummons?: (servantId: number) => void;
+  onAvailabilityChange?: (id: number, action: AvailabilityAction) => void;
+  pinnedServantId?: number;
+  detailsByServant?: ReadonlyMap<number, ReactNode>;
 }) {
   const filterId = useId();
-  const [query, setQuery] = useState("");
-  const [className, setClassName] = useState("");
-  const [selectedRarity, setSelectedRarity] = useState("");
+  const [localFilters, setLocalFilters] = useState(emptyServantRosterFilters);
+  const selectedFilters = filterControl?.value ?? localFilters;
+  const setFilters = filterControl?.onChange ?? setLocalFilters;
+  const { query, className, rarity: selectedRarity } = selectedFilters;
   const { allServants, classes, rarityOptions } = useMemo(() => {
     const allServants = sortFeaturedServants(
-      featured.map(({ servant, soloRateUp }) => ({
-        ...servant,
-        soloRateUp,
-        searchText: normaliseSearchText(`${servant.name} ${servant.className}`),
-      })),
+      featured.map(({ servant }) => servant),
     );
     return {
       allServants,
@@ -47,14 +59,8 @@ export function FeaturedServantList({
       rarityOptions: [...new Set(allServants.map((servant) => servant.rarity))],
     };
   }, [featured]);
-  const filterable =
-    allServants.length >= timelineLayout.servantRosterFilterMinimum;
-  const tokens = normaliseSearchText(query).split(/\s+/u).filter(Boolean);
-  const servants = allServants.filter(
-    (servant) =>
-      (!className || servant.className === className) &&
-      (!selectedRarity || String(servant.rarity) === selectedRarity) &&
-      tokens.every((token) => servant.searchText.includes(token)),
+  const servants = allServants.filter((servant) =>
+    servantMatchesRosterFilters(servant, selectedFilters),
   );
   const groups = new Map<number | null, typeof servants>();
   for (const servant of servants) {
@@ -64,21 +70,28 @@ export function FeaturedServantList({
   }
   return (
     <div className="timeline-featured-servants">
-      {filterable ? (
+      {showFilterControls ? (
         <div className="timeline-roster-filters">
           <label htmlFor={`${filterId}-name`}>Find a servant</label>
           <input
             id={`${filterId}-name`}
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) =>
+              setFilters({ ...selectedFilters, query: event.target.value })
+            }
           />
           <div className="timeline-roster-filter-selects">
             <label>
               Class
               <select
                 value={className}
-                onChange={(event) => setClassName(event.target.value)}
+                onChange={(event) =>
+                  setFilters({
+                    ...selectedFilters,
+                    className: event.target.value,
+                  })
+                }
               >
                 <option value="">All classes</option>
                 {classes.map((name) => (
@@ -92,7 +105,9 @@ export function FeaturedServantList({
               Rarity
               <select
                 value={selectedRarity}
-                onChange={(event) => setSelectedRarity(event.target.value)}
+                onChange={(event) =>
+                  setFilters({ ...selectedFilters, rarity: event.target.value })
+                }
               >
                 <option value="">All rarities</option>
                 {rarityOptions.map((rarity) => (
@@ -104,7 +119,7 @@ export function FeaturedServantList({
             </label>
           </div>
           <div className="timeline-roster-filter-summary">
-            <span>
+            <span role="status">
               {servants.length} of {allServants.length} servants
             </span>
             {query || className || selectedRarity ? (
@@ -112,9 +127,7 @@ export function FeaturedServantList({
                 type="button"
                 className="timeline-tonal-button"
                 onClick={() => {
-                  setQuery("");
-                  setClassName("");
-                  setSelectedRarity("");
+                  setFilters(emptyServantRosterFilters);
                 }}
               >
                 Reset filters
@@ -123,14 +136,46 @@ export function FeaturedServantList({
           </div>
         </div>
       ) : null}
-      {servants.length === 0 ? <p>No servants match these filters.</p> : null}
+      {servants.length === 0 ? (
+        <p>
+          {allServants.length
+            ? "No servants match these filters."
+            : "No featured servants are recorded."}
+        </p>
+      ) : null}
       {[...groups].map(([rarity, servants]) => (
         <div key={rarity ?? "unknown"} className="timeline-servant-group">
-          <h4>{rarity === null ? "Other Servants" : `${rarity}★ Servants`}</h4>
+          <h4>{rarity === null ? "Unknown rarity" : `${rarity}★ Servants`}</h4>
           <ul>
             {servants.map((servant) => (
               <li
                 key={servant.id}
+                onPointerEnter={
+                  onAvailabilityChange
+                    ? (event) => {
+                        if (event.pointerType !== "touch")
+                          onAvailabilityChange(servant.id, "hover");
+                      }
+                    : undefined
+                }
+                onPointerLeave={
+                  onAvailabilityChange
+                    ? () => onAvailabilityChange(servant.id, "leave")
+                    : undefined
+                }
+                onFocus={
+                  onAvailabilityChange
+                    ? () => onAvailabilityChange(servant.id, "focus")
+                    : undefined
+                }
+                onBlur={
+                  onAvailabilityChange
+                    ? (event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget))
+                          onAvailabilityChange(servant.id, "blur");
+                      }
+                    : undefined
+                }
                 data-plannable={onPlanSummons ? "true" : undefined}
               >
                 <a
@@ -151,31 +196,35 @@ export function FeaturedServantList({
                     thumbnailUrl={servant.thumbnailUrl}
                     size={timelineLayout.servantDetailsThumbnailSize}
                   />
-                  {!onPlanSummons && servant.soloRateUp !== undefined ? (
-                    <small className="timeline-servant-rate-up">
-                      {servant.soloRateUp ? "Solo rate-up" : "Shared rate-up"}
-                    </small>
-                  ) : null}
                 </a>
+                {detailsByServant?.get(servant.id) ? (
+                  <div className="timeline-servant-schedule">
+                    {detailsByServant.get(servant.id)}
+                  </div>
+                ) : null}
                 {onPlanSummons ? (
                   <div className="timeline-servant-actions">
-                    {servant.soloRateUp !== undefined ? (
-                      <small className="timeline-servant-rate-up">
-                        {servant.soloRateUp ? "Solo rate-up" : "Shared rate-up"}
-                      </small>
+                    {onAvailabilityChange ? (
+                      <button
+                        type="button"
+                        className="timeline-tonal-button timeline-servant-action-button"
+                        aria-label={`Show pickup dates for ${servant.name} (${servant.className})`}
+                        aria-pressed={pinnedServantId === servant.id}
+                        onClick={() => onAvailabilityChange(servant.id, "pin")}
+                      >
+                        Dates
+                      </button>
                     ) : null}
                     <button
                       type="button"
-                      className="timeline-tonal-button timeline-servant-plan-button"
+                      className="timeline-tonal-button timeline-servant-action-button timeline-servant-plan-button"
                       aria-label={`Plan summons for ${servant.name} (${servant.className})`}
+                      disabled={
+                        canPlanServant ? !canPlanServant(servant.id) : undefined
+                      }
                       onClick={() => onPlanSummons(servant.id)}
                     >
-                      <span className="timeline-servant-plan-label-full">
-                        Plan summons
-                      </span>
-                      <span className="timeline-servant-plan-label-short">
-                        Plan
-                      </span>
+                      Plan
                     </button>
                   </div>
                 ) : null}

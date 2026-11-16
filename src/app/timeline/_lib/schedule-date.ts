@@ -18,6 +18,40 @@ export function formatCalendarDay(day: string, locale = "en") {
   );
 }
 
+export function formatScheduleDayRange(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision"
+  >,
+  timeZone: string,
+  locale = "en",
+) {
+  const start = calendarDayKey(
+    entry.startsAt,
+    entry.startsAtPrecision,
+    timeZone,
+  );
+  if (!entry.endsAt)
+    return `${formatCalendarDay(start, locale)} – End date unknown`;
+  const end = calendarDayKey(
+    entry.endsAt,
+    entry.endsAtPrecision ?? "EXACT",
+    timeZone,
+  );
+  if (end < start)
+    return `${formatCalendarDay(start, locale)} – ${formatCalendarDay(end, locale)}`;
+  const formatter = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return formatter.formatRange(
+    new Date(`${start}T00:00:00Z`),
+    new Date(`${end}T00:00:00Z`),
+  );
+}
+
 export function formatSearchAvailability(
   entry: Pick<
     TimelineSearchEntry,

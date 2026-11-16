@@ -51,7 +51,10 @@ export function PlannerChangesDetails({
   entries?: readonly (Pick<
     TimelineSearchEntry,
     "key" | "name" | "startsAt" | "startsAtPrecision"
-  > & { featuredServants?: readonly FeaturedServant[] })[];
+  > & {
+    featuredServants?: readonly FeaturedServant[];
+    campaignAggregate?: boolean;
+  })[];
   servants?: readonly FeaturedServant[];
   servantLookupFailed?: boolean;
   onRetryServants?: () => void;
@@ -243,6 +246,12 @@ export function PlannerChangesDetails({
                         Edit plan
                       </button>
                     </div>
+                    {banner?.campaignAggregate ? (
+                      <small>
+                        This plan uses a combined campaign. Check the pickup
+                        dates before editing.
+                      </small>
+                    ) : null}
                     {outsideTimeline ? (
                       <small>Outside the current timeline</small>
                     ) : null}

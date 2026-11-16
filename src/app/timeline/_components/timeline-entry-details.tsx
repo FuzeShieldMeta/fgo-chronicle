@@ -2,7 +2,6 @@
 import { useStoryCatalogue } from "./story-catalogue-provider";
 
 import Image from "next/image";
-import { FeaturedServantList } from "./featured-servant-list";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { EventRewardSummary } from "./event-reward-summary";
 import { englishRewardLabel } from "~/app/timeline/_lib/reward-labels";
@@ -375,19 +374,15 @@ export function TimelineEntryDetails({
   timeZone,
   rewardPreferences,
   onSetRewardInclusion,
-  onPlanSummons,
   onSelectRelated,
-  searchQuery,
   onBackToSearch,
   onClose,
 }: {
-  entry: TimelineEntry;
+  entry: Extract<TimelineEntry, { kind: "EVENT" }>;
   profile?: PlayerForecastProfile | null;
   timeZone: string;
   rewardPreferences: RewardPreferences;
   onSetRewardInclusion: (rewardId: string, included: boolean | null) => void;
-  onPlanSummons?: (servantId?: number) => void;
-  searchQuery?: string;
   onBackToSearch?: () => void;
   onSelectRelated?: (
     entry: Pick<TimelineEntry, "key" | "startsAt" | "startsAtPrecision">,
@@ -395,10 +390,7 @@ export function TimelineEntryDetails({
   onClose: () => void;
 }) {
   const catalogue = useStoryCatalogue();
-  const input =
-    entry.kind === "EVENT"
-      ? ({ kind: "EVENT", id: entry.id } as const)
-      : ({ kind: "BANNER", id: entry.id } as const);
+  const input = { kind: "EVENT", id: entry.id } as const;
   const details = api.timeline.details.useQuery(input, {
     staleTime: timelineSchedule.detailsStaleTimeMs,
   });
@@ -434,7 +426,6 @@ export function TimelineEntryDetails({
     candidateArtworkUrl,
     failedArtworkUrl,
   );
-  const hasPlanningAction = data?.kind === "BANNER" && Boolean(onPlanSummons);
 
   const content = (
     <>
@@ -442,13 +433,7 @@ export function TimelineEntryDetails({
       <TimelinePanelHeader
         title={entry.name}
         headingId="timeline-details-heading"
-        eyebrow={
-          entry.category === "INCOME_SOURCE"
-            ? "Income source"
-            : entry.category === "EVENT"
-              ? "Event"
-              : "Summoning campaign"
-        }
+        eyebrow={entry.category === "INCOME_SOURCE" ? "Income source" : "Event"}
         className="timeline-entry-header"
         onClose={onClose}
         closeLabel="Close schedule details"
@@ -542,29 +527,6 @@ export function TimelineEntryDetails({
         >
           Updating details…
         </p>
-      ) : null}
-
-      {data?.kind === "BANNER" ? (
-        <section className="timeline-detail-section">
-          <h3>Featured Servants</h3>
-          {data.featured.length >= timelineLayout.servantRosterFilterMinimum &&
-          data.summonLineups.length === 0 &&
-          data.sourceRegion === "JP_PROJECTED" ? (
-            <p>
-              Individual pickup periods are not recorded. Check the announcement
-              before planning.
-            </p>
-          ) : null}
-          {data.featured.length > 0 ? (
-            <FeaturedServantList
-              featured={data.featured}
-              searchQuery={searchQuery}
-              onPlanSummons={onPlanSummons}
-            />
-          ) : (
-            <p>No featured Servant data is available.</p>
-          )}
-        </section>
       ) : null}
 
       {data?.kind === "EVENT" ? (
@@ -709,7 +671,14 @@ export function TimelineEntryDetails({
           <dl className="timeline-detail-facts">
             <div>
               <dt>Region</dt>
-              <dd>{entry.sourceRegion}</dd>
+              <dd>
+                {(data?.sourceRegion ?? entry.sourceRegion) === "JP" ||
+                (data?.sourceRegion ?? entry.sourceRegion) === "JP_PROJECTED"
+                  ? "Japan"
+                  : (data?.sourceRegion ?? entry.sourceRegion) === "NA"
+                    ? "Global / NA"
+                    : (data?.sourceRegion ?? entry.sourceRegion)}
+              </dd>
             </div>
           </dl>
           {data?.kind === "EVENT" && data.globalSourceUrl ? (
@@ -719,7 +688,7 @@ export function TimelineEntryDetails({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Global game-data source
+              Global source
             </a>
           ) : null}
           {data?.sourceUrl ? (
@@ -741,25 +710,9 @@ export function TimelineEntryDetails({
     <aside
       className="timeline-details"
       data-empty="false"
-      data-has-planning-action={hasPlanningAction ? "true" : undefined}
       aria-labelledby="timeline-details-heading"
     >
-      {hasPlanningAction ? (
-        <div className="timeline-entry-details-content">{content}</div>
-      ) : (
-        content
-      )}
-      {hasPlanningAction ? (
-        <div className="timeline-detail-actions">
-          <button
-            type="button"
-            className="timeline-primary-button"
-            onClick={() => onPlanSummons?.()}
-          >
-            Plan summons
-          </button>
-        </div>
-      ) : null}
+      {content}
     </aside>
   );
 }

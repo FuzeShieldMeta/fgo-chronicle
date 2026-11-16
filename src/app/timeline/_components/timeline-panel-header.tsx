@@ -22,9 +22,7 @@ export function TimelinePanelHeader({
   const headerRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
-    const scroller = header?.closest<HTMLElement>(
-      ".timeline-entry-details-content, .timeline-details",
-    );
+    const scroller = header?.closest<HTMLElement>(".timeline-details");
     if (!header || !scroller) return;
     const property = "--timeline-panel-header-height";
     const previous = scroller.style.getPropertyValue(property);

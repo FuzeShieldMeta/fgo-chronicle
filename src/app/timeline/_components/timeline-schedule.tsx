@@ -1,5 +1,10 @@
 "use client";
 import {
+  campaignContainsEntry,
+  campaignEntryKeys,
+  pickupDayRange,
+} from "../_lib/banner-campaign";
+import {
   StoryCatalogueContext,
   useStoryCatalogue,
 } from "./story-catalogue-provider";
@@ -9,6 +14,8 @@ import Image from "next/image";
 import { BannerCampaignDetails } from "./banner-campaign-details";
 import {
   groupTimelineCampaigns,
+  campaignAvailability,
+  type CampaignAvailabilityPreview,
   pickupPlanningDay,
   type CampaignEntry,
   type CampaignPickup,
@@ -98,6 +105,7 @@ import {
 import type { SummonPlanSpending } from "~/app/timeline/_components/summon-plan-panel";
 import {
   calendarDayKey,
+  calendarDayDistance,
   calendarDays,
   laneSharePercent,
   layoutSchedule,
@@ -189,7 +197,7 @@ function intervalLabel(entry: CampaignEntry, timeZone: string) {
           ", ",
         )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
     : "";
-  return `${entry.name}.${entry.pickups ? ` ${entry.pickups.length} pickups.` : ""} ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
+  return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
 
 function Rail({
@@ -200,11 +208,16 @@ function Rail({
   onSelect,
   onShowTooltip,
   onHideTooltip,
+  availability,
 }: {
   entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
   selected: boolean;
   marker?: PersonalChangeMarker;
   timeZone: string;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
   onSelect: (entry: TimelineEntry) => void;
   onShowTooltip: (
     entry: TimelineEntry,
@@ -281,6 +294,35 @@ function Rail({
         }}
         onBlur={() => onHideTooltip(entry.key)}
       />
+      {availability?.campaignKey === entry.key
+        ? availability.ranges.map((range) => {
+            const first =
+              range.start > entry.startDay ? range.start : entry.startDay;
+            const last = range.end < entry.endDay ? range.end : entry.endDay;
+            if (last < first) return null;
+            const left = Math.max(
+              0,
+              calendarDayDistance(entry.startDay, first) *
+                timelineLayout.dayWidth -
+                timelineLayout.railHorizontalInset,
+            );
+            const right = Math.min(
+              railWidth,
+              (calendarDayDistance(entry.startDay, last) + 1) *
+                timelineLayout.dayWidth -
+                timelineLayout.railHorizontalInset,
+            );
+            return (
+              <span
+                key={`${first}:${last}`}
+                className="timeline-availability-rail-segment"
+                data-estimated={range.estimated}
+                aria-hidden="true"
+                style={{ left, width: right - left }}
+              />
+            );
+          })
+        : null}
       <span className="timeline-rail-start" aria-hidden="true" />
       <span
         ref={labelTrackRef}
@@ -305,7 +347,6 @@ function Rail({
           ) : null}
           <span ref={labelTitleRef} className="timeline-rail-name-text">
             {entry.name}
-            {entry.pickups ? ` · ${entry.pickups.length} pickups` : ""}
           </span>
           {entry.kind === "BANNER" && entry.featuredServants?.length ? (
             <RailServantThumbnails
@@ -321,6 +362,21 @@ function Rail({
   );
 }
 
+function campaignMarker(
+  entry: TimelineEntry,
+  markers: ReadonlyMap<string, PersonalChangeMarker>,
+) {
+  const changes = campaignEntryKeys(entry).flatMap(
+    (key) => markers.get(key) ?? [],
+  );
+  return changes.length
+    ? {
+        reward: changes.some((change) => change.reward),
+        summon: changes.some((change) => change.summon),
+      }
+    : undefined;
+}
+
 function CategoryRow({
   layout,
   selectedKey,
@@ -329,11 +385,16 @@ function CategoryRow({
   onSelect,
   onShowTooltip,
   onHideTooltip,
+  availability,
 }: {
   layout: ScheduleCategoryLayout<LedgerEntry>;
   selectedKey: string | null;
   markers: Map<string, PersonalChangeMarker>;
   timeZone: string;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
   onSelect: (entry: TimelineEntry) => void;
   onShowTooltip: (
     entry: TimelineEntry,
@@ -354,27 +415,10 @@ function CategoryRow({
           <Rail
             key={entry.key}
             entry={entry}
-            selected={
-              entry.key === selectedKey ||
-              Boolean(
-                entry.pickups?.some((pickup) => pickup.key === selectedKey),
-              )
-            }
-            marker={
-              entry.pickups?.some((pickup) => markers.has(pickup.key))
-                ? entry.pickups.reduce<PersonalChangeMarker>(
-                    (combined, pickup) => {
-                      const marker = markers.get(pickup.key);
-                      return {
-                        reward: combined.reward || Boolean(marker?.reward),
-                        summon: combined.summon || Boolean(marker?.summon),
-                      };
-                    },
-                    { reward: false, summon: false },
-                  )
-                : markers.get(entry.key)
-            }
+            selected={campaignContainsEntry(entry, selectedKey)}
+            marker={campaignMarker(entry, markers)}
             timeZone={timeZone}
+            availability={availability}
             onSelect={onSelect}
             onShowTooltip={onShowTooltip}
             onHideTooltip={onHideTooltip}
@@ -471,6 +515,8 @@ function TimelineScheduleContent({
     null,
   );
   const [isChoosingSummonDate, setIsChoosingSummonDate] = useState(false);
+  const [availabilityPreview, setAvailabilityPreview] =
+    useState<CampaignAvailabilityPreview | null>(null);
   const [railTooltip, setRailTooltip] = useState<RailTooltip | null>(null);
   const scheduleRef = useRef<HTMLElement>(null);
   const scrollFrameRef = useRef<HTMLDivElement>(null);
@@ -763,8 +809,8 @@ function TimelineScheduleContent({
   }, []);
 
   const displayEntries = useMemo(
-    () => groupTimelineCampaigns(entries),
-    [entries],
+    () => groupTimelineCampaigns(entries, calendar.timeZone),
+    [entries, calendar.timeZone],
   );
 
   const view = useMemo(() => {
@@ -838,13 +884,34 @@ function TimelineScheduleContent({
 
   const selectedEntry = useMemo(
     () =>
-      displayEntries.find(
-        (entry) =>
-          entry.key === selectedKey ||
-          entry.pickups?.some((pickup) => pickup.key === selectedKey),
+      displayEntries.find((entry) =>
+        campaignContainsEntry(entry, selectedKey),
       ) ?? null,
     [displayEntries, selectedKey],
   );
+  const selectedCampaignEntry = useMemo(() => {
+    if (selectedEntry?.kind !== "BANNER") return null;
+    return selectedEntry.pickups
+      ? selectedEntry
+      : { ...selectedEntry, pickups: [selectedEntry] };
+  }, [selectedEntry]);
+  const availability = useMemo(() => {
+    if (
+      !availabilityPreview ||
+      availabilityPreview.campaignKey !== selectedCampaignEntry?.key
+    )
+      return undefined;
+    const keys = new Set(availabilityPreview.pickupKeys);
+    return {
+      campaignKey: availabilityPreview.campaignKey,
+      ranges: campaignAvailability(
+        (selectedCampaignEntry.pickups ?? []).filter((pickup) =>
+          keys.has(pickup.key),
+        ),
+        calendar.timeZone,
+      ),
+    };
+  }, [availabilityPreview, selectedCampaignEntry, calendar.timeZone]);
   const selectedIncomeCell = selectedIncomeKey
     ? (view.incomeCells.get(selectedIncomeKey) ?? null)
     : null;
@@ -1176,20 +1243,9 @@ function TimelineScheduleContent({
   const selectedDayIndex = selectedDay ? view.days.indexOf(selectedDay) : -1;
   const selectedDayBanners = selectedDay
     ? entries.flatMap((entry) => {
-        if (entry.kind !== "BANNER") return [];
-        const starts = calendarDayKey(
-          entry.startsAt,
-          entry.startsAtPrecision,
-          calendar.timeZone,
-        );
-        const ends = entry.endsAt
-          ? calendarDayKey(
-              entry.endsAt,
-              entry.endsAtPrecision ?? "EXACT",
-              calendar.timeZone,
-            )
-          : starts;
-        return selectedDay >= starts && selectedDay <= ends
+        if (entry.kind !== "BANNER" || entry.campaignAggregate) return [];
+        const { start, end } = pickupDayRange(entry, calendar.timeZone);
+        return selectedDay >= start && selectedDay <= end
           ? [{ id: entry.id, name: entry.name }]
           : [];
       })
@@ -1555,6 +1611,29 @@ function TimelineScheduleContent({
             }}
           >
             <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
+              {availability?.ranges.map((range) => {
+                const first =
+                  range.start > view.days[0]! ? range.start : view.days[0]!;
+                const last =
+                  range.end < view.days.at(-1)! ? range.end : view.days.at(-1)!;
+                if (last < first) return null;
+                return (
+                  <span
+                    key={`availability:${first}:${last}`}
+                    className="timeline-availability-day-column"
+                    data-estimated={range.estimated}
+                    aria-hidden="true"
+                    style={{
+                      left:
+                        calendarDayDistance(view.days[0]!, first) *
+                        timelineLayout.dayWidth,
+                      width:
+                        (calendarDayDistance(first, last) + 1) *
+                        timelineLayout.dayWidth,
+                    }}
+                  />
+                );
+              })}
               {view.days.map((day, index) => {
                 const marker = changeMarkers.days.get(day);
                 return marker ? (
@@ -1670,6 +1749,7 @@ function TimelineScheduleContent({
                     layout={layout}
                     selectedKey={selectedKey}
                     markers={changeMarkers.entries}
+                    availability={availability}
                     timeZone={calendar.timeZone}
                     onSelect={(entry) => {
                       setIsChoosingSummonDate(false);
@@ -1862,11 +1942,15 @@ function TimelineScheduleContent({
               }}
               onClose={() => setSelectedIncomeKey(null)}
             />
-          ) : selectedEntry?.kind === "BANNER" && selectedEntry.pickups ? (
+          ) : selectedCampaignEntry ? (
             <BannerCampaignDetails
               key={selectedKey}
-              entry={selectedEntry}
+              entry={selectedCampaignEntry}
+              searchQuery={
+                searchResultKey === selectedKey ? searchState.query : undefined
+              }
               timeZone={calendar.timeZone}
+              onPreview={setAvailabilityPreview}
               onPlan={openPickupPlan}
               today={calendar.today}
               endDay={scheduleEndDay}
@@ -1881,7 +1965,7 @@ function TimelineScheduleContent({
                   : undefined
               }
             />
-          ) : selectedEntry ? (
+          ) : selectedEntry?.kind === "EVENT" ? (
             <TimelineEntryDetails
               key={selectedEntry.key}
               entry={selectedEntry}
@@ -1890,22 +1974,12 @@ function TimelineScheduleContent({
               rewardPreferences={rewardPreferences}
               onSetRewardInclusion={saveRewardInclusion}
               onSelectRelated={navigateToEntry}
-              searchQuery={
-                searchResultKey === selectedEntry.key
-                  ? searchState.query
-                  : undefined
-              }
               onBackToSearch={
                 searchResultKey === selectedEntry.key
                   ? () => {
                       setSelectedKey(null);
                       setSearchPanelOpen(true);
                     }
-                  : undefined
-              }
-              onPlanSummons={
-                selectedEntry.kind === "BANNER"
-                  ? (servantId) => openPickupPlan(selectedEntry, servantId)
                   : undefined
               }
               onClose={closeActiveDetails}

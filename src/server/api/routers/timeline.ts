@@ -184,7 +184,14 @@ const bannerSelect = {
     select: { sourceKey: true, ownedFields: true, articleContentHash: true },
   },
   sourceIdentities: {
-    select: { sourceKey: true, sourceUrl: true, articleContentHash: true },
+    select: {
+      sourceKey: true,
+      sourceUrl: true,
+      articleContentHash: true,
+      campaignKey: true,
+      aggregate: true,
+      campaign: { select: { name: true } },
+    },
   },
   _count: { select: { summonLineups: true } },
   dateOverlay: publicBannerDateOverlaySelect,
@@ -374,6 +381,41 @@ function restoreCacheInput(input: CachedTimelineListInput): TimelineListInput {
   };
 }
 
+function regionWhere(regions: string[]) {
+  return {
+    OR: [
+      { sourceRegion: { in: regions } },
+      ...(regions.includes("NA")
+        ? [
+            {
+              dateOverlay: {
+                is: {
+                  OR: [
+                    { startStatus: "OFFICIAL" as const },
+                    { endStatus: "OFFICIAL" as const },
+                  ],
+                },
+              },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+function eventRegionWhere(regions: string[]): Prisma.EventWhereInput {
+  const candidates = regionWhere(regions);
+  return regions.includes("NA")
+    ? {
+        OR: [
+          ...candidates.OR,
+          { globalBaseline: { isNot: null } },
+          { dateEvidence: { some: { sourceRegion: "NA" } } },
+        ],
+      }
+    : candidates;
+}
+
 function commonWhere(input: TimelineListInput) {
   return {
     hidden: false,
@@ -381,9 +423,7 @@ function commonWhere(input: TimelineListInput) {
       intervalWhere(input.from, input.to),
       { dateOverlay: { is: intervalWhere(input.from, input.to) } },
     ],
-    ...(input.sourceRegions
-      ? { sourceRegion: { in: input.sourceRegions } }
-      : {}),
+    ...(input.sourceRegions ? { AND: regionWhere(input.sourceRegions) } : {}),
   };
 }
 
@@ -496,7 +536,7 @@ async function queryTimelineList(
               { curation: { is: { active: true } } },
             ],
             ...(input.sourceRegions
-              ? { sourceRegion: { in: input.sourceRegions } }
+              ? { AND: eventRegionWhere(input.sourceRegions) }
               : {}),
             ...eventTypeWhere(input.categories),
           },
@@ -519,32 +559,59 @@ async function queryTimelineList(
       : Promise.resolve([]),
   ]);
 
+  const groupCampaigns = !input.servantId && !input.statuses;
+  function campaignFor(banner: (typeof banners)[number]) {
+    const key = verifiedBannerCampaign(banner);
+    return key
+      ? {
+          key,
+          name: banner.sourceIdentities.find(
+            (identity) => identity.campaignKey === key,
+          )?.campaign?.name,
+          sourceUrl: banner.sourceUrl ?? undefined,
+        }
+      : null;
+  }
   const completeBanners = new Map(banners.map((banner) => [banner.id, banner]));
-  const campaignMembership = new Map<string, string>();
+  const campaignMembership = new Map<
+    string,
+    NonNullable<ReturnType<typeof campaignFor>>
+  >();
   const campaignSources = new Map<
     string,
-    { familyId: string; sourceUrl: string }
+    { familyId: string; sourceUrl?: string }
   >();
   for (const banner of banners) {
     if (!overlapsRange(effectiveBanner(banner), input.from, input.to)) continue;
-    const key = verifiedBannerCampaign(banner);
-    if (key && banner.family && banner.sourceUrl) {
-      campaignMembership.set(banner.id, key);
-      campaignSources.set(key, {
-        familyId: banner.family.id,
-        sourceUrl: banner.sourceUrl,
-      });
+    const campaign = campaignFor(banner);
+    if (campaign) {
+      campaignMembership.set(banner.id, campaign);
+      if (banner.family)
+        campaignSources.set(campaign.key, {
+          familyId: banner.family.id,
+          sourceUrl: campaign.sourceUrl,
+        });
     }
   }
-  const campaignKeys = new Set(campaignSources.keys());
-  if (campaignKeys.size && !input.servantId && !input.statuses) {
+  const campaignKeys = new Set(
+    [...campaignMembership.values()].map((campaign) => campaign.key),
+  );
+  if (campaignKeys.size && groupCampaigns) {
     const members = await database.banner.findMany({
       relationLoadStrategy: "join",
       where: {
         hidden: false,
-        OR: [...campaignSources.values()],
-        sourceRegion: "NA",
-        sourcePublication: { is: { ownedFields: { has: "ROSTER" } } },
+        ...(input.sourceRegions
+          ? { AND: regionWhere(input.sourceRegions) }
+          : {}),
+        OR: [
+          {
+            sourceIdentities: {
+              some: { campaignKey: { in: [...campaignKeys] } },
+            },
+          },
+          ...[...campaignSources.values()].filter((source) => source.sourceUrl),
+        ],
       },
       select: bannerSelect,
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
@@ -553,10 +620,10 @@ async function queryTimelineList(
     if (members.length > timelineSchedule.maximumCampaignPickups)
       campaignKeys.clear();
     for (const member of members) {
-      const key = verifiedBannerCampaign(member);
-      if (key && campaignKeys.has(key)) {
+      const campaign = campaignFor(member);
+      if (campaign && campaignKeys.has(campaign.key)) {
         completeBanners.set(member.id, member);
-        campaignMembership.set(member.id, key);
+        campaignMembership.set(member.id, campaign);
       }
     }
   }
@@ -568,6 +635,8 @@ async function queryTimelineList(
       .filter(
         (event) =>
           overlapsRange(event, input.from, input.to) &&
+          (!input.sourceRegions ||
+            input.sourceRegions.includes(event.sourceRegion)) &&
           (!input.statuses || input.statuses.includes(event.status)),
       )
       .map((event) => ({
@@ -581,16 +650,21 @@ async function queryTimelineList(
       })),
     ...[...completeBanners.values()]
       .map((banner) => {
-        const campaignKey = campaignMembership.get(banner.id);
+        const campaign = campaignMembership.get(banner.id);
+        const visible =
+          groupCampaigns && campaign && campaignKeys.has(campaign.key)
+            ? campaign
+            : null;
         return {
           ...effectiveBanner(banner),
-          campaignKey:
-            !input.servantId &&
-            !input.statuses &&
-            campaignKey &&
-            campaignKeys.has(campaignKey)
-              ? campaignKey
-              : null,
+          campaignName: visible?.name ?? null,
+          campaignKey: visible?.key ?? null,
+          ...({
+            campaignAggregate: banner.sourceIdentities?.some(
+              (identity) =>
+                identity.aggregate && identity.campaignKey === campaign?.key,
+            ),
+          } as { campaignAggregate?: boolean }),
         };
       })
       .filter(
@@ -598,6 +672,9 @@ async function queryTimelineList(
           (overlapsRange(banner, input.from, input.to) ||
             (banner.campaignKey !== null &&
               campaignKeys.has(banner.campaignKey))) &&
+          (!banner.campaignAggregate || groupCampaigns) &&
+          (!input.sourceRegions ||
+            input.sourceRegions.includes(banner.sourceRegion)) &&
           (!input.statuses || input.statuses.includes(banner.status)),
       )
       .map(
@@ -736,7 +813,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v6"],
+  ["timeline-list-v7"],
   publicTimelineCacheOptions,
 );
 
@@ -750,7 +827,7 @@ const cachedIncomePayload = unstable_cache(
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineWindow(db, input)),
-  ["timeline-window-v8"],
+  ["timeline-window-v9"],
   publicTimelineCacheOptions,
 );
 

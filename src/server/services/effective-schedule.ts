@@ -57,6 +57,10 @@ export function effectiveBanner<
     startsAtPrecision: dateOverlay.startsAtPrecision,
     endsAtPrecision: dateOverlay.endsAtPrecision,
     status: scheduleStatus(dateOverlay.startStatus, dateOverlay.endStatus),
+    ...(dateOverlay.startStatus === "OFFICIAL" ||
+    dateOverlay.endStatus === "OFFICIAL"
+      ? { sourceRegion: "NA" as string }
+      : {}),
     updatedAt: new Date(
       Math.max(source.updatedAt.getTime(), dateOverlay.updatedAt.getTime()),
     ),
@@ -221,6 +225,15 @@ export function effectiveEvent<T extends EventRecord>(event: T) {
         }
       : {}),
     status: confirmation.status,
+    ...(globalBaseline ||
+    (dateOverlay &&
+      ((useStart && dateOverlay.startStatus === "OFFICIAL") ||
+        (useEnd && dateOverlay.endStatus === "OFFICIAL"))) ||
+    (dateEvidence?.length &&
+      (confirmation.startsAt === "OFFICIAL" ||
+        confirmation.endsAt === "OFFICIAL"))
+      ? { sourceRegion: "NA" as string }
+      : {}),
     dateConfirmation: confirmation,
     globalSourceUrl:
       dateOverlay?.sourceUrl ?? globalBaseline?.sourceUrl ?? null,

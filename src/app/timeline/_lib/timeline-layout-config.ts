@@ -27,7 +27,6 @@ export const timelineLayout = {
   servantDetailsThumbnailSize: 48,
   servantSearchThumbnailSize: 36,
   servantSearchPreviewCount: 3,
-  servantRosterFilterMinimum: 12,
 } as const;
 
 export const timelineSchedule = {

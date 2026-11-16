@@ -1,3 +1,5 @@
+import { normaliseSearchText, servantMatchesSearch } from "./timeline-search";
+
 export type FeaturedServant = {
   id: number;
   name: string;
@@ -6,6 +8,41 @@ export type FeaturedServant = {
   thumbnailUrl?: string | null;
   atlasNaAvailable?: boolean | null;
 };
+
+export type ServantRosterFilters = {
+  query: string;
+  className: string;
+  rarity: string;
+};
+
+export const emptyServantRosterFilters: ServantRosterFilters = {
+  query: "",
+  className: "",
+  rarity: "",
+};
+
+export function hasServantRosterFilters(filters: ServantRosterFilters) {
+  return Boolean(
+    normaliseSearchText(filters.query) || filters.className || filters.rarity,
+  );
+}
+
+export function servantMatchesRosterFilters(
+  servant: FeaturedServant,
+  filters: ServantRosterFilters,
+) {
+  const className = servant.className ?? "Unknown class";
+  const query = normaliseSearchText(filters.query);
+  const nameMatches =
+    !query ||
+    normaliseSearchText(`${servant.name} ${className}`).includes(query) ||
+    servantMatchesSearch({ ...servant, className }, query);
+  return (
+    nameMatches &&
+    (!filters.className || className === filters.className) &&
+    (!filters.rarity || String(servant.rarity) === filters.rarity)
+  );
+}
 
 export function servantAtlasUrl(
   servant: Pick<FeaturedServant, "id" | "atlasNaAvailable">,
