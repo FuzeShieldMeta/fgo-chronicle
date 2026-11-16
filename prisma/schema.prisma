@@ -185,6 +185,7 @@ model Event {
   anchoredRewardDates     RewardDateOverlay[]
   globalRewards           RewardGlobalBaseline[]
   bannerTimingAnchors     BannerFamilyTimingAnchor[]
+  bannerCampaign          BannerCampaign?
   createdAt               DateTime                  @default(now())
   updatedAt               DateTime                  @updatedAt
 
@@ -520,7 +521,21 @@ model Banner {
   @@index([familyId, startsAt])
 }
 
+model BannerCampaign {
+  eventId      String?                @unique
+  event        Event?                 @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  sourceKey    String                 @id
+  name         String
+  sourceRegion String
+  pickups      BannerSourceIdentity[]
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+}
+
 model BannerSourceIdentity {
+  aggregate          Boolean @default(false)
+  campaignKey        String?
+  campaign           BannerCampaign? @relation(fields: [campaignKey], references: [sourceKey], onDelete: Restrict)
   sourceKey          String   @id
   bannerId           String
   sourceUrl          String
@@ -531,6 +546,7 @@ model BannerSourceIdentity {
   publications       BannerSourcePublication[]
 
   @@unique([bannerId, sourceKey])
+  @@index([campaignKey])
 }
 
 model BannerSourcePublication {

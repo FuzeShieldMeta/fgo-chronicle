@@ -90,12 +90,19 @@ export type JpBannerHtmlPickupSection = {
   sourceUrl: string;
   evidenceHash: string;
   rawDates: string[];
+  dateLinks?: { rawDates: string[]; evidenceHash: string }[];
   names: {
     name: string;
     role: string;
     evidenceHash: string;
-    rarity: null;
+    rarity: number | null;
     className: null;
+    rarityEvidence?: {
+      scope: "ARTICLE_PICKUP_REFERENCES";
+      values: number[];
+      mentionEvidenceHashes: string[];
+      issues: string[];
+    };
     identityStatus: "UNRESOLVED" | "MATCHED" | "AMBIGUOUS" | "NOT_FOUND";
     catalogueIdentity?: {
       servantId: number | null;
@@ -111,7 +118,8 @@ export type JpBannerHtmlPickupSection = {
       matchingRule:
         | "EXACT_CATALOGUE_NAME_COMPONENTS_UNIQUE_CATALOGUE"
         | "EXACT_NORMALIZED_JP_NAME_UNIQUE_CATALOGUE"
-        | "EXACT_NORMALIZED_JP_NAME_AND_CLASS_UNIQUE_CATALOGUE";
+        | "EXACT_NORMALIZED_JP_NAME_AND_CLASS_UNIQUE_CATALOGUE"
+        | "EXACT_JP_NAME_AND_ARTICLE_RARITY_UNIQUE_CATALOGUE";
       sourceUrl: string;
       contentHash: string;
       pickupMembershipConfirmed: false;
@@ -407,6 +415,7 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
   const servantMentions: {
     name: string;
     rarity: number;
+    rarityLabel?: string;
     context: string;
     evidenceHash: string;
   }[] = [];
@@ -491,7 +500,10 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       !matches.length &&
       SUMMON.test(normalized) &&
       PERIOD_LABEL.test(normalized) &&
-      /\d.*[~～〜–—-]/u.test(normalized)
+      /(?:20\d{2}年|\d{1,2}月\s*\d{1,2}日|20\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}:\d{2})/u.test(
+        normalized,
+      ) &&
+      /[~～〜–—-]/u.test(normalized)
     )
       unparsedPeriods.push({ context, reason: "UNSUPPORTED_DATE_FORMAT" });
     for (const match of matches) {
@@ -578,7 +590,7 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       normalized.includes("ピックアップ")
     ) {
       for (const match of normalized.matchAll(
-        /[「『]\s*[★☆]\s*([0-5])\s*(?:\((?:SSR|SR|R|UC|C)\))?\s*([^「」『』]{1,120})[」』]/gu,
+        /[「『]\s*[★☆]\s*([0-5])\s*(?:\((SSR|SR|R|UC|C)\))?\s*([^「」『』]{1,120})[」』]/gu,
       )) {
         const roles = [
           ...normalized
@@ -586,7 +598,7 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
             .matchAll(/サーヴァント|概念礼装/gu),
         ];
         if (roles.at(-1)?.[0] !== "サーヴァント") continue;
-        const name = match[2]!.trim(),
+        const name = match[3]!.trim(),
           rarity = Number(match[1]);
         const evidenceHash = hash([source.sourceUrl, name, rarity, normalized]);
         if (
@@ -594,7 +606,13 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
             (mention) => mention.evidenceHash === evidenceHash,
           )
         )
-          servantMentions.push({ name, rarity, context, evidenceHash });
+          servantMentions.push({
+            name,
+            rarity,
+            context,
+            evidenceHash,
+            ...(match[2] ? { rarityLabel: match[2] } : {}),
+          });
       }
     }
   }

@@ -1,3 +1,4 @@
+import { effectiveEvent, eventIsHidden } from "./effective-schedule";
 import { createHash } from "node:crypto";
 import {
   jpBannerLaunchHour,
@@ -93,4 +94,49 @@ export function bannerWindowFromEventStart(
   )
     return null;
   return { startsAt, endsAt };
+}
+
+export function deriveBannerFamilyTimingAnchor(
+  event: SourceEvent & Parameters<typeof effectiveEvent>[0],
+) {
+  if (
+    !event.familyId ||
+    event.sourceRegion !== "JP" ||
+    !event.sourceStartsAt ||
+    event.sourceStartsAtPrecision !== "EXACT" ||
+    event.startsAtPrecision !== "EXACT" ||
+    effectiveEvent(event).startsAtPrecision !== "EXACT" ||
+    eventIsHidden(event)
+  )
+    return null;
+  const jpDay = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(event.sourceStartsAt);
+  const naDay = event.startsAt.toISOString().slice(0, 10);
+  const projected = projectJpBannerBoundary(
+    event.sourceStartsAt.toISOString(),
+    jpDay,
+    naDay,
+    "START",
+    jpBannerLaunchHour(event.sourceStartsAt.toISOString()),
+  );
+  if (
+    projected.issues.length ||
+    projected.projectedAt !== event.startsAt.toISOString()
+  )
+    return null;
+  const sourceFactsHash = bannerAnchorSourceFactsHash(event);
+  return {
+    familyId: event.familyId,
+    anchorEventId: event.id,
+    jpResetDay: `${jpDay}T00:00:00.000Z`,
+    naResetDay: `${naDay}T00:00:00.000Z`,
+    referenceStartsAt: event.startsAt.toISOString(),
+    sourceFactsHash,
+    factsHash: sourceFactsHash,
+    sourceUrl: event.sourceUrl ?? "",
+  };
 }

@@ -15,8 +15,20 @@ import { previewStandardBannerRoster } from "./banner-roster";
 type Article = ReturnType<typeof parsePublisherAnnouncement>;
 type Section = NonNullable<Article["summonSections"]>[number];
 
+export function globalSummonFormatIssues(article: Article) {
+  const evidence = article.summonFormatEvidence;
+  return [
+    ...(evidence?.contradictoryFormat
+      ? ["CONFLICTING_SUMMON_FORMAT_CLAIMS"]
+      : []),
+    ...(evidence?.restricted ? ["RESTRICTED_SUMMON_UNSUPPORTED"] : []),
+    ...(evidence?.rotating ? ["ROTATING_PICKUP_UNSUPPORTED"] : []),
+    ...(evidence?.claimLimitExceeded ? ["SUMMON_CLAIM_LIMIT_EXCEEDED"] : []),
+  ];
+}
+
 export function automaticGlobalSummonIssues(article: Article) {
-  const issues: string[] = [];
+  const issues = globalSummonFormatIssues(article);
   const sections = article.summonSections ?? [];
   const evidence = article.summonFormatEvidence;
   if (
@@ -32,10 +44,6 @@ export function automaticGlobalSummonIssues(article: Article) {
     issues.push("EXPLICIT_PICKUP_TABLE_REQUIRED");
   if (!evidence?.standardElevenSummon || !evidence.freeQuartzAndTickets)
     issues.push("ORDINARY_SUMMON_EVIDENCE_REQUIRED");
-  if (evidence?.contradictoryFormat)
-    issues.push("CONFLICTING_SUMMON_FORMAT_CLAIMS");
-  if (evidence?.restricted) issues.push("RESTRICTED_SUMMON_UNSUPPORTED");
-  if (evidence?.rotating) issues.push("ROTATING_PICKUP_UNSUPPORTED");
   const counts = evidence?.declaredCounts;
   if (
     counts?.length !== 1 ||
@@ -46,7 +54,6 @@ export function automaticGlobalSummonIssues(article: Article) {
     issues.push("COMPLETE_PICKUP_COUNTS_REQUIRED");
   if (article.issues.some((issue) => issue !== "UNEXTRACTED_DATE_CONTEXT"))
     issues.push("ARTICLE_REQUIRES_REVIEW");
-  if (evidence?.claimLimitExceeded) issues.push("SUMMON_CLAIM_LIMIT_EXCEEDED");
   if (evidence?.unresolvedDates) issues.push("UNRESOLVED_PICKUP_DATE_CONTEXT");
   return issues;
 }

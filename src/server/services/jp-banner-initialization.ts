@@ -1,4 +1,12 @@
 import {
+  syncJpSourceCampaigns,
+  type JpSourceImportState,
+} from "./jp-banner-source-import";
+import {
+  previewJpCampaignAssociations,
+  applyJpCampaignAssociations,
+} from "./banner-campaign-association";
+import {
   requireSourceAuthority,
   type GlobalSourceAuthority,
 } from "./global-source-authority";
@@ -11,7 +19,10 @@ import {
   publishBannerSourceValues,
 } from "./banner-source-publication";
 import { loadJpBannerFamilyTiming } from "./jp-banner-family-timing";
-import { GLOBAL_SOURCE_LIMITS } from "~/shared/global-reconciliation-config";
+import {
+  GLOBAL_SOURCE_LIMITS,
+  GLOBAL_BANNER_PUBLICATION_LIMITS,
+} from "~/shared/global-reconciliation-config";
 import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "../../../generated/prisma";
@@ -26,6 +37,7 @@ import {
   inventoryJpBannerAnnouncements,
   JP_BANNER_INVENTORY_LIMITS,
 } from "./jp-banner-inventory";
+import { fetchJpBannerServantCatalogue } from "./jp-banner-servants";
 import { effectiveEvent, eventIsHidden } from "./effective-schedule";
 import {
   jpBannerLaunchHour,
@@ -75,7 +87,11 @@ export async function planJpBannerInitialization(
   if (
     !reports.length ||
     reports.some((r) => r.articleFailures.length || r.status !== "succeeded") ||
-    new Set(reports.map((r) => r.servantCatalogue.contentHash)).size !== 1
+    new Set(
+      reports.flatMap((r) =>
+        r.servantCatalogue.contentHash ? [r.servantCatalogue.contentHash] : [],
+      ),
+    ).size > 1
   )
     throw new Error("JP banner source collection is incomplete.");
   const articles = reports.flatMap((r) =>
@@ -83,7 +99,13 @@ export async function planJpBannerInitialization(
   );
   if (new Set(articles.map((a) => a.url)).size !== articles.length)
     throw new Error("Duplicate JP source article.");
-  const report: SourceReport = { ...reports[0]!, articles };
+  const report: SourceReport = {
+    ...reports[0]!,
+    articles,
+    servantCatalogue:
+      reports.find((source) => source.servantCatalogue.status === "SUCCEEDED")
+        ?.servantCatalogue ?? reports[0]!.servantCatalogue,
+  };
   const through = new Date(asOf);
   through.setUTCFullYear(
     through.getUTCFullYear() + JP_BANNER_PROJECTION_RULE.projectionYears,
@@ -373,16 +395,55 @@ export async function planJpBannerInitialization(
   };
 }
 
-export async function collectJpBannerSources() {
-  return [
-    await inventoryJpBannerAnnouncements({
+export async function collectJpBannerSources(): Promise<SourceReport[]> {
+  let catalogue: ReturnType<typeof fetchJpBannerServantCatalogue> | undefined;
+  const loadServantCatalogue: typeof fetchJpBannerServantCatalogue = (
+    fetchFn,
+    signal,
+  ) => (catalogue ??= fetchJpBannerServantCatalogue(fetchFn, signal));
+  const primary = await inventoryJpBannerAnnouncements(
+    {
       pages: JP_BANNER_INVENTORY_LIMITS.defaultPages,
       inspect: JP_BANNER_INVENTORY_LIMITS.maxArticleInspections,
       resolveServants: true,
       projectNa: true,
-    }),
+    },
+    { loadServantCatalogue },
+  );
+  if (primary.status !== "succeeded") return [primary];
+  const inspected = new Set(
+    primary.articles
+      .filter((article) => article.inspection)
+      .map((article) => article.url),
+  );
+  const linked = [
+    ...new Set(
+      primary.articles.flatMap(
+        (article) => article.inspection?.linkedArticles ?? [],
+      ),
+    ),
+  ].filter((url) => !inspected.has(url));
+  const selected = linked.slice(
+    0,
+    JP_BANNER_INVENTORY_LIMITS.maxArticleInspections,
+  );
+  if (!selected.length) return [primary];
+  const related = await inventoryJpBannerAnnouncements(
+    { articleUrls: selected, resolveServants: true, projectNa: true },
+    { loadServantCatalogue },
+  );
+  if (related.status !== "succeeded" || related.articleFailures.length)
+    return [{ ...primary, coverageLimited: true }];
+  return [
+    {
+      ...primary,
+      coverageLimited:
+        primary.coverageLimited || linked.length > selected.length,
+    },
+    related,
   ];
 }
+
 export type JpBannerInitializationReport = {
   status: "success" | "failed";
   examined: number;
@@ -393,6 +454,10 @@ export type JpBannerInitializationReport = {
   inspectedArticles: number;
   discoveryLimited: boolean;
   held: { sourceKey: string; bannerId: string | null; reasons: string[] }[];
+  sourceCampaigns?: Awaited<ReturnType<typeof syncJpSourceCampaigns>>;
+  campaignAssociations?: Awaited<
+    ReturnType<typeof applyJpCampaignAssociations>
+  > & { wouldChange?: number };
   failure?: {
     phase: "COLLECTION" | "QUALIFICATION" | "INITIALIZATION";
     familyId: string | null;
@@ -402,7 +467,6 @@ type InitializationOptions = {
   collectSources?: typeof collectJpBannerSources;
   dryRun?: boolean;
 };
-/** Only SOURCE/TIMING of existing banners; new rows, names and rosters are outside this policy. */
 export async function syncJpBannerInitialization(
   database: PrismaClient,
   authority: GlobalSourceAuthority,
@@ -661,5 +725,122 @@ export async function syncJpBannerInitialization(
     return output;
   } catch {
     return { ...output, status: "failed", failure: { phase, familyId } };
+  }
+}
+
+export async function syncJpAnnouncementBanners(
+  database: PrismaClient,
+  authority: GlobalSourceAuthority,
+  asOf: Date,
+  options: InitializationOptions = {},
+): Promise<JpBannerInitializationReport> {
+  await requireSourceAuthority(database, authority);
+  const output: JpBannerInitializationReport = {
+    status: "success",
+    examined: 0,
+    eligible: 0,
+    registered: 0,
+    initialized: 0,
+    unchanged: 0,
+    inspectedArticles: 0,
+    discoveryLimited: false,
+    held: [],
+  };
+  let phase: NonNullable<JpBannerInitializationReport["failure"]>["phase"] =
+    "COLLECTION";
+  try {
+    const reports = await (options.collectSources ?? collectJpBannerSources)();
+    output.inspectedArticles = reports.reduce(
+      (count, report) => count + report.articles.length,
+      0,
+    );
+    output.discoveryLimited = reports.some(
+      (report) => report.coverageLimited || report.inspectionLimited,
+    );
+    const state: JpSourceImportState = {
+      written: new Map(),
+      unchanged: new Set(),
+      writes: 0,
+    };
+    const associated = new Set<string>();
+    let imported: Awaited<ReturnType<typeof syncJpSourceCampaigns>> | undefined;
+    for (
+      let pass = 1;
+      pass <= GLOBAL_BANNER_PUBLICATION_LIMITS.maxDiscoveryPasses;
+      pass++
+    ) {
+      phase = "QUALIFICATION";
+      let associationChanges = 0;
+      if (reports.length) {
+        const preview = await previewJpCampaignAssociations(database, reports);
+        const result = options.dryRun
+          ? {
+              examined: preview.bindings.length,
+              changed: 0,
+              unchanged: preview.unchanged,
+              wouldChange:
+                preview.changedSourceKeys.length +
+                preview.campaignChanges.length,
+              campaignChanges: 0,
+              held: preview.held,
+            }
+          : await applyJpCampaignAssociations(
+              database,
+              authority,
+              reports,
+              preview.fingerprint,
+            );
+        associationChanges = result.changed + result.campaignChanges;
+        if (!options.dryRun)
+          for (const key of preview.changedSourceKeys) associated.add(key);
+        output.campaignAssociations = {
+          ...result,
+          changed: associated.size,
+          unchanged: Math.max(0, result.examined - associated.size),
+        };
+      }
+      phase = "INITIALIZATION";
+      const writes = state.writes;
+      imported = await syncJpSourceCampaigns(
+        database,
+        authority,
+        reports,
+        asOf,
+        { ...options, state },
+      );
+      if (
+        options.dryRun ||
+        imported.status === "failed" ||
+        (!associationChanges && state.writes === writes)
+      )
+        break;
+      if (pass === GLOBAL_BANNER_PUBLICATION_LIMITS.maxDiscoveryPasses) {
+        imported.status = "failed";
+        imported.failedCampaign = "campaign-associations-did-not-converge";
+      }
+    }
+    if (!imported) throw Error("Announcement import did not run.");
+    output.sourceCampaigns = imported;
+    if (imported.status === "failed") {
+      output.status = "failed";
+      output.failure = { phase: "INITIALIZATION", familyId: null };
+    }
+    output.examined = imported.examined;
+    output.eligible =
+      imported.created +
+      imported.adopted +
+      imported.updated +
+      imported.wouldChange;
+    output.registered = imported.created + imported.adopted;
+    output.initialized = imported.created + imported.adopted + imported.updated;
+    output.unchanged = imported.unchanged;
+    output.held = imported.held.map((row) => ({
+      sourceKey: row.sourceUrl,
+      bannerId: null,
+      reasons: row.issues,
+    }));
+    return output;
+  } catch {
+    return { ...output, status: "failed", failure: { phase, familyId: null } };
   }
 }

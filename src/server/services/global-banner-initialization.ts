@@ -28,8 +28,11 @@ type Article = ReturnType<typeof parsePublisherAnnouncement>;
 export type GlobalBannerInitializationReport = {
   examined: number;
   created: number;
+  adopted: number;
+  updated: number;
   unchanged: number;
   wouldCreate: number;
+  wouldChange: number;
   held: { sourceUrl: string; sectionId: string | null; issues: string[] }[];
   failures: number;
 };
@@ -47,8 +50,11 @@ export async function initializeGlobalBannerSources(
   const result: GlobalBannerInitializationReport = {
     examined: 0,
     created: 0,
+    adopted: 0,
+    updated: 0,
     unchanged: 0,
     wouldCreate: 0,
+    wouldChange: 0,
     held: [],
     failures: 0,
   };
@@ -218,6 +224,11 @@ export async function initializeGlobalBannerSources(
           result.wouldCreate += preview.rows.filter(
             (row) => row.status === "READY_TO_CREATE",
           ).length;
+          result.wouldChange += preview.rows.filter(
+            (row) =>
+              row.status === "READY_TO_ADOPT" ||
+              row.status === "READY_TO_UPDATE",
+          ).length;
           result.unchanged += preview.rows.filter(
             (row) => row.status === "UNCHANGED",
           ).length;
@@ -235,6 +246,8 @@ export async function initializeGlobalBannerSources(
             },
           );
           result.created += published.created;
+          result.adopted += published.adopted;
+          result.updated += published.updated;
           result.unchanged += published.unchanged;
         }
         break;

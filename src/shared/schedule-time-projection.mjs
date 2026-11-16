@@ -126,7 +126,11 @@ export function projectJpScheduleBoundary(
       hour >= rule.jpLaunchHour
     ) {
       kind = "LAUNCH";
-      boundaryHour = launchHourJst;
+      const standardEarlyLaunch =
+        hour === rule.jpLaunchHour &&
+        jst.getUTCMinutes() === 0 &&
+        jst.getUTCSeconds() === 0;
+      boundaryHour = standardEarlyLaunch ? rule.jpLaunchHour : launchHourJst;
     } else {
       return {
         projectedAt: null,

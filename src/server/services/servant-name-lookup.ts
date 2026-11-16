@@ -76,7 +76,18 @@ export function lookupServantName(
         named = named.filter((servant) => servant.className === className);
       } else {
         const aliases = names.get(part);
-        if (!aliases?.length) return { named: [], classHint, nameParts };
+        if (!aliases?.length) {
+          const epithetClass = [...CLASS_SUFFIXES].find(([label]) =>
+            part.endsWith(`の${label}`),
+          )?.[1];
+          if (
+            classHint &&
+            epithetClass === classHint.className &&
+            named.length === 1
+          )
+            continue;
+          return { named: [], classHint, nameParts };
+        }
         const ids = new Set(aliases.map((servant) => servant.collectionNo));
         named = named.filter((servant) => ids.has(servant.collectionNo));
         nameParts.push(part);

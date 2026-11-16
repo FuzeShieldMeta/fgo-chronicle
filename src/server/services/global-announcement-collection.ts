@@ -847,7 +847,10 @@ async function publishStoredAnnouncements(
         ),
       )
     : undefined;
-  publishedBannerCount += bannerCreation?.created ?? 0;
+  publishedBannerCount +=
+    (bannerCreation?.created ?? 0) +
+    (bannerCreation?.adopted ?? 0) +
+    (bannerCreation?.updated ?? 0);
   publicationFailures += bannerCreation?.failures ?? 0;
   return {
     inserted: stored.inserted,

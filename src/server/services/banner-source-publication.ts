@@ -8,6 +8,14 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import type { Banner, Prisma, PrismaClient } from "../../../generated/prisma";
 import { GLOBAL_SOURCE_LIMITS } from "~/shared/global-reconciliation-config";
+import {
+  writeBannerImportRecords,
+  type BannerImportWrite,
+} from "./banner-import-execution";
+import {
+  bannerImportValues,
+  bannerImportFieldSelectionSchema,
+} from "./banner-import-engine";
 import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
 import { servantClassKey } from "~/shared/servant-class.mjs";
 import {
@@ -27,16 +35,7 @@ import {
 
 type Database = PrismaClient | Prisma.TransactionClient;
 type SourceReport = Awaited<ReturnType<typeof inventoryJpBannerAnnouncements>>;
-const publicationFieldNames = ["NAME", "SOURCE", "TIMING", "ROSTER"] as const;
-export const bannerPublicationFieldsSchema = z
-  .array(z.enum(publicationFieldNames))
-  .min(1)
-  .max(publicationFieldNames.length)
-  .refine(
-    (fields) => new Set(fields).size === fields.length,
-    "Duplicate publication field.",
-  )
-  .transform((fields) => [...fields].sort());
+export const bannerPublicationFieldsSchema = bannerImportFieldSelectionSchema;
 const acceptedBinding = bannerIdentityAcceptanceSchema.shape.bindings.element;
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const timingReviewSchema = z
@@ -648,7 +647,11 @@ export async function publishBannerSourceValues(
           });
       }
       await transactionReview?.beforeWrite(tx);
-      let published = 0;
+      const writes: BannerImportWrite[] = [];
+      const audits = new Map<
+        string,
+        { before: Prisma.InputJsonValue; after: Prisma.InputJsonValue }
+      >();
       const acceptedFamilies = new Set<string>();
       for (const row of rows) {
         if (row.status === "UNCHANGED") continue;
@@ -696,22 +699,6 @@ export async function publishBannerSourceValues(
             });
           }
         }
-        const { featured, ...bannerValues } = row.values;
-        if (row.fields.includes("ROSTER")) {
-          await tx.bannerServant.deleteMany({ where: { bannerId: banner.id } });
-          await tx.bannerServant.createMany({
-            data: featured!.map((member) => ({
-              bannerId: banner.id,
-              ...member,
-            })),
-          });
-        }
-        if (JSON.stringify(row.currentValues) !== JSON.stringify(row.values)) {
-          await tx.banner.update({
-            where: { id: banner.id },
-            data: bannerValues,
-          });
-        }
         const revision = (row.ownership?.revision ?? 0) + 1;
         const data = {
           sourceKey: row.mapping.sourceKey,
@@ -724,50 +711,95 @@ export async function publishBannerSourceValues(
           timingAnchorRevision: timing?.proposedAnchorRevision ?? null,
           ...row.sourceTiming,
         };
-        await tx.bannerSourcePublication.upsert({
-          where: { bannerId: banner.id },
-          create: { bannerId: banner.id, ...data },
-          update: data,
-        });
-        await tx.curatorChange.create({
-          data: {
-            actorId,
-            targetKind: "BANNER",
-            targetId: banner.id,
-            action: "PUBLISH_JP_BANNER_SOURCE",
-            reason: input.reason,
-            before: auditJson({
-              values: row.currentValues,
-              publicationRevision: row.ownership?.revision ?? null,
-              ...(row.fields.includes("ROSTER")
-                ? { publication: row.ownership }
-                : {}),
-            }),
-            after: auditJson({
-              values: row.values,
-              ...data,
-              ...(row.fields.includes("ROSTER")
-                ? {
-                    rosterReview: row.mapping.rosterReview,
-                    removedTargetServantIds: row
-                      .banner!.featured.filter(
-                        (member) =>
-                          !row.mapping.rosterProposal.featured.some(
-                            (source) => source.servantId === member.servantId,
-                          ),
-                      )
-                      .map((member) => member.servantId),
-                  }
-                : {}),
-              databaseFingerprint: expected.get(row.mapping.sourceKey)!
-                .expectedDatabaseFingerprint,
-            }),
+        writes.push({
+          id: banner.id,
+          sourceKey: row.mapping.sourceKey,
+          operation: "UPDATE",
+          changes:
+            JSON.stringify(row.currentValues) !== JSON.stringify(row.values)
+              ? row.fields
+              : [],
+          values: {
+            ...bannerImportValues(banner),
+            ...row.values,
+            startsAt: (row.values.startsAt ?? banner.startsAt).toISOString(),
+            endsAt: row.fields.includes("TIMING")
+              ? (row.values.endsAt?.toISOString() ?? null)
+              : (banner.endsAt?.toISOString() ?? null),
           },
+          source: {
+            sourceKey: row.mapping.sourceKey,
+            sourceUrl: row.mapping.sourceUrl,
+            articleContentHash: row.mapping.expectedArticleContentHash,
+            periodEvidenceHash: row.mapping.periodEvidenceHash,
+            fields: row.fields,
+            values: null,
+            roster: row.mapping.rosterProposal.featured,
+            issues: [],
+            ...(timing
+              ? {
+                  timing: {
+                    familyId: timing.familyId!,
+                    revision: timing.proposedAnchorRevision,
+                    sourceStartsAt:
+                      row.sourceTiming.sourceStartsAt!.toISOString(),
+                    sourceEndsAt: row.sourceTiming.sourceEndsAt!.toISOString(),
+                    appliedAnchorStartsAt:
+                      row.sourceTiming.appliedAnchorStartsAt?.toISOString() ??
+                      null,
+                  },
+                }
+              : {}),
+          },
+          publishedContentHash: row.publishedContentHash,
         });
-        published++;
+        audits.set(row.mapping.sourceKey, {
+          before: auditJson({
+            values: row.currentValues,
+            publicationRevision: row.ownership?.revision ?? null,
+            ...(row.fields.includes("ROSTER")
+              ? { publication: row.ownership }
+              : {}),
+          }),
+          after: auditJson({
+            values: row.values,
+            ...data,
+            ...(row.fields.includes("ROSTER")
+              ? {
+                  rosterReview: row.mapping.rosterReview,
+                  removedTargetServantIds: row
+                    .banner!.featured.filter(
+                      (member) =>
+                        !row.mapping.rosterProposal.featured.some(
+                          (source) => source.servantId === member.servantId,
+                        ),
+                    )
+                    .map((member) => member.servantId),
+                }
+              : {}),
+            databaseFingerprint: expected.get(row.mapping.sourceKey)!
+              .expectedDatabaseFingerprint,
+          }),
+        });
       }
+      await writeBannerImportRecords(
+        tx,
+        { sourceKey: "reviewed-jp-publication", sourceRegion: "JP" },
+        writes,
+        rows.flatMap((row) =>
+          row.banner
+            ? [{ id: row.banner.id, sourcePublication: row.ownership ?? null }]
+            : [],
+        ),
+        authorization,
+        input.reason,
+        { audit: (sourceKey) => audits.get(sourceKey)! },
+      );
       await transactionReview?.afterWrite(tx);
-      return { published, unchanged: input.bindings.length - published };
+      return {
+        published: writes.length,
+        unchanged: input.bindings.length - writes.length,
+      };
     },
     {
       maxWait: GLOBAL_SOURCE_LIMITS.transactionMaxWaitMs,

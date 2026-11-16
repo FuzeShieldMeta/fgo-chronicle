@@ -1,3 +1,7 @@
+import {
+  bannerEventCampaignKey,
+  bannerCampaignKeySchema,
+} from "./banner-campaign";
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -6,18 +10,33 @@ import {
   GLOBAL_BANNER_PUBLICATION_LIMITS as LIMITS,
   GLOBAL_SOURCE_LIMITS,
   SERVANT_CATALOGUE_LIMITS,
-  SERVANT_RARITY_BY_LABEL,
 } from "~/shared/global-reconciliation-config";
 import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
 import { bannerIdentitySnapshotInclude } from "./banner-source-identity";
-import { importBannerDataset } from "./banner-import";
+import {
+  planBannerPickupImport,
+  matchAutomaticBannerTarget,
+  matchBannerAggregateAliases,
+  bannerImportFields,
+  bannerImportFieldSelectionSchema,
+} from "./banner-import-engine";
+import {
+  applyBannerCampaignImport,
+  automaticBannerImportPolicy,
+  previewBannerCampaignImport,
+} from "./banner-import-execution";
+import type {
+  BannerImportCampaign,
+  BannerImportPolicy,
+  BannerImportPickup,
+  BannerImportValues,
+} from "./banner-import-engine";
 import { bannerDatasetSchema } from "./banner-dataset";
 import {
-  lockSourcePublicationAuthority,
   requireSourceAuthority,
   type GlobalSourceAuthority,
 } from "./global-source-authority";
-import { effectiveBanner, eventIsHidden } from "./effective-schedule";
+import { eventIsHidden } from "./effective-schedule";
 import { announcementEventTypes } from "./global-announcement-match";
 import { verifiedAtlasAlias } from "./global-announcement-alias";
 import {
@@ -27,6 +46,7 @@ import {
 import {
   bindGlobalSummonCatalogue,
   automaticGlobalSummonIssues,
+  globalSummonFormatIssues,
   resolveGlobalSummonServants,
   type GlobalSummonCatalogue,
 } from "./global-summon-servants";
@@ -50,8 +70,12 @@ const binding = z
       .regex(/^publisher:NA:pickup:[a-z0-9][a-z0-9_-]*$/u),
     sectionEvidenceHash: digest,
     rosterEvidenceHash: digest,
+    fields: bannerImportFieldSelectionSchema.optional(),
     completeRoster: z.boolean(),
     standardRates: z.boolean(),
+    targetId: id.optional(),
+    counterpartSourceKey: id.optional(),
+    acknowledgeRemovedTargets: z.boolean().optional(),
   })
   .strict();
 export const globalBannerReviewSchema = z
@@ -68,6 +92,17 @@ export const globalBannerReviewSchema = z
     eventId: id,
     campaignCandidateId: id,
     acknowledgeUnparsedContexts: z.boolean(),
+    campaign: z
+      .object({
+        sourceKey: bannerCampaignKeySchema,
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(BANNER_SYNC_LIMITS.maxTextCharacters),
+      })
+      .strict()
+      .optional(),
     bindings: z.array(binding).min(1).max(LIMITS.maxBindings),
   })
   .strict()
@@ -98,7 +133,32 @@ const include = {
   ...bannerIdentitySnapshotInclude,
   sourceIdentities: { orderBy: { sourceKey: "asc" } },
 } satisfies Prisma.BannerInclude;
-const ownedFields = ["NAME", "ROSTER", "SOURCE", "TIMING"];
+
+function globalBannerPickup(
+  row: {
+    selected: Review["bindings"][number];
+    publicValues: BannerImportValues | null;
+    familyId: string | null;
+    rosterProposal: { featured: BannerImportPickup["roster"] } | null;
+    issues: readonly string[];
+  },
+  review: Review,
+): BannerImportPickup {
+  return {
+    sourceKey: row.selected.sourceKey,
+    sourceUrl: review.sourceUrl,
+    articleContentHash: review.expectedArticleContentHash,
+    periodEvidenceHash: row.selected.sectionEvidenceHash,
+    fields: row.selected.fields ?? bannerImportFields,
+    values: row.publicValues,
+    familyId: row.familyId,
+    roster: row.rosterProposal?.featured ?? [],
+    issues: row.issues,
+    targetId: row.selected.targetId,
+    counterpartSourceKey: row.selected.counterpartSourceKey,
+    acknowledgeRemovedTargets: row.selected.acknowledgeRemovedTargets,
+  };
+}
 
 type Database = Prisma.TransactionClient;
 async function publicationPlan(
@@ -106,6 +166,7 @@ async function publicationPlan(
   article: Article,
   catalogue: GlobalSummonCatalogue,
   review: Review,
+  policy: BannerImportPolicy = automaticBannerImportPolicy(),
 ) {
   if (!catalogue.size || catalogue.size > SERVANT_CATALOGUE_LIMITS.maxRecords)
     throw new Error("Global servant catalogue exceeds its limit.");
@@ -113,6 +174,7 @@ async function publicationPlan(
     where: { id: review.eventId },
     include: {
       curation: true,
+      bannerCampaign: true,
       globalBaseline: true,
       dateOverlay: true,
       family: { include: { curation: true } },
@@ -200,7 +262,7 @@ async function publicationPlan(
         : [],
     ),
   ];
-  const commonIssues: string[] = [];
+  const commonIssues = globalSummonFormatIssues(article);
   if (
     article.sourceUrl !== review.sourceUrl ||
     article.contentHash !== `sha256:${review.expectedArticleContentHash}`
@@ -245,6 +307,25 @@ async function publicationPlan(
       !article.relatedArticleUrls?.includes(candidate.sourceUrl))
   )
     commonIssues.push("VERIFIED_GLOBAL_FAMILY_REQUIRED");
+  const existingKeys = [
+    ...new Set(
+      targets.flatMap((target) =>
+        target.familyId === event?.familyId
+          ? target.sourceIdentities.flatMap((identity) =>
+              identity.sourceUrl === article.sourceUrl && identity.campaignKey
+                ? [identity.campaignKey]
+                : [],
+            )
+          : [],
+      ),
+    ),
+  ];
+  const campaignKey =
+    review.campaign?.sourceKey ??
+    event?.bannerCampaign?.sourceKey ??
+    (existingKeys.length === 1
+      ? existingKeys[0]!
+      : bannerEventCampaignKey(review.eventId));
   const rows = review.bindings.map((selected) => {
     const issues = [...commonIssues];
     const matched = sections.filter(
@@ -256,7 +337,10 @@ async function publicationPlan(
       section.rosterProposal.status === "HELD"
     )
       issues.push("ROSTER_EVIDENCE_CHANGED_OR_HELD");
-    if (!selected.completeRoster || !selected.standardRates)
+    if (
+      (selected.fields ?? bannerImportFields).includes("ROSTER") &&
+      (!selected.completeRoster || !selected.standardRates)
+    )
       issues.push("ROSTER_REVIEW_REQUIRED");
     const name = `${names[0] ?? ""}: ${section?.rawServants.map((member) => member.name).join(" / ") ?? ""}`;
     const proposed =
@@ -290,9 +374,9 @@ async function publicationPlan(
           sourceUrl: proposed.sourceUrl,
           startsAt: proposed.startsAt,
           endsAt: proposed.endsAt,
-          startsAtPrecision: "EXACT",
-          endsAtPrecision: "EXACT",
-          status: "OFFICIAL",
+          startsAtPrecision: "EXACT" as const,
+          endsAtPrecision: "EXACT" as const,
+          status: "OFFICIAL" as const,
           sourceRegion: "NA",
           familyId: event!.familyId,
           featured: proposed.servants.map((member) => ({
@@ -307,112 +391,114 @@ async function publicationPlan(
       !bannerDatasetSchema.safeParse({ banners: [proposed] }).success
     )
       issues.push("INVALID_PROPOSED_BANNER");
-    const existing = targets.filter(
-      (target) =>
-        target.sourceKey === selected.sourceKey ||
-        target.sourceIdentities.some(
-          (identity) => identity.sourceKey === selected.sourceKey,
-        ),
-    );
-    const current = existing.length === 1 ? existing[0] : null;
-    let unchanged = false;
-    if (current && publicValues) {
-      const identity = current.sourceIdentities.find(
-        (row) => row.sourceKey === selected.sourceKey,
-      );
-      const values = {
-        name: current.name,
-        sourceUrl: current.sourceUrl,
-        startsAt: current.startsAt.toISOString(),
-        endsAt: current.endsAt?.toISOString() ?? null,
-        startsAtPrecision: current.startsAtPrecision,
-        endsAtPrecision: current.endsAtPrecision,
-        status: current.status,
-        sourceRegion: current.sourceRegion,
-        familyId: current.familyId,
-        featured: current.featured.map((member) => ({
-          servantId: member.servantId,
-          soloRateUp: member.soloRateUp,
-        })),
-      };
-      unchanged =
-        current.sourceKey === selected.sourceKey &&
-        !current.hidden &&
-        !current.summonLineups.length &&
-        !current.dateOverlay &&
-        identity?.sourceUrl === review.sourceUrl &&
-        identity.articleContentHash === review.expectedArticleContentHash &&
-        identity.periodEvidenceHash === selected.sectionEvidenceHash &&
-        current.sourcePublication?.sourceKey === selected.sourceKey &&
-        current.sourcePublication.publishedContentHash ===
-          publishedContentHash &&
-        JSON.stringify(current.sourcePublication.ownedFields) ===
-          JSON.stringify(ownedFields) &&
-        hash(values) === publishedContentHash;
-    }
-    if (existing.length && !unchanged)
-      issues.push("EXISTING_IDENTITY_REQUIRES_REVIEW");
-    const candidateIds = targets
-      .filter((target) => {
-        if (existing.includes(target)) return false;
-        if (
-          target.sourceIdentities.some(
-            (identity) =>
-              identity.sourceUrl === review.sourceUrl &&
-              identity.periodEvidenceHash === selected.sectionEvidenceHash,
+    const automaticTarget =
+      policy.mode === "AUTOMATIC" && !selected.targetId
+        ? matchAutomaticBannerTarget(
+            {
+              sourceKey: selected.sourceKey,
+              familyId: event?.familyId,
+              roster: section?.rosterProposal.featured ?? [],
+              values: publicValues,
+            },
+            targets,
+            new Map(stored.map((servant) => [servant.id, servant.name])),
           )
-        )
-          return true;
-        const sameRoster =
-          JSON.stringify(target.featured.map((member) => member.servantId)) ===
-          JSON.stringify(
-            section?.rosterProposal.featured.map((member) => member.servantId),
-          );
-        const sameFamily = target.familyId === event?.familyId;
-        const sameNotice =
-          target.sourceUrl === review.sourceUrl ||
-          target.sourceIdentities.some(
-            (identity) => identity.sourceUrl === review.sourceUrl,
-          );
-        const effective = effectiveBanner(target);
-        const overlaps =
-          section?.startsAt &&
-          section.endsAt &&
-          effective.startsAt.getTime() <= Date.parse(section.endsAt) &&
-          (!effective.endsAt ||
-            effective.endsAt.getTime() >= Date.parse(section.startsAt));
-        const sameSsr = section?.rosterProposal.featured.some(
-          (source) =>
-            source.rarity === SERVANT_RARITY_BY_LABEL.ssr &&
-            target.featured.some(
-              (member) => member.servantId === source.servantId,
-            ),
-        );
-        return (
-          (sameRoster && (sameFamily || sameNotice || Boolean(overlaps))) ||
-          (Boolean(sameSsr) && (sameFamily || sameNotice))
-        );
-      })
-      .map((target) => target.id);
-    if (candidateIds.length) issues.push("POSSIBLE_EXISTING_BANNER");
+        : null;
+    const selection = {
+      ...selected,
+      ...(automaticTarget
+        ? {
+            targetId: automaticTarget.id,
+            counterpartSourceKey:
+              automaticTarget.sourceRegion === "JP_PROJECTED"
+                ? automaticTarget.sourcePublication?.sourceKey
+                : undefined,
+          }
+        : {}),
+    };
+    const decision = planBannerPickupImport(
+      {
+        sourceKey: selected.sourceKey,
+        sourceUrl: review.sourceUrl,
+        articleContentHash: review.expectedArticleContentHash,
+        periodEvidenceHash: selected.sectionEvidenceHash,
+        fields: selected.fields ?? bannerImportFields,
+        values: publicValues,
+        familyId: event?.familyId,
+        roster: section?.rosterProposal.featured ?? [],
+        issues,
+        targetId: selection.targetId,
+        counterpartSourceKey: selection.counterpartSourceKey,
+        acknowledgeRemovedTargets: selected.acknowledgeRemovedTargets,
+      },
+      targets,
+      policy,
+    );
     return {
-      selected,
+      selected: selection,
       sourceSectionId: section?.sourceSectionId ?? null,
       rosterProposal: section?.rosterProposal ?? null,
-      issues: [...new Set(issues)],
-      status: issues.length
-        ? ("HELD" as const)
-        : unchanged
-          ? ("UNCHANGED" as const)
-          : ("READY_TO_CREATE" as const),
+      sourceIssues: issues,
+      issues: decision.issues,
+      status: decision.status,
       proposed,
       publicValues,
       publishedContentHash,
-      candidateIds,
-      bannerId: current?.id ?? null,
+      candidateIds: decision.candidateIds,
+      bannerId: decision.bannerId,
       familyId: event?.familyId ?? null,
     };
   });
+  const aggregate = matchBannerAggregateAliases(
+    {
+      sourceKey: campaignKey,
+      sourceRegion: "NA",
+      name: names[0] ?? article.name,
+      pickups: rows.map((row) =>
+        globalBannerPickup({ ...row, issues: row.sourceIssues }, review),
+      ),
+    },
+    targets,
+    new Map(stored.map((servant) => [servant.id, servant.name])),
+    review.bindings.length === sections.length
+      ? new Map([[review.sourceUrl, sections.length]])
+      : new Map(),
+  );
+  if (aggregate.aliases.length || aggregate.issues.length) {
+    const aliasIds = new Set(aggregate.aliases.map((alias) => alias.bannerId));
+    const candidates = targets.filter((target) => !aliasIds.has(target.id));
+    for (const row of rows) {
+      const source = globalBannerPickup(
+        { ...row, issues: [...row.sourceIssues, ...aggregate.issues] },
+        review,
+      );
+      const target =
+        policy.mode === "AUTOMATIC" && !source.targetId
+          ? matchAutomaticBannerTarget(
+              source,
+              candidates,
+              new Map(stored.map((servant) => [servant.id, servant.name])),
+            )
+          : null;
+      if (target) {
+        source.targetId = target.id;
+        source.counterpartSourceKey =
+          target.sourceRegion === "JP_PROJECTED"
+            ? target.sourcePublication?.sourceKey
+            : undefined;
+        row.selected = {
+          ...row.selected,
+          targetId: source.targetId,
+          counterpartSourceKey: source.counterpartSourceKey,
+        };
+      }
+      const decision = planBannerPickupImport(source, candidates, policy);
+      row.issues = decision.issues;
+      row.status = decision.status;
+      row.candidateIds = decision.candidateIds;
+      row.bannerId = decision.bannerId;
+    }
+  }
   const databaseFingerprint = hash({
     review,
     rows: rows.map((row) => ({
@@ -448,8 +534,39 @@ async function publicationPlan(
   return {
     rows,
     databaseFingerprint,
+    campaignKey,
+    aggregateAliases: aggregate.aliases,
     unsupportedDateContexts: article.unsupportedDateContexts,
+    campaignName: names[0] ?? article.name,
   };
+}
+
+function globalBannerCampaign(
+  article: Article,
+  review: Review,
+  plan: Awaited<ReturnType<typeof publicationPlan>>,
+) {
+  const campaign: BannerImportCampaign = {
+    sourceKey: plan.campaignKey,
+    eventId: review.eventId,
+    sourceRegion: "NA",
+    name: review.campaign?.name ?? plan.campaignName,
+    pickups: plan.rows.map((row) => globalBannerPickup(row, review)),
+    aggregateAliases: plan.aggregateAliases,
+  };
+  return campaign;
+}
+
+export async function prepareGlobalBannerCampaign(
+  tx: Prisma.TransactionClient,
+  article: Article,
+  catalogue: GlobalSummonCatalogue,
+  rawReview: unknown,
+  policy: BannerImportPolicy,
+) {
+  const review = globalBannerReviewSchema.parse(rawReview);
+  const plan = await publicationPlan(tx, article, catalogue, review, policy);
+  return globalBannerCampaign(article, review, plan);
 }
 
 export async function previewGlobalBannerPublication(
@@ -491,8 +608,6 @@ export async function publishGlobalBannerSources(
         message: "Automatic Global pickup evidence requires review.",
       });
   }
-  const actorId =
-    typeof authorization === "string" ? authorization : authorization.actorId;
   const { reason, expectedDatabaseFingerprint, ...review } =
     globalBannerAcceptanceSchema.parse(rawAcceptance);
   const initial = await previewGlobalBannerPublication(
@@ -506,47 +621,27 @@ export async function publishGlobalBannerSources(
       code: "CONFLICT",
       message: "Global banner source or target is held. Refresh the preview.",
     });
-  const dataset = {
-    banners: initial.rows.flatMap((row) =>
-      row.status === "READY_TO_CREATE" && row.proposed ? [row.proposed] : [],
-    ),
-  };
-  if (!dataset.banners.length) {
-    return database.$transaction(
-      async (tx) => {
-        await lockSourcePublicationAuthority(tx, authorization);
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('global-source-candidates'))::text`;
-        const plan = await publicationPlan(tx, article, catalogue, review);
-        if (plan.rows.some((row) => row.status !== "UNCHANGED"))
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "Global banner state changed. Refresh the preview.",
-          });
-        return { created: 0, unchanged: plan.rows.length };
-      },
-      {
-        maxWait: GLOBAL_SOURCE_LIMITS.transactionMaxWaitMs,
-        timeout: GLOBAL_SOURCE_LIMITS.transactionTimeoutMs,
-      },
-    );
-  }
-  await importBannerDataset(
+  const campaign = globalBannerCampaign(article, review, initial);
+  const policy = automaticBannerImportPolicy();
+  const preview = await previewBannerCampaignImport(database, campaign, policy);
+  const result = await applyBannerCampaignImport(
     database,
-    dataset,
-    (tx) => lockSourcePublicationAuthority(tx, authorization),
+    authorization,
+    campaign,
+    policy,
+    { reason, expectedFingerprint: preview.fingerprint },
     {
-      beforeWrite: async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "EventFamily" WHERE "id" IN (SELECT "familyId" FROM "Event" WHERE "id"=${review.eventId}) FOR UPDATE`;
+      lockEvidence: async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
-        const ids = dataset.banners
-          .flatMap((banner) => banner.servants.map((member) => member.id))
-          .sort((a, b) => a - b);
-        await tx.$queryRaw`SELECT "id" FROM "Servant" WHERE "id" IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)::integer) ORDER BY "id" FOR SHARE`;
+      },
+      validate: async (tx, unchanged) => {
         const checked = await publicationPlan(tx, article, catalogue, review);
         if (
-          checked.databaseFingerprint !== expectedDatabaseFingerprint ||
-          checked.databaseFingerprint !== initial.databaseFingerprint ||
-          checked.rows.some((row) => row.status === "HELD")
+          checked.rows.some((row) => row.status === "HELD") ||
+          (unchanged
+            ? checked.rows.some((row) => row.status !== "UNCHANGED")
+            : checked.databaseFingerprint !== expectedDatabaseFingerprint ||
+              checked.databaseFingerprint !== initial.databaseFingerprint)
         )
           throw new TRPCError({
             code: "CONFLICT",
@@ -554,77 +649,34 @@ export async function publishGlobalBannerSources(
               "Global banner evidence or database state changed. Refresh the preview.",
           });
       },
-      afterWrite: async (tx) => {
-        const created = initial.rows.filter(
-          (row) => row.status === "READY_TO_CREATE",
-        );
-        const banners = await tx.banner.findMany({
-          where: {
-            sourceKey: { in: created.map((row) => row.selected.sourceKey) },
-          },
-          select: { id: true, sourceKey: true },
-        });
-        if (banners.length !== created.length)
-          throw new Error("Created banner set differs from its review.");
-        await tx.banner.updateMany({
-          where: { id: { in: banners.map((row) => row.id) } },
-          data: { familyId: created[0]!.familyId },
-        });
-        await tx.bannerSourceIdentity.createMany({
-          data: created.map((row) => ({
-            sourceKey: row.selected.sourceKey,
-            bannerId: banners.find(
-              (b) => b.sourceKey === row.selected.sourceKey,
-            )!.id,
-            sourceUrl: review.sourceUrl,
-            articleContentHash: review.expectedArticleContentHash,
-            periodEvidenceHash: row.selected.sectionEvidenceHash,
-          })),
-        });
-        await tx.bannerSourcePublication.createMany({
-          data: created.map((row) => ({
-            bannerId: banners.find(
-              (b) => b.sourceKey === row.selected.sourceKey,
-            )!.id,
-            sourceKey: row.selected.sourceKey,
-            ownedFields,
-            articleContentHash: review.expectedArticleContentHash,
-            periodEvidenceHash: row.selected.sectionEvidenceHash,
-            publishedContentHash: row.publishedContentHash,
-          })),
-        });
-        await tx.curatorChange.createMany({
-          data: created.map((row) => ({
-            actorId,
-            targetKind: "BANNER",
-            targetId: banners.find(
-              (b) => b.sourceKey === row.selected.sourceKey,
-            )!.id,
-            action: "PUBLISH_GLOBAL_BANNER_SOURCE",
-            reason,
-            before: { exists: false },
-            after: JSON.parse(
-              JSON.stringify({
-                sourceKey: row.selected.sourceKey,
-                values: row.publicValues,
-                articleContentHash: review.expectedArticleContentHash,
-                sectionEvidenceHash: row.selected.sectionEvidenceHash,
-                rosterEvidenceHash: row.selected.rosterEvidenceHash,
-                completeRoster: true,
-                standardRates: true,
-                ...(typeof authorization !== "string"
-                  ? { automaticPolicyRevision: LIMITS.automaticPolicyRevision }
-                  : {}),
-                databaseFingerprint: initial.databaseFingerprint,
-              }),
-            ) as Prisma.InputJsonValue,
-          })),
-        });
+      audit: (sourceKey) => {
+        const row = initial.rows.find(
+          (row) => row.selected.sourceKey === sourceKey,
+        )!;
+        return {
+          after: JSON.parse(
+            JSON.stringify({
+              sourceKey,
+              values: row.publicValues,
+              articleContentHash: review.expectedArticleContentHash,
+              sectionEvidenceHash: row.selected.sectionEvidenceHash,
+              rosterEvidenceHash: row.selected.rosterEvidenceHash,
+              completeRoster: true,
+              standardRates: true,
+              ...(typeof authorization !== "string"
+                ? { automaticPolicyRevision: LIMITS.automaticPolicyRevision }
+                : {}),
+              databaseFingerprint: initial.databaseFingerprint,
+            }),
+          ) as Prisma.InputJsonValue,
+        };
       },
     },
   );
   return {
-    created: dataset.banners.length,
-    unchanged: initial.rows.length - dataset.banners.length,
+    created: result.created,
+    adopted: result.adopted,
+    updated: result.updated,
+    unchanged: result.unchanged,
   };
 }

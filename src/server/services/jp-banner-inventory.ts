@@ -322,7 +322,7 @@ function articleScheduleBlocks(blockText: Map<Node, string>, root: Node) {
     ) {
       const siblings = node.parentNode.childNodes;
       for (
-        let index = siblings.indexOf(node) + 1;
+        let index = siblings.findIndex((sibling) => sibling === node) + 1;
         index < siblings.length;
         index++
       ) {
@@ -358,7 +358,11 @@ function htmlPickupSections(
   kind: string,
 ) {
   const limits = JP_BANNER_HTML_SECTION_LIMITS;
-  if (!nodes.some((node) => hasClass(node, "pu_day_tx")))
+  if (
+    !nodes.some(
+      (node) => hasClass(node, "pu_day_tx") || hasClass(node, "period_tx"),
+    )
+  )
     return {
       observedAnchors: 0,
       sections: [] as JpBannerHtmlPickupSection[],
@@ -372,11 +376,54 @@ function htmlPickupSections(
     const id = attribute(node, "id");
     if (id) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
   }
+  function previousContent(node: Node) {
+    const parent = "parentNode" in node ? node.parentNode : null;
+    const siblings = parent && "childNodes" in parent ? parent.childNodes : [];
+    return siblings
+      .slice(
+        0,
+        siblings.findIndex((sibling) => sibling === node),
+      )
+      .reverse()
+      .find(
+        (sibling) =>
+          sibling.nodeName !== "#comment" &&
+          sibling.nodeName !== "br" &&
+          !(
+            sibling.nodeName === "#text" &&
+            "value" in sibling &&
+            !sibling.value.trim()
+          ),
+      );
+  }
+  function supportedContainer(node: Node) {
+    return (
+      node === root ||
+      (hasClass(node, "wrap") &&
+        "parentNode" in node &&
+        node.parentNode === root)
+    );
+  }
   const anchors = nodes.flatMap((node, index) => {
     const id = attribute(node, "id");
-    return id && /^ttl\d+$/u.test(id) && hasClass(node, "heading_ttl")
-      ? [{ node, index, id }]
-      : [];
+    if (!id || !/^ttl[a-z]?_?\d+$/u.test(id) || !hasClass(node, "heading_ttl"))
+      return [];
+    const previous = previousContent(node);
+    const precedingDates =
+      previous && hasClass(previous, "period_bg")
+        ? walk(previous).filter((child) => hasClass(child, "period_tx"))
+        : [];
+    return [
+      {
+        node,
+        index,
+        id,
+        precedingDates,
+        dateStartIndex: precedingDates.length
+          ? nodes.indexOf(previous!)
+          : index,
+      },
+    ];
   });
   const commonIssues =
     anchors.length > limits.maxSections ? ["HTML_SECTION_COUNT_LIMIT"] : [];
@@ -386,6 +433,48 @@ function htmlPickupSections(
         ? "RESTRICTED_SUMMON_NOTICE"
         : "NOTICE_EVIDENCE_UNRESOLVED",
     );
+  const linkedDates = new Map<
+    string,
+    { rawDates: string[]; evidenceHash: string }[]
+  >();
+  for (const list of nodes.filter((node) => hasClass(node, "pu_im_list"))) {
+    const parent = "parentNode" in list ? list.parentNode : null;
+    if (!parent || !supportedContainer(parent)) continue;
+    const previous = previousContent(list);
+    if (!previous || !hasClass(previous, "period_bg")) continue;
+    const dates = walk(previous)
+      .filter((node) => hasClass(node, "period_tx"))
+      .map(text);
+    if (!dates.some((date) => /\d{1,2}:\d{2}/u.test(date.normalize("NFKC"))))
+      continue;
+    const targets = walk(list).flatMap((node) => {
+      const href = attribute(node, "href");
+      return node.nodeName === "a" && href && /^#ttl[a-z]?_?\d+$/u.test(href)
+        ? [href.slice(1)]
+        : [];
+    });
+    if (targets.length > limits.maxSections) {
+      commonIssues.push("HTML_SECTION_LINK_COUNT_LIMIT");
+      continue;
+    }
+    for (const target of targets) {
+      const entries = linkedDates.get(target) ?? [];
+      if (entries.length >= limits.maxDateBlocksPerSection) {
+        commonIssues.push("HTML_SECTION_LINK_COUNT_LIMIT");
+        continue;
+      }
+      entries.push({
+        rawDates: dates,
+        evidenceHash: digest([
+          sourceUrl,
+          "HTML_PICKUP_DATE_LINK",
+          target,
+          dates,
+        ]),
+      });
+      linkedDates.set(target, entries);
+    }
+  }
   const containerEnds = new Map<Node, number>();
   const sections = anchors
     .slice(0, limits.maxSections)
@@ -396,15 +485,10 @@ function htmlPickupSections(
       // This format uses sibling section headings, not arbitrary document proximity.
       const container =
         "parentNode" in anchor.node ? anchor.node.parentNode : null;
-      const supportedContainer =
-        container &&
-        (container === root ||
-          (hasClass(container, "wrap") &&
-            "parentNode" in container &&
-            container.parentNode === root));
-      if (!supportedContainer) issues.push("HTML_SECTION_SCOPE_UNSUPPORTED");
+      const scopeSupported = container && supportedContainer(container);
+      if (!scopeSupported) issues.push("HTML_SECTION_SCOPE_UNSUPPORTED");
       let end = anchor.index + 1;
-      if (supportedContainer) {
+      if (scopeSupported) {
         let containerEnd = containerEnds.get(container);
         if (containerEnd === undefined) {
           containerEnd =
@@ -413,30 +497,40 @@ function htmlPickupSections(
               : nodes.indexOf(container) + walk(container).length;
           containerEnds.set(container, containerEnd);
         }
-        end = Math.min(containerEnd, anchors[index + 1]?.index ?? nodes.length);
+        end = Math.min(
+          containerEnd,
+          anchors[index + 1]?.dateStartIndex ?? nodes.length,
+        );
       }
       const sectionNodes = nodes.slice(anchor.index + 1, end);
       const rawDates: string[] = [];
+      function addDate(date: string) {
+        if (rawDates.length >= limits.maxDateBlocksPerSection) {
+          issues.push("HTML_SECTION_DATE_COUNT_LIMIT");
+          return;
+        }
+        if (date.length > limits.maxDateCharacters)
+          issues.push("HTML_SECTION_DATE_LIMIT");
+        rawDates.push(date.slice(0, limits.maxDateCharacters));
+      }
+      for (const node of anchor.precedingDates) addDate(text(node));
       const names: JpBannerHtmlPickupSection["names"] = [];
       let role: string | null = null;
       for (const node of sectionNodes) {
         // Named non-pickup headings and separators end the supported section.
         if (
-          attribute(node, "id") ||
+          (attribute(node, "id") &&
+            !(
+              hasClass(node, "heading_ttl") &&
+              walk(node).some((child) => hasClass(child, "hd_text"))
+            )) ||
           ["hr", "h2", "h3", "h4"].includes(node.nodeName)
         )
           break;
-        if (hasClass(node, "pu_day_tx")) {
+        if (hasClass(node, "pu_day_tx") || hasClass(node, "period_tx")) {
           if (role !== null || names.length)
             issues.push("HTML_SECTION_DATE_AFTER_MEMBERS");
-          const date = text(node);
-          if (rawDates.length >= limits.maxDateBlocksPerSection) {
-            issues.push("HTML_SECTION_DATE_COUNT_LIMIT");
-            continue;
-          }
-          if (date.length > limits.maxDateCharacters)
-            issues.push("HTML_SECTION_DATE_LIMIT");
-          rawDates.push(date.slice(0, limits.maxDateCharacters));
+          addDate(text(node));
         }
         if (hasClass(node, "tips")) {
           const label = text(node).normalize("NFKC").replace(/\s+/gu, "");
@@ -481,6 +575,31 @@ function htmlPickupSections(
           });
         }
       }
+      const dateLinks = linkedDates.get(anchor.id) ?? [];
+      if (dateLinks.length > 1) issues.push("DUPLICATE_HTML_SECTION_DATE_LINK");
+      for (const link of dateLinks) {
+        if (link.rawDates.length !== 1) {
+          issues.push("HTML_SECTION_DATE_LINK_INVALID");
+          continue;
+        }
+        const linkedDate = link.rawDates[0]!;
+        const parsedLink = parseJpBannerSectionDate(linkedDate, sourceUrl);
+        issues.push(...parsedLink.issues);
+        if (!rawDates.length) addDate(linkedDate);
+        else {
+          const linkedPeriod = parsedLink.period;
+          const localPeriod =
+            rawDates.length === 1
+              ? parseJpBannerSectionDate(rawDates[0]!, sourceUrl).period
+              : null;
+          if (
+            !linkedPeriod ||
+            linkedPeriod.startsAt !== localPeriod?.startsAt ||
+            linkedPeriod.endsAt !== localPeriod?.endsAt
+          )
+            issues.push("HTML_SECTION_DATE_LINK_CONFLICT");
+        }
+      }
       if (!names.length) issues.push("HTML_SECTION_SERVANT_NAMES_MISSING");
       if (rawDates.length !== 1)
         issues.push(
@@ -503,8 +622,10 @@ function htmlPickupSections(
           anchor.id,
           rawDates,
           names,
+          ...(dateLinks.length ? [dateLinks] : []),
         ]),
         rawDates,
+        ...(dateLinks.length ? { dateLinks } : {}),
         names,
         period: parsed.period,
         issues: uniqueIssues,
@@ -634,7 +755,8 @@ export function parseJpBannerArticle(body: string, sourceUrl: string) {
     | "RESTRICTED_SUMMON_CONTENT"
     | "NOT_RELEVANT"
     | "UNRESOLVED";
-  if (reasons.length) kind = "UNRESOLVED";
+  if (reasons.some((reason) => reason !== "IMAGE_REFERENCE_LIMIT"))
+    kind = "UNRESOLVED";
   else if (hasSummonContent)
     kind = restrictionTerms.length
       ? "RESTRICTED_SUMMON_CONTENT"
@@ -693,7 +815,9 @@ export function parseJpBannerArticle(body: string, sourceUrl: string) {
       blocks: scheduleText.blocks,
       images: imageReferences,
       summonContent: hasSummonContent,
-      evidenceComplete: kind === "NOT_RELEVANT" || !reasons.length,
+      evidenceComplete:
+        kind === "NOT_RELEVANT" ||
+        !reasons.some((reason) => reason !== "IMAGE_REFERENCE_LIMIT"),
     }),
     publicationAllowed: false as const,
   };
@@ -714,7 +838,11 @@ export type JpBannerInventoryOptions = {
 
 export async function inventoryJpBannerAnnouncements(
   options: JpBannerInventoryOptions = {},
-  dependencies: { fetchFn?: typeof fetch; now?: () => Date } = {},
+  dependencies: {
+    fetchFn?: typeof fetch;
+    now?: () => Date;
+    loadServantCatalogue?: typeof fetchJpBannerServantCatalogue;
+  } = {},
 ) {
   const pages = options.pages ?? LIMITS.defaultPages,
     startPage = options.startPage ?? 1;
@@ -993,10 +1121,9 @@ export async function inventoryJpBannerAnnouncements(
     if (!inspections.length) servantCatalogue.status = "NO_NAME_MENTIONS";
     else {
       try {
-        const catalogue = await fetchJpBannerServantCatalogue(
-          dependencies.fetchFn,
-          signal,
-        );
+        const catalogue = await (
+          dependencies.loadServantCatalogue ?? fetchJpBannerServantCatalogue
+        )(dependencies.fetchFn, signal);
         const resolutions = inspections.map((inspection) => {
           const matches = resolveJpBannerServantMentions(
             inspection.schedule.servantMentions,
@@ -1017,6 +1144,7 @@ export async function inventoryJpBannerAnnouncements(
                 sourceUrl: catalogue.sourceUrl,
                 contentHash: catalogue.contentHash,
               },
+              inspection.schedule.servantMentions,
             ),
           };
         });

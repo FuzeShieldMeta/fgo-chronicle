@@ -58,7 +58,8 @@ export const GLOBAL_SUMMON_SECTION_LIMITS = {
 } as const;
 
 export const GLOBAL_BANNER_PUBLICATION_LIMITS = {
-  automaticPolicyRevision: 1,
+  automaticPolicyRevision: 2,
+  maxDiscoveryPasses: 4,
   maxBindings: 100,
   maxTargets: 1_000,
   maxIdentifierCharacters: 100,
