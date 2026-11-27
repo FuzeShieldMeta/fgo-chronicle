@@ -177,20 +177,23 @@ export async function downloadAtlasServantCatalogues(fetcher = fetch) {
         throw new Error(
           `Atlas Servant ${id} has conflicting regional identity metadata.`,
         );
+      const name = regional?.name ?? servant.name;
       const aliases = [
         ...new Set([
+          servant.name,
           ...(servant.aliases ?? []),
-          ...(regional ? [regional.name, ...(regional.aliases ?? [])] : []),
+          ...(regional?.aliases ?? []),
         ]),
       ]
-        .filter((name) => name !== servant.name)
+        .filter((alias) => alias !== name)
         .sort();
       return [
         id,
         {
           ...servant,
+          name,
           ...(aliases.length ? { aliases } : {}),
-          atlasNaAvailable: na.has(id),
+          atlasNaAvailable: regional !== undefined,
         },
       ];
     }),

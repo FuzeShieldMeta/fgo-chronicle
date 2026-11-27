@@ -1,3 +1,6 @@
+import { JP_PUBLISHER_SERVANT_ALIASES } from "../../shared/publisher-servant-aliases";
+import { servantClassKey } from "../../shared/servant-class.mjs";
+
 const CLASS_SUFFIXES = new Map([
   ["セイバー", "saber"],
   ["アーチャー", "archer"],
@@ -14,7 +17,25 @@ const CLASS_SUFFIXES = new Map([
   ["プリテンダー", "pretender"],
   ["シールダー", "shielder"],
   ["ビースト", "beast"],
+  ["アンビースト", "beast"],
 ]);
+
+const CANONICAL_CLASS_KEYS = [...new Set(CLASS_SUFFIXES.values())];
+
+// Atlas JP stores playable Beast variants under class-specific internal keys.
+const BEAST_CATALOGUE_CLASS_KEYS = new Set([
+  "beast",
+  "beasteresh",
+  "unbeastolgamarie",
+]);
+
+// Hiragana へ/べ/ぺ are visually indistinguishable from katakana ヘ/ベ/ペ in JP
+// fonts and occasionally appear as typos inside katakana table names (e.g. べディヴィエール).
+const VISUALLY_EQUIVALENT_KATAKANA: Readonly<Record<string, string>> = {
+  へ: "ヘ",
+  べ: "ベ",
+  ぺ: "ペ",
+};
 
 export type ServantCatalogueEntry = {
   collectionNo: number;
@@ -28,13 +49,45 @@ export type ServantCatalogueEntry = {
 export const normalizeServantName = (name: string) =>
   name.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
 
+export function jpServantClass(label: string) {
+  return CLASS_SUFFIXES.get(normalizeServantName(label)) ?? null;
+}
+
+export function jpServantClassFromAssetKey(key: string) {
+  return (
+    CANONICAL_CLASS_KEYS.find(
+      (value) => value.toLowerCase() === key.toLowerCase(),
+    ) ?? null
+  );
+}
+
+export function matchesJpServantClass(
+  catalogueClass: string,
+  sourceClass: string,
+) {
+  const catalogueKey = servantClassKey(catalogueClass);
+  const sourceKey = servantClassKey(sourceClass);
+  return (
+    catalogueKey === sourceKey ||
+    (sourceKey === "beast" && BEAST_CATALOGUE_CLASS_KEYS.has(catalogueKey))
+  );
+}
+
 export function servantNameIndex(catalogue: readonly ServantCatalogueEntry[]) {
   const names = new Map<string, ServantCatalogueEntry[]>();
   for (const servant of catalogue) {
+    const publisher = JP_PUBLISHER_SERVANT_ALIASES.get(servant.collectionNo);
+    const verifiedAliases =
+      publisher?.canonicalName === servant.originalName &&
+      matchesJpServantClass(servant.className, publisher.className) &&
+      servant.rarity === publisher.rarity
+        ? publisher.names
+        : [];
     for (const name of new Set([
       normalizeServantName(servant.name),
       normalizeServantName(servant.originalName),
       ...(servant.aliases ?? []).map(normalizeServantName),
+      ...verifiedAliases.map(normalizeServantName),
     ])) {
       const group = names.get(name) ?? [];
       if (
@@ -52,11 +105,43 @@ export function servantNameIndex(catalogue: readonly ServantCatalogueEntry[]) {
 export function lookupServantName(
   name: string,
   names: ReturnType<typeof servantNameIndex>,
+  declaredClass?: string | null,
+  declaredRarity?: number | null,
 ) {
   const normalized = normalizeServantName(name);
   const exact = names.get(normalized);
   if (exact?.length)
     return { named: exact, classHint: null, nameParts: [normalized] };
+  const pair = /^([^()]+)\(([^()]+)\)$/u.exec(name.normalize("NFKC").trim());
+  if (declaredRarity != null && pair) {
+    const [, first, second] = pair;
+    for (const [rawBase, label] of [
+      [first!, second!],
+      [second!, first!],
+    ] as const) {
+      const epithet = /^([a-z]+(?: [a-z]+)?) of .+$/iu.exec(label.trim());
+      if (!epithet || names.has(normalizeServantName(label))) continue;
+      const className = jpServantClassFromAssetKey(
+        servantClassKey(epithet[1]!),
+      );
+      if (!className) continue;
+      const base = normalizeServantName(rawBase);
+      const variants = names.get(base);
+      if (!variants?.length) continue;
+      const candidates = variants.filter(
+        (servant) =>
+          servantClassKey(servant.className) === servantClassKey(className) &&
+          (!declaredClass ||
+            matchesJpServantClass(servant.className, declaredClass)) &&
+          servant.rarity === declaredRarity,
+      );
+      return {
+        named: candidates.length === 1 ? candidates : [],
+        classHint: { label, className },
+        nameParts: [base],
+      };
+    }
+  }
   // Keep the longest exact catalogue prefix, including literal variant suffixes.
   // Each remaining parenthesis must name the same identity or constrain its class.
   const openings = [...normalized.matchAll(/\(/gu)].map((match) => match.index);
@@ -70,22 +155,54 @@ export function lookupServantName(
     const nameParts = [base];
     for (const match of suffix.matchAll(/\(([^()]+)\)/gu)) {
       const part = match[1]!;
-      const className = CLASS_SUFFIXES.get(part);
+      const className =
+        jpServantClass(part) ??
+        jpServantClassFromAssetKey(servantClassKey(part));
       if (className) {
         classHint ??= { label: part, className };
-        named = named.filter((servant) => servant.className === className);
+        named = named.filter((servant) =>
+          matchesJpServantClass(servant.className, className),
+        );
       } else {
         const aliases = names.get(part);
         if (!aliases?.length) {
-          const epithetClass = [...CLASS_SUFFIXES].find(([label]) =>
-            part.endsWith(`の${label}`),
-          )?.[1];
+          let epithetClass: string | undefined;
+          let isClassSuffixEpithet = false;
+          for (const [label, value] of CLASS_SUFFIXES) {
+            if (part.endsWith(`の${label}`) && part.length > label.length + 1) {
+              epithetClass = value;
+              isClassSuffixEpithet = true;
+              break;
+            }
+            if (
+              declaredRarity != null &&
+              part.startsWith(`${label}・`) &&
+              part.length > label.length + 1
+            ) {
+              epithetClass = value;
+              break;
+            }
+          }
+          const requiredClass = classHint?.className ?? declaredClass;
           if (
-            classHint &&
-            epithetClass === classHint.className &&
-            named.length === 1
-          )
-            continue;
+            epithetClass &&
+            (requiredClass
+              ? epithetClass === requiredClass
+              : declaredRarity != null &&
+                named.length === 1 &&
+                isClassSuffixEpithet)
+          ) {
+            const candidates = named.filter(
+              (servant) =>
+                matchesJpServantClass(servant.className, epithetClass) &&
+                (declaredRarity == null || servant.rarity === declaredRarity),
+            );
+            if (candidates.length === 1) {
+              classHint ??= { label: part, className: epithetClass };
+              named = candidates;
+              continue;
+            }
+          }
           return { named: [], classHint, nameParts };
         }
         const ids = new Set(aliases.map((servant) => servant.collectionNo));
@@ -95,5 +212,46 @@ export function lookupServantName(
     }
     return { named, classHint, nameParts };
   }
+  if (declaredClass && declaredRarity != null) {
+    const pair = /^([^()]+)\(([^()]+)\)$/u.exec(normalized);
+    if (pair && !names.has(pair[1]!) && !jpServantClass(pair[2]!)) {
+      const candidates = (names.get(pair[2]!) ?? []).filter(
+        ({ className, rarity }) =>
+          className === declaredClass && rarity === declaredRarity,
+      );
+      if (candidates.length === 1)
+        return {
+          named: candidates,
+          classHint: null,
+          nameParts: [pair[1]!, pair[2]!],
+        };
+    }
+  }
   return { named: [], classHint: null, nameParts: [normalized] };
+}
+
+export function lookupVisuallyEquivalentKatakanaName(
+  name: string,
+  names: ReturnType<typeof servantNameIndex>,
+  declaredClass: string,
+  declaredRarity: number,
+) {
+  const normalized = normalizeServantName(name);
+  const aligned = normalized.replace(
+    /[へべぺ]/gu,
+    (kana) => VISUALLY_EQUIVALENT_KATAKANA[kana]!,
+  );
+  if (
+    normalized === aligned ||
+    !/\p{Script=Katakana}/u.test(normalized) ||
+    !/^[\p{Script=Katakana}ー・へべぺ]+$/u.test(normalized)
+  )
+    return undefined;
+  return names
+    .get(aligned)
+    ?.filter(
+      ({ className, rarity }) =>
+        rarity === declaredRarity &&
+        matchesJpServantClass(className, declaredClass),
+    );
 }

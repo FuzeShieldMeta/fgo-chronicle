@@ -48,6 +48,7 @@ export const GLOBAL_ANNOUNCEMENT_LIMITS = {
   maxArticles: 30,
   maxIndexPages: 3,
   maxRelatedArticles: 32,
+  maxScheduleImages: 100,
 } as const;
 
 export const GLOBAL_SUMMON_SECTION_LIMITS = {
@@ -74,7 +75,7 @@ export const SERVANT_CATALOGUE_LIMITS = {
 export const STANDARD_BANNER_ROSTER_LIMITS = {
   requiredSsrCount: 1,
   maxSrCount: 3,
-  maxRCount: 1,
+  maxRCount: 2,
 } as const;
 
 export const SERVANT_RARITY_BY_LABEL: Readonly<Record<string, number>> = {
