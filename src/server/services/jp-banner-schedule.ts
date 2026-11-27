@@ -851,14 +851,19 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
     if (/\/info_pulist_\d+\.(?:png|jpe?g|webp)$/iu.test(image.url)) {
       const comparison = image.context.normalize("NFKC").replace(/\s+/gu, "");
       const separatelyAdvertised =
-        /^「★[1-5]\((?:SSR|SR|R|UC|C)\)[^」]+」は「(?<primary>[^」]+召喚)」でピックアップされるほかに、\d{1,2}月\d{1,2}日\([^)]{1,12}\)\d{1,2}:\d{2}より開催する「(?<other>[^」]+召喚)」でもピックアップされます。それぞれピックアップ対象が異なりますのでご注意ください。$/u.exec(
+        /^「★[1-5]\((?:SSR|SR|R|UC|C)\)[^」]+」は(?:「(?<primarySingle>[^」]+召喚)」|『(?<primaryDouble>[^』]+召喚)』)でピックアップされるほかに、\d{1,2}月\d{1,2}日\([^)]{1,12}\)\d{1,2}:\d{2}より開催(?:する|されている)(?:「(?<otherSingle>[^」]+召喚)」|『(?<otherDouble>[^』]+召喚)』)でもピックアップされます。それぞれピックアップ対象が異なりますのでご注意ください。$/u.exec(
           comparison,
         )?.groups;
+      const primary =
+        separatelyAdvertised?.primarySingle ??
+        separatelyAdvertised?.primaryDouble;
+      const other =
+        separatelyAdvertised?.otherSingle ?? separatelyAdvertised?.otherDouble;
       if (
         !image.alt.trim() &&
-        separatelyAdvertised?.primary &&
-        separatelyAdvertised.other &&
-        fold(separatelyAdvertised.primary) !== fold(separatelyAdvertised.other)
+        primary &&
+        other &&
+        fold(primary) !== fold(other)
       )
         return false;
       return true;

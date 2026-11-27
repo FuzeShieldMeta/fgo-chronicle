@@ -16,7 +16,7 @@ import {
   type BannerImportValues,
 } from "./banner-import-engine";
 
-import { createHash } from "node:crypto";
+import { sha256Json } from "./evidence-hash";
 import type { inventoryJpBannerAnnouncements } from "./jp-banner-inventory";
 import {
   isJpSummonMaintenanceNotice,
@@ -170,9 +170,38 @@ export function completeJpHtmlPickupWindows(inspection: Inspection) {
   const sections = inspection.htmlPickupSections.sections.filter(
     (section) => section.names.length && section.period,
   );
+  const hasMatchingCount = counts.length === 1 && sections.length === counts[0];
+  const envelopes = inspection.schedule.periods.filter(
+    (period) => period.scope === "ARTICLE_ENVELOPE",
+  );
+  const envelope = envelopes.length === 1 ? envelopes[0] : undefined;
+  const sectionStarts = sections
+    .map((section) => section.period?.startsAt)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const sectionEnds = sections
+    .map((section) => section.period?.endsAt)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const spansSingleEnvelope =
+    counts.length === 0 &&
+    sections.length >= 2 &&
+    !inspection.htmlPickupSections.issues.length &&
+    !inspection.schedule.scheduleImageCandidates.some((image) =>
+      /\/info_pulist_\d+\.(?:png|jpe?g|webp)$/iu.test(image.url),
+    ) &&
+    Boolean(
+      envelope &&
+        !envelope.issues.length &&
+        envelope.startsAt &&
+        envelope.endsAt &&
+        sectionStarts.length === sections.length &&
+        sectionEnds.length === sections.length &&
+        sectionStarts[0] === envelope.startsAt &&
+        sectionEnds.at(-1) === envelope.endsAt,
+    );
   if (
-    counts.length !== 1 ||
-    sections.length !== counts[0] ||
+    (!hasMatchingCount && !spansSingleEnvelope) ||
     sections.some(
       (section) =>
         section.issues.length ||
@@ -409,19 +438,15 @@ export function previewJpBannerRoster(
   const roster = previewStandardBannerRoster(members);
   issues.push(...roster.issues);
   const { featured, rateRule } = roster;
-  const evidenceHash = createHash("sha256")
-    .update(
-      JSON.stringify({
-        version: 1,
-        articleContentHash: inspection?.contentHash ?? null,
-        periodEvidenceHash,
-        listEvidenceHash: list?.evidenceHash ?? null,
-        catalogueContentHash: report.servantCatalogue?.contentHash ?? null,
-        rateRule,
-        featured,
-      }),
-    )
-    .digest("hex");
+  const evidenceHash = sha256Json({
+    version: 1,
+    articleContentHash: inspection?.contentHash ?? null,
+    periodEvidenceHash,
+    listEvidenceHash: list?.evidenceHash ?? null,
+    catalogueContentHash: report.servantCatalogue?.contentHash ?? null,
+    rateRule,
+    featured,
+  });
   return {
     status: issues.length
       ? ("HELD" as const)

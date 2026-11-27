@@ -188,9 +188,7 @@ export function lookupServantName(
             epithetClass &&
             (requiredClass
               ? epithetClass === requiredClass
-              : declaredRarity != null &&
-                named.length === 1 &&
-                isClassSuffixEpithet)
+              : named.length === 1 && isClassSuffixEpithet)
           ) {
             const candidates = named.filter(
               (servant) =>
