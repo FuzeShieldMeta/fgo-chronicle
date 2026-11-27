@@ -487,7 +487,6 @@ export async function planJpSourceCampaigns(
     const matched = matchBannerAggregateAliases(
       campaign,
       targets,
-      names,
       completeCounts,
     );
     if (matched.aliases.length) campaign.aggregateAliases = matched.aliases;

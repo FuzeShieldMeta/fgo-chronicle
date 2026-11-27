@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Json } from "./evidence-hash";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "../../../generated/prisma";
@@ -14,8 +15,12 @@ import {
   deriveBannerFamilyTimingAnchor,
 } from "./banner-family-timing-reference";
 import { servantClassKey } from "~/shared/servant-class.mjs";
+import { projectJpNoticeWindow } from "./jp-banner-projection";
 import {
   bannerImportFields,
+  bannerImportLineupKey,
+  aggregateTargetMatches,
+  findMatchingAggregateBinding,
   planBannerCampaignImport,
   type BannerImportCampaign,
   type BannerImportPolicy,
@@ -65,6 +70,10 @@ async function readPlan(
       ),
     ),
   ].sort((a, b) => a - b);
+  const sourceKeys = [
+    ...campaign.pickups.map(({ sourceKey }) => sourceKey),
+    ...(campaign.aggregateAliases ?? []).map(({ sourceKey }) => sourceKey),
+  ];
   const familyIds = [
     ...new Set(
       campaign.pickups.flatMap((pickup) =>
@@ -89,7 +98,7 @@ async function readPlan(
           },
           {
             sourceKey: {
-              in: campaign.pickups.map((pickup) => pickup.sourceKey),
+              in: sourceKeys,
             },
           },
           {
@@ -103,7 +112,7 @@ async function readPlan(
                 OR: [
                   {
                     sourceKey: {
-                      in: campaign.pickups.map((pickup) => pickup.sourceKey),
+                      in: sourceKeys,
                     },
                   },
                   {
@@ -215,6 +224,36 @@ async function readPlan(
     }),
   );
   const byServant = new Map(catalogue.map((servant) => [servant.id, servant]));
+  const standaloneCounterpart =
+    parent &&
+    !parent.eventId &&
+    !campaign.eventId &&
+    campaign.sourceRegion === "NA" &&
+    parent.sourceRegion === "JP" &&
+    parent.pickups.every((member) => member.banner.familyId === null) &&
+    new Set(campaign.pickups.map((pickup) => pickup.sourceUrl)).size === 1 &&
+    campaign.pickups.some((pickup) => {
+      if (pickup.familyId !== null || pickup.values?.familyId !== null)
+        return false;
+      const target = targets.find(
+        (target) =>
+          target.id === pickup.targetId ||
+          target.sourceIdentities.some(
+            (identity) => identity.sourceKey === pickup.sourceKey,
+          ),
+      );
+      return target?.sourceIdentities.some(
+        (identity) =>
+          identity.campaignKey === campaign.sourceKey &&
+          ((identity.sourceKey === pickup.sourceKey &&
+            identity.sourceUrl === pickup.sourceUrl) ||
+            (identity.sourceKey === pickup.counterpartSourceKey &&
+              target.sourcePublication?.sourceKey ===
+                pickup.counterpartSourceKey &&
+              target.sourceRegion === "JP_PROJECTED" &&
+              target.status === "PROJECTED")),
+      );
+    });
   const prepared: BannerImportCampaign = {
     ...campaign,
     pickups: campaign.pickups.map((pickup) => {
@@ -246,14 +285,26 @@ async function readPlan(
       if (
         parent &&
         ((parent.name !== campaign.name &&
-          !(sameEvent && campaign.sourceRegion === "NA")) ||
-          (parent.sourceRegion !== campaign.sourceRegion && !sameEvent))
+          !(sameEvent && campaign.sourceRegion === "NA") &&
+          !standaloneCounterpart) ||
+          (parent.sourceRegion !== campaign.sourceRegion &&
+            !sameEvent &&
+            !standaloneCounterpart))
       )
         issues.push("CAMPAIGN_IDENTITY_REQUIRES_REVIEW");
       const family = pickup.familyId
         ? byFamily.get(pickup.familyId)
         : undefined;
-      if (!family || (pickup.values && pickup.values.familyId !== family.id))
+      const standalone =
+        pickup.familyId === null &&
+        pickup.values?.familyId === null &&
+        !campaign.eventId &&
+        !parent?.eventId &&
+        !campaign.projectionAnchor;
+      if (
+        (!family && !standalone) ||
+        (family && pickup.values && pickup.values.familyId !== family.id)
+      )
         issues.push("VERIFIED_FAMILY_REQUIRED");
       if (
         !pickup.sourceKey.startsWith(
@@ -270,7 +321,25 @@ async function readPlan(
             (campaign.sourceRegion === "NA" ? "OFFICIAL" : "PROJECTED"))
       )
         issues.push("SOURCE_REGION_CONFLICT");
-      if (campaign.sourceRegion === "JP" && pickup.fields.includes("TIMING")) {
+      if (
+        standalone &&
+        campaign.sourceRegion === "JP" &&
+        pickup.fields.includes("TIMING")
+      ) {
+        const projected =
+          pickup.noticeProjection &&
+          projectJpNoticeWindow(pickup.noticeProjection);
+        if (
+          !projected ||
+          projected.startsAt.toISOString() !== pickup.values?.startsAt ||
+          projected.endsAt.toISOString() !== pickup.values?.endsAt ||
+          pickup.timing
+        )
+          issues.push("EXACT_NOTICE_PROJECTION_REQUIRED");
+      } else if (
+        campaign.sourceRegion === "JP" &&
+        pickup.fields.includes("TIMING")
+      ) {
         const timing = pickup.timing;
         if (
           !timing ||
@@ -288,6 +357,15 @@ async function readPlan(
         )
           issues.push("EXACT_FAMILY_REFERENCE_REQUIRED");
       } else if (pickup.timing) issues.push("UNEXPECTED_PROJECTION_REFERENCE");
+      if (
+        pickup.noticeProjection &&
+        !(
+          standalone &&
+          campaign.sourceRegion === "JP" &&
+          pickup.fields.includes("TIMING")
+        )
+      )
+        issues.push("UNEXPECTED_NOTICE_PROJECTION");
       const anchorEvent = family?.bannerTimingAnchor?.event;
       if (
         pickup.timing &&
@@ -323,6 +401,47 @@ async function readPlan(
         )
           issues.push("FAMILY_PROJECTION_VALUES_CHANGED");
       }
+      if (pickup.lineupWindows && campaign.sourceRegion === "JP") {
+        const notice = pickup.noticeProjection;
+        for (const window of pickup.lineupWindows) {
+          const projected =
+            standalone && notice
+              ? projectJpNoticeWindow({
+                  ...notice,
+                  sourceStartsAt: window.sourceStartsAt,
+                  sourceEndsAt: window.sourceEndsAt,
+                })
+              : accepted?.referenceStartsAt && anchorEvent?.sourceStartsAt
+                ? bannerWindowFromEventStart(
+                    {
+                      sourceStartsAt: new Date(window.sourceStartsAt),
+                      sourceEndsAt: new Date(window.sourceEndsAt),
+                    },
+                    {
+                      ...accepted,
+                      referenceStartsAt: accepted.referenceStartsAt,
+                    },
+                    anchorEvent.sourceStartsAt,
+                    effectiveEvent(anchorEvent).startsAt,
+                  )
+                : null;
+          if (
+            projected?.startsAt.toISOString() !== window.startsAt ||
+            projected?.endsAt?.toISOString() !== window.endsAt
+          ) {
+            issues.push("LINEUP_PROJECTION_VALUES_CHANGED");
+            break;
+          }
+        }
+      } else if (
+        pickup.lineupWindows?.some(
+          (window) =>
+            window.sourceStartsAt !== window.startsAt ||
+            window.sourceEndsAt !== window.endsAt,
+        )
+      ) {
+        issues.push("LINEUP_SOURCE_VALUES_CHANGED");
+      }
       if (
         pickup.roster.some((member) => {
           const stored = byServant.get(member.servantId);
@@ -342,6 +461,12 @@ async function readPlan(
   };
   const aggregateAliases = campaign.aggregateAliases ?? [];
   const aliasIssues: string[] = [];
+  const verifiedStandaloneNotices = new Set<string>();
+  if (
+    new Set(aggregateAliases.map(({ bannerId }) => bannerId)).size !==
+    aggregateAliases.length
+  )
+    aliasIssues.push("MULTIPLE_NOTICES_MATCH_LEGACY_AGGREGATE");
   for (const alias of aggregateAliases) {
     const target = targets.find((target) => target.id === alias.bannerId);
     const pickups = prepared.pickups.filter(
@@ -356,21 +481,24 @@ async function readPlan(
     ].sort((a, b) => a - b);
     if (
       !target ||
-      target.hidden ||
-      target.status !== "PROJECTED" ||
-      target.dateOverlay ||
-      target.summonLineups.length ||
-      target.familyId !== pickups[0]?.familyId ||
-      pickups.length < 2 ||
+      !aggregateTargetMatches(target, alias.sourceUrl, pickups) ||
+      (!findMatchingAggregateBinding(target, alias, campaign.sourceKey) &&
+        (target.sourceIdentities.length ||
+          target.sourcePublication ||
+          alias.removedServantIds?.length ||
+          (alias.addedServantIds?.length &&
+            (!target.familyId ||
+              !aggregateTargetMatches(
+                target,
+                alias.sourceUrl,
+                pickups,
+                true,
+              ))))) ||
       alias.sourcePickupCount !== pickups.length ||
       alias.periodEvidenceHash !==
-        createHash("sha256")
-          .update(
-            JSON.stringify(
-              pickups.map((pickup) => pickup.periodEvidenceHash).sort(),
-            ),
-          )
-          .digest("hex") ||
+        sha256Json(
+          pickups.map((pickup) => pickup.periodEvidenceHash).sort(),
+        ) ||
       pickups.some(
         (pickup) => pickup.articleContentHash !== alias.articleContentHash,
       ) ||
@@ -387,18 +515,25 @@ async function readPlan(
       ) !== JSON.stringify(alias.removedServantIds ?? [])
     )
       aliasIssues.push("AGGREGATE_ALIAS_REQUIRES_REVIEW");
-    const conflicting = targets
-      .flatMap((target) => target.sourceIdentities)
-      .find((identity) => identity.sourceKey === alias.sourceKey);
     if (
-      conflicting &&
-      !target?.sourceIdentities.some(
-        (identity) =>
-          identity.sourceKey === alias.sourceKey &&
-          identity.sourceUrl === alias.sourceUrl,
+      sourceKeys.filter((key) => key === alias.sourceKey).length > 1 ||
+      targets.some(
+        (other) =>
+          other.id !== alias.bannerId &&
+          (other.sourceKey === alias.sourceKey ||
+            other.sourceIdentities.some(
+              ({ sourceKey }) => sourceKey === alias.sourceKey,
+            )),
       )
     )
       aliasIssues.push("AGGREGATE_ALIAS_IDENTITY_CONFLICT");
+    if (
+      target?.familyId === null &&
+      !alias.addedServantIds?.length &&
+      !alias.removedServantIds?.length &&
+      aggregateTargetMatches(target, alias.sourceUrl, pickups, true)
+    )
+      verifiedStandaloneNotices.add(alias.sourceUrl);
   }
   const aliasIds = new Set(aggregateAliases.map((alias) => alias.bannerId));
   const plan = planBannerCampaignImport(
@@ -411,33 +546,24 @@ async function readPlan(
     },
     targets.filter((target) => !aliasIds.has(target.id)),
     policy,
+    aliasIssues.length ? undefined : verifiedStandaloneNotices,
   );
-  const aliasChanges = aggregateAliases.filter(
-    (alias) =>
-      !targets
-        .find((target) => target.id === alias.bannerId)
-        ?.sourceIdentities.some(
-          (identity) =>
-            identity.sourceKey === alias.sourceKey &&
-            identity.aggregate &&
-            identity.campaignKey === campaign.sourceKey &&
-            identity.articleContentHash === alias.articleContentHash &&
-            identity.periodEvidenceHash === alias.periodEvidenceHash,
-        ),
-  );
-  const fingerprint = createHash("sha256")
-    .update(
-      JSON.stringify({
-        campaign: prepared,
-        policy,
-        targets,
-        catalogue,
-        families,
-        parent,
-        occurrence,
-      }),
-    )
-    .digest("hex");
+  const aliasChanges = aggregateAliases.filter((alias) => {
+    const target = targets.find((target) => target.id === alias.bannerId);
+    return (
+      !target ||
+      !findMatchingAggregateBinding(target, alias, campaign.sourceKey)
+    );
+  });
+  const fingerprint = sha256Json({
+    campaign: prepared,
+    policy,
+    targets,
+    catalogue,
+    families,
+    parent,
+    occurrence,
+  });
   const campaignChanged = Boolean(
     campaign.name &&
     (parent?.name !== campaign.name ||
@@ -663,9 +789,8 @@ export async function applyBannerCampaignImport(
         const before = plan.targets.find(
           (target) => target.id === alias.bannerId,
         )!;
-        await tx.bannerSourceIdentity.upsert({
-          where: { sourceKey: alias.sourceKey },
-          create: {
+        await tx.bannerSourceIdentity.create({
+          data: {
             bannerId: alias.bannerId,
             sourceKey: alias.sourceKey,
             sourceUrl: alias.sourceUrl,
@@ -673,12 +798,6 @@ export async function applyBannerCampaignImport(
             periodEvidenceHash: alias.periodEvidenceHash,
             campaignKey: campaign.sourceKey,
             aggregate: true,
-          },
-          update: {
-            campaignKey: campaign.sourceKey,
-            aggregate: true,
-            articleContentHash: alias.articleContentHash,
-            periodEvidenceHash: alias.periodEvidenceHash,
           },
         });
         await tx.curatorChange.create({
@@ -778,6 +897,29 @@ export async function writeBannerImportRecords(
       ),
     });
   }
+  const lineups = created.flatMap((row) =>
+    (row.source.lineupWindows ?? []).map((window, index) => ({
+      id: randomUUID(),
+      sourceKey: bannerImportLineupKey(row.sourceKey, index),
+      bannerId: row.id,
+      name: row.values!.name,
+      startsAt: new Date(window.startsAt),
+      endsAt: new Date(window.endsAt),
+      evidenceUrl: row.source.sourceUrl,
+      sourceRegion: row.values!.sourceRegion,
+      featured: row.values!.featured,
+    })),
+  );
+  if (lineups.length) {
+    await tx.summonLineup.createMany({
+      data: lineups.map(({ featured: _featured, ...lineup }) => lineup),
+    });
+    await tx.summonLineupServant.createMany({
+      data: lineups.flatMap(({ id, featured }) =>
+        featured.map((member) => ({ lineupId: id, ...member })),
+      ),
+    });
+  }
   const identities = records.map((row) => ({
     sourceKey: row.sourceKey,
     bannerId: row.id,
@@ -838,8 +980,14 @@ export async function writeBannerImportRecords(
     publishedContentHash: row.publishedContentHash,
     timingAnchorFamilyId: row.source.timing?.familyId ?? null,
     timingAnchorRevision: row.source.timing?.revision ?? null,
-    sourceStartsAt: row.source.timing?.sourceStartsAt ?? null,
-    sourceEndsAt: row.source.timing?.sourceEndsAt ?? null,
+    sourceStartsAt:
+      row.source.timing?.sourceStartsAt ??
+      row.source.noticeProjection?.sourceStartsAt ??
+      null,
+    sourceEndsAt:
+      row.source.timing?.sourceEndsAt ??
+      row.source.noticeProjection?.sourceEndsAt ??
+      null,
     appliedAnchorStartsAt: row.source.timing?.appliedAnchorStartsAt ?? null,
   }));
   await tx.$executeRaw`INSERT INTO "BannerSourcePublication" ("bannerId","sourceKey","ownedFields","revision","articleContentHash","periodEvidenceHash","publishedContentHash","timingAnchorFamilyId","timingAnchorRevision","sourceStartsAt","sourceEndsAt","appliedAnchorStartsAt","updatedAt") SELECT x."bannerId",x."sourceKey",x."ownedFields",x."revision",x."articleContentHash",x."periodEvidenceHash",x."publishedContentHash",x."timingAnchorFamilyId",x."timingAnchorRevision",x."sourceStartsAt",x."sourceEndsAt",x."appliedAnchorStartsAt",CURRENT_TIMESTAMP FROM jsonb_to_recordset(${JSON.stringify(publications)}::jsonb) AS x("bannerId" TEXT,"sourceKey" TEXT,"ownedFields" TEXT[],"revision" INTEGER,"articleContentHash" TEXT,"periodEvidenceHash" TEXT,"publishedContentHash" TEXT,"timingAnchorFamilyId" TEXT,"timingAnchorRevision" INTEGER,"sourceStartsAt" TIMESTAMP,"sourceEndsAt" TIMESTAMP,"appliedAnchorStartsAt" TIMESTAMP) ON CONFLICT ("bannerId") DO UPDATE SET "sourceKey"=EXCLUDED."sourceKey","ownedFields"=EXCLUDED."ownedFields","revision"=EXCLUDED."revision","articleContentHash"=EXCLUDED."articleContentHash","periodEvidenceHash"=EXCLUDED."periodEvidenceHash","publishedContentHash"=EXCLUDED."publishedContentHash","timingAnchorFamilyId"=EXCLUDED."timingAnchorFamilyId","timingAnchorRevision"=EXCLUDED."timingAnchorRevision","sourceStartsAt"=EXCLUDED."sourceStartsAt","sourceEndsAt"=EXCLUDED."sourceEndsAt","appliedAnchorStartsAt"=EXCLUDED."appliedAnchorStartsAt","updatedAt"=CURRENT_TIMESTAMP`;
@@ -873,6 +1021,12 @@ export async function writeBannerImportRecords(
             sourceKey: row.sourceKey,
             articleContentHash: row.source.articleContentHash,
             periodEvidenceHash: row.source.periodEvidenceHash,
+            ...(row.source.lineupWindows
+              ? { lineupWindows: row.source.lineupWindows }
+              : {}),
+            ...(row.source.noticeProjection
+              ? { noticeProjection: row.source.noticeProjection }
+              : {}),
             ...(typeof authorization !== "string"
               ? {
                   automaticPolicyRevision:

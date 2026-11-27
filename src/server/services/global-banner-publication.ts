@@ -459,7 +459,6 @@ async function publicationPlan(
       ),
     },
     targets,
-    new Map(stored.map((servant) => [servant.id, servant.name])),
     review.bindings.length === sections.length
       ? new Map([[review.sourceUrl, sections.length]])
       : new Map(),

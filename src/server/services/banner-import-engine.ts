@@ -1,6 +1,7 @@
 import { normalizeServantName } from "./servant-name-lookup";
+import type { JpNoticeProjection } from "./jp-banner-projection";
 import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
-import { createHash } from "node:crypto";
+import { sha256Json } from "./evidence-hash";
 import { z } from "zod";
 import {
   effectiveBanner,
@@ -42,6 +43,15 @@ export type BannerImportValues = {
   familyId: string | null;
   featured: readonly { servantId: number; soloRateUp: boolean }[];
 };
+export type BannerImportLineupWindow = {
+  sourceStartsAt: string;
+  sourceEndsAt: string;
+  startsAt: string;
+  endsAt: string;
+};
+export function bannerImportLineupKey(sourceKey: string, index: number) {
+  return `${sourceKey}:window:${index + 1}`;
+}
 export type BannerImportTarget = {
   id: string;
   sourceKey: string;
@@ -58,7 +68,15 @@ export type BannerImportTarget = {
   hidden: boolean;
   dateOverlay?: ScheduleDateOverlay | null;
   featured: { servantId: number; soloRateUp: boolean }[];
-  summonLineups: readonly { id: string }[];
+  summonLineups: readonly {
+    id: string;
+    sourceKey?: string;
+    startsAt?: Date;
+    endsAt?: Date | null;
+    evidenceUrl?: string;
+    sourceRegion?: string;
+    featured?: BannerImportValues["featured"];
+  }[];
   sourceIdentities: readonly {
     sourceKey: string;
     campaignKey?: string | null;
@@ -95,6 +113,8 @@ export type BannerImportPickup = {
   publicationContentHash?: string;
   acknowledgeRemovedTargets?: boolean;
   counterpartSourceKey?: string;
+  noticeProjection?: JpNoticeProjection;
+  lineupWindows?: readonly BannerImportLineupWindow[];
   timing?: {
     familyId: string;
     revision: number;
@@ -163,7 +183,7 @@ export function bannerImportValues(
 }
 
 export function bannerImportContentHash(values: BannerImportValues | null) {
-  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+  return sha256Json(values);
 }
 
 function selectedValues(
@@ -244,6 +264,7 @@ export function planBannerPickupImport(
   source: BannerImportPickup,
   targets: readonly BannerImportTarget[],
   policy: BannerImportPolicy,
+  hasVerifiedStandaloneAggregate = false,
 ) {
   const issues = [...source.issues];
   const bindings = targets.filter(
@@ -278,8 +299,61 @@ export function planBannerPickupImport(
         values.featured.length)
   )
     issues.push("INVALID_PROPOSED_BANNER");
-  const publishedContentHash =
-    source.publicationContentHash ?? bannerImportContentHash(values);
+  const windows = source.lineupWindows;
+  if (
+    windows &&
+    (!values ||
+      windows.length < 2 ||
+      windows.length > BANNER_SYNC_LIMITS.maxLineupsPerBanner ||
+      !source.fields.includes("TIMING") ||
+      !source.fields.includes("ROSTER") ||
+      values.startsAtPrecision !== "EXACT" ||
+      values.endsAtPrecision !== "EXACT" ||
+      values.startsAt !== windows[0]?.startsAt ||
+      values.endsAt !== windows.at(-1)?.endsAt ||
+      windows.some(
+        (window, index) =>
+          [
+            window.startsAt,
+            window.endsAt,
+            window.sourceStartsAt,
+            window.sourceEndsAt,
+          ].some((date) => !z.iso.datetime().safeParse(date).success) ||
+          Date.parse(window.startsAt) >= Date.parse(window.endsAt) ||
+          Date.parse(window.sourceStartsAt) >=
+            Date.parse(window.sourceEndsAt) ||
+          (index > 0 &&
+            (Date.parse(windows[index - 1]!.endsAt) >=
+              Date.parse(window.startsAt) ||
+              Date.parse(windows[index - 1]!.sourceEndsAt) >=
+                Date.parse(window.sourceStartsAt))),
+      ))
+  )
+    issues.push("INVALID_PICKUP_LINEUP_WINDOWS");
+  const publishedContentHash = windows
+    ? sha256Json({ values, windows })
+    : (source.publicationContentHash ?? bannerImportContentHash(values));
+  const existingLineups = current?.summonLineups ?? [];
+  const sameWindows = windows
+    ? existingLineups.length === windows.length &&
+      windows.every((window, index) => {
+        const lineup = existingLineups.find(
+          (row) =>
+            row.sourceKey === bannerImportLineupKey(source.sourceKey, index),
+        );
+        return (
+          lineup?.startsAt?.toISOString() === window.startsAt &&
+          lineup.endsAt?.toISOString() === window.endsAt &&
+          lineup.evidenceUrl === source.sourceUrl &&
+          lineup.sourceRegion === values?.sourceRegion &&
+          JSON.stringify(
+            lineup.featured
+              ?.map(({ servantId, soloRateUp }) => ({ servantId, soloRateUp }))
+              .sort((a, b) => a.servantId - b.servantId),
+          ) === JSON.stringify(values?.featured)
+        );
+      })
+    : !existingLineups.length;
   const identity = current?.sourceIdentities.find(
     (row) => row.sourceKey === source.sourceKey,
   );
@@ -288,7 +362,7 @@ export function planBannerPickupImport(
     current &&
     values &&
     !current.hidden &&
-    !current.summonLineups.length &&
+    sameWindows &&
     !current.dateOverlay &&
     identity?.sourceUrl === source.sourceUrl &&
     (!source.campaignKey || identity.campaignKey === source.campaignKey) &&
@@ -299,6 +373,12 @@ export function planBannerPickupImport(
     JSON.stringify(owner.ownedFields) === JSON.stringify(source.fields) &&
     bannerImportContentHash(bannerImportValues(current)) ===
       bannerImportContentHash(values) &&
+    (!source.noticeProjection ||
+      (owner.timingAnchorFamilyId === null &&
+        owner.sourceStartsAt?.toISOString() ===
+          source.noticeProjection.sourceStartsAt &&
+        owner.sourceEndsAt?.toISOString() ===
+          source.noticeProjection.sourceEndsAt)) &&
     (!source.timing ||
       (owner.timingAnchorFamilyId === source.timing.familyId &&
         owner.timingAnchorRevision === source.timing.revision &&
@@ -340,6 +420,7 @@ export function planBannerPickupImport(
   )
     issues.push("BANNER_FIELDS_NOT_PERMITTED");
   if (!unchanged && current && policy.operations.includes(operation)) {
+    if (windows) issues.push("RECURRING_TARGET_REQUIRES_REVIEW");
     if (current.hidden || current.summonLineups.length || current.dateOverlay)
       issues.push("PROTECTED_OR_LINEUP_TARGET");
     if (
@@ -435,27 +516,100 @@ export function planBannerPickupImport(
             .map((member) => member.servantId)
             .sort((a, b) => a - b),
         ) === JSON.stringify(sourceIds);
-      const sameFamily = target.familyId === source.familyId;
+      const sameFamily = Boolean(
+        source.familyId && target.familyId === source.familyId,
+      );
       const sameNotice =
         target.sourceUrl === source.sourceUrl ||
         target.sourceIdentities.some(
           (binding) => binding.sourceUrl === source.sourceUrl,
         );
       const effective = effectiveBanner(target);
+      const owner = target.sourceIdentities.find(
+        (binding) => binding.sourceKey === target.sourcePublication?.sourceKey,
+      );
+      const distinctCampaign =
+        (!current || unchanged) &&
+        !target.hidden &&
+        !sameFamily &&
+        !sameRoster &&
+        !target.summonLineups.length &&
+        !source.lineupWindows &&
+        !source.counterpartSourceKey &&
+        source.campaignKey &&
+        owner?.campaignKey &&
+        owner.campaignKey !== source.campaignKey &&
+        owner.sourceUrl === target.sourceUrl &&
+        owner.articleContentHash ===
+          target.sourcePublication?.articleContentHash &&
+        owner.periodEvidenceHash ===
+          target.sourcePublication?.periodEvidenceHash &&
+        bannerImportFields.every(
+          (field) =>
+            source.fields.includes(field) &&
+            target.sourcePublication?.ownedFields.includes(field),
+        );
+      if (
+        !sameNotice &&
+        !target.dateOverlay &&
+        owner &&
+        target.sourcePublication?.ownedFields.includes("TIMING") &&
+        owner.sourceKey.startsWith("publisher:") &&
+        owner.sourceKey.split(":").slice(0, 2).join(":") ===
+          source.sourceKey.split(":").slice(0, 2).join(":") &&
+        values?.startsAtPrecision === "EXACT" &&
+        values.endsAtPrecision === "EXACT" &&
+        values.endsAt &&
+        effective.startsAtPrecision === "EXACT" &&
+        effective.endsAtPrecision === "EXACT" &&
+        effective.endsAt &&
+        (effective.startsAt.getTime() > Date.parse(values.endsAt) ||
+          effective.endsAt.getTime() < Date.parse(values.startsAt) ||
+          (distinctCampaign &&
+            effective.startsAt.toISOString() !== values.startsAt &&
+            effective.endsAt.toISOString() !== values.endsAt))
+      )
+        return false;
       const overlaps =
         values &&
-        effective.startsAt.getTime() <=
-          Date.parse(values.endsAt ?? values.startsAt) &&
-        (!effective.endsAt ||
-          effective.endsAt.getTime() >= Date.parse(values.startsAt));
+        bannerOverlapsWindow(
+          effective,
+          Date.parse(values.startsAt),
+          Date.parse(values.endsAt ?? values.startsAt),
+        );
       const sameSsr = source.roster.some(
         (member) =>
           member.rarity === SERVANT_RARITY_BY_LABEL.ssr &&
           target.featured.some((other) => other.servantId === member.servantId),
       );
+      const partialLegacyRoster =
+        !current &&
+        sameFamily &&
+        !target.sourceIdentities.length &&
+        !target.sourcePublication &&
+        !target.sourceUrl &&
+        target.startsAtPrecision === "DATE_ONLY" &&
+        target.endsAtPrecision === "DATE_ONLY" &&
+        target.featured.length > 0 &&
+        target.featured.length < sourceIds.length &&
+        target.featured.every(({ servantId }) =>
+          sourceIds.includes(servantId),
+        ) &&
+        values?.endsAt &&
+        bannerMatchesWindow(
+          target,
+          Date.parse(values.startsAt),
+          Date.parse(values.endsAt),
+        );
       return (
+        Boolean(partialLegacyRoster) ||
         (sameRoster && (sameFamily || sameNotice || Boolean(overlaps))) ||
-        (sameSsr && (sameFamily || sameNotice))
+        (sameSsr &&
+          (sameFamily ||
+            sameNotice ||
+            (!source.familyId &&
+              overlaps &&
+              (!hasVerifiedStandaloneAggregate || !target.familyId))))
       );
     })
     .map((target) => target.id);
@@ -485,6 +639,7 @@ export function planBannerCampaignImport(
   campaign: BannerImportCampaign,
   targets: readonly BannerImportTarget[],
   policy: BannerImportPolicy,
+  verifiedStandaloneNotices: ReadonlySet<string> = new Set(),
 ) {
   if (
     new Set(campaign.pickups.map((pickup) => pickup.sourceKey)).size !==
@@ -496,6 +651,7 @@ export function planBannerCampaignImport(
       { ...pickup, campaignKey: campaign.sourceKey },
       targets,
       policy,
+      verifiedStandaloneNotices.has(pickup.sourceUrl),
     ),
   );
   const targetIds = rows.flatMap((row) => (row.bannerId ? [row.bannerId] : []));
@@ -507,6 +663,60 @@ export function planBannerCampaignImport(
   if (new Set(evidence).size !== evidence.length)
     throw new Error("Several pickups select the same source section.");
   return { campaignKey: campaign.sourceKey, rows };
+}
+
+type BannerWindow = Pick<
+  BannerImportTarget,
+  "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision"
+>;
+
+function compareBannerBoundary(
+  stored: Date,
+  precision: BannerWindow["endsAtPrecision"],
+  source: number,
+) {
+  return precision === "DATE_ONLY"
+    ? stored
+        .toISOString()
+        .slice(0, 10)
+        .localeCompare(new Date(source).toISOString().slice(0, 10))
+    : stored.getTime() - source;
+}
+
+export function bannerOverlapsWindow(
+  target: BannerWindow,
+  startsAt: number,
+  endsAt: number,
+) {
+  return (
+    Number.isFinite(startsAt) &&
+    Number.isFinite(endsAt) &&
+    endsAt >= startsAt &&
+    compareBannerBoundary(target.startsAt, target.startsAtPrecision, endsAt) <=
+      0 &&
+    (!target.endsAt ||
+      compareBannerBoundary(target.endsAt, target.endsAtPrecision, startsAt) >=
+        0)
+  );
+}
+
+export function bannerMatchesWindow(
+  target: BannerWindow,
+  startsAt: number,
+  endsAt: number,
+) {
+  return (
+    target.endsAt !== null &&
+    Number.isFinite(startsAt) &&
+    Number.isFinite(endsAt) &&
+    endsAt >= startsAt &&
+    compareBannerBoundary(
+      target.startsAt,
+      target.startsAtPrecision,
+      startsAt,
+    ) === 0 &&
+    compareBannerBoundary(target.endsAt, target.endsAtPrecision, endsAt) === 0
+  );
 }
 
 export function matchAutomaticBannerTarget(
@@ -525,7 +735,7 @@ export function matchAutomaticBannerTarget(
       ),
   );
   if (registered.length) return registered.length === 1 ? registered[0] : null;
-  if (!source.values || !source.familyId) return null;
+  if (!source.values) return null;
   const ids = source.roster
     .map((member) => member.servantId)
     .sort((a, b) => a - b)
@@ -555,11 +765,19 @@ export function matchAutomaticBannerTarget(
       !target.dateOverlay &&
       !target.summonLineups.length &&
       !target.sourceIdentities.some((identity) => identity.aggregate) &&
-      target.familyId === source.familyId &&
-      target.startsAt.getTime() <=
-        Date.parse(source.values!.endsAt ?? source.values!.startsAt) &&
-      (!target.endsAt ||
-        target.endsAt.getTime() >= Date.parse(source.values!.startsAt)),
+      target.familyId === (source.familyId ?? null) &&
+      (Boolean(source.familyId) ||
+        ((target.sourceRegion === source.values?.sourceRegion ||
+          !target.sourcePublication) &&
+          (target.sourceUrl === source.values?.sourceUrl ||
+            (target.startsAt.toISOString() === source.values?.startsAt &&
+              (target.endsAt?.toISOString() ?? null) ===
+                source.values?.endsAt)))) &&
+      bannerOverlapsWindow(
+        target,
+        Date.parse(source.values!.startsAt),
+        Date.parse(source.values!.endsAt ?? source.values!.startsAt),
+      ),
   );
   const matches = candidates.filter(
     (target) =>
@@ -568,6 +786,25 @@ export function matchAutomaticBannerTarget(
         .sort((a, b) => a - b)
         .join(",") === ids,
   );
+  if (!matches.length && source.familyId && source.values.endsAt) {
+    const { startsAt, endsAt } = source.values;
+    const roster = new Set(source.roster.map((member) => member.servantId));
+    matches.push(
+      ...candidates.filter(
+        (target) =>
+          !target.sourcePublication &&
+          !target.sourceIdentities.length &&
+          (!target.sourceUrl ||
+            target.sourceUrl === source.values?.sourceUrl) &&
+          target.featured.length < roster.size &&
+          primaryIds.every((id) =>
+            target.featured.some((member) => member.servantId === id),
+          ) &&
+          target.featured.every((member) => roster.has(member.servantId)) &&
+          bannerMatchesWindow(target, Date.parse(startsAt), Date.parse(endsAt)),
+      ),
+    );
+  }
   if (
     !matches.length &&
     sourceNames &&
@@ -589,18 +826,91 @@ export function matchAutomaticBannerTarget(
   return matches.length === 1 ? matches[0] : null;
 }
 
+type AggregateAlias = NonNullable<
+  BannerImportCampaign["aggregateAliases"]
+>[number];
+
+export function aggregateTargetMatches(
+  target: BannerImportTarget,
+  sourceUrl: string,
+  pickups: readonly BannerImportPickup[],
+  requireExactWindow = false,
+) {
+  if (
+    pickups.length < 2 ||
+    target.hidden ||
+    target.status !== "PROJECTED" ||
+    target.dateOverlay ||
+    target.summonLineups.length ||
+    !target.featured.length ||
+    target.familyId !== (pickups[0]!.familyId ?? null)
+  )
+    return false;
+  let start = Infinity;
+  let end = -Infinity;
+  for (const pickup of pickups) {
+    if (
+      pickup.sourceUrl !== sourceUrl ||
+      (pickup.familyId ?? null) !== target.familyId ||
+      pickup.targetId === target.id ||
+      pickup.issues.length ||
+      !pickup.values?.endsAt
+    )
+      return false;
+    const pickupStart = Date.parse(pickup.values.startsAt);
+    const pickupEnd = Date.parse(pickup.values.endsAt);
+    if (
+      !Number.isFinite(pickupStart) ||
+      !Number.isFinite(pickupEnd) ||
+      pickupEnd < pickupStart
+    )
+      return false;
+    start = Math.min(start, pickupStart);
+    end = Math.max(end, pickupEnd);
+  }
+  if (requireExactWindow)
+    return (
+      (!target.sourceUrl || target.sourceUrl === sourceUrl) &&
+      bannerMatchesWindow(target, start, end)
+    );
+  return (
+    bannerOverlapsWindow(target, start, end) &&
+    (target.sourceUrl === sourceUrl ||
+      target.sourceIdentities.some(
+        (identity) => identity.sourceUrl === sourceUrl,
+      ) ||
+      bannerMatchesWindow(target, start, end))
+  );
+}
+
+export function findMatchingAggregateBinding(
+  target: BannerImportTarget,
+  alias: Pick<
+    AggregateAlias,
+    "sourceUrl" | "articleContentHash" | "periodEvidenceHash"
+  > &
+    Partial<Pick<AggregateAlias, "sourceKey">>,
+  campaignKey: string,
+) {
+  return target.sourceIdentities.find(
+    (identity) =>
+      identity.aggregate &&
+      identity.campaignKey === campaignKey &&
+      identity.sourceUrl === alias.sourceUrl &&
+      (!alias.sourceKey || identity.sourceKey === alias.sourceKey) &&
+      identity.articleContentHash === alias.articleContentHash &&
+      identity.periodEvidenceHash === alias.periodEvidenceHash,
+  );
+}
+
 export function matchBannerAggregateAliases(
   campaign: BannerImportCampaign,
   targets: readonly BannerImportTarget[],
-  names: ReadonlyMap<number, string>,
   completeSourceCounts: ReadonlyMap<string, number> = new Map(),
 ) {
-  const aliases: NonNullable<
-    BannerImportCampaign["aggregateAliases"]
-  >[number][] = [];
+  const aliases: AggregateAlias[] = [];
   const issues: string[] = [];
-  const digest = (value: unknown) =>
-    createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const digest = sha256Json;
   for (const url of new Set(
     campaign.pickups.map((pickup) => pickup.sourceUrl),
   )) {
@@ -610,7 +920,13 @@ export function matchBannerAggregateAliases(
     if (
       pickups.length < 2 ||
       pickups.length !== completeSourceCounts.get(url) ||
-      pickups.some((pickup) => pickup.issues.length || !pickup.values)
+      pickups.some(
+        (pickup) =>
+          pickup.issues.length ||
+          !pickup.values?.endsAt ||
+          pickup.familyId !== pickups[0]!.familyId ||
+          pickup.articleContentHash !== pickups[0]!.articleContentHash,
+      )
     )
       continue;
     const ids = [
@@ -620,38 +936,25 @@ export function matchBannerAggregateAliases(
         ),
       ),
     ].sort((a, b) => a - b);
-    const start = Math.min(
-      ...pickups.map((pickup) => Date.parse(pickup.values!.startsAt)),
-    );
-    const end = Math.max(
-      ...pickups.map((pickup) =>
-        Date.parse(pickup.values!.endsAt ?? pickup.values!.startsAt),
+    const evidence = {
+      sourceUrl: url,
+      articleContentHash: pickups[0]!.articleContentHash,
+      periodEvidenceHash: digest(
+        pickups.map((pickup) => pickup.periodEvidenceHash).sort(),
       ),
-    );
+    };
     const candidates = targets.filter(
       (target) =>
-        target.familyId === pickups[0]!.familyId &&
-        !pickups.some((pickup) => pickup.targetId === target.id) &&
-        target.startsAt.getTime() <= end &&
-        (!target.endsAt || target.endsAt.getTime() >= start) &&
-        (JSON.stringify(
-          target.featured
-            .map((member) => member.servantId)
-            .sort((a, b) => a - b),
-        ) === JSON.stringify(ids) ||
-          (completeSourceCounts.has(url) &&
-            ids.every(
-              (id) =>
-                target.featured.some((member) => member.servantId === id) ||
-                (names.has(id) &&
-                  target.featured.filter(
-                    (member) =>
-                      !ids.includes(member.servantId) &&
-                      names.has(member.servantId) &&
-                      normalizeServantName(names.get(member.servantId)!) ===
-                        normalizeServantName(names.get(id)!),
-                  ).length === 1),
-            ))),
+        aggregateTargetMatches(target, url, pickups) &&
+        (Boolean(
+          findMatchingAggregateBinding(target, evidence, campaign.sourceKey),
+        ) ||
+          (!target.sourceIdentities.length &&
+            !target.sourcePublication &&
+            target.featured.every(({ servantId }) => ids.includes(servantId)) &&
+            (target.featured.length === ids.length ||
+              (target.familyId !== null &&
+                aggregateTargetMatches(target, url, pickups, true))))),
     );
     if (candidates.length > 1) {
       issues.push("MULTIPLE_LEGACY_AGGREGATES");
@@ -659,8 +962,10 @@ export function matchBannerAggregateAliases(
     }
     const target = candidates[0];
     if (!target) continue;
-    const binding = target.sourceIdentities.find(
-      (identity) => identity.sourceUrl === url,
+    const binding = findMatchingAggregateBinding(
+      target,
+      evidence,
+      campaign.sourceKey,
     );
     aliases.push({
       bannerId: target.id,
@@ -668,11 +973,7 @@ export function matchBannerAggregateAliases(
       sourceKey:
         binding?.sourceKey ??
         `publisher:${campaign.sourceRegion}:pickup:aggregate-${digest([url, target.id])}`,
-      sourceUrl: url,
-      articleContentHash: pickups[0]!.articleContentHash,
-      periodEvidenceHash: digest(
-        pickups.map((pickup) => pickup.periodEvidenceHash).sort(),
-      ),
+      ...evidence,
       addedServantIds: ids.filter(
         (id) => !target.featured.some((member) => member.servantId === id),
       ),
@@ -682,5 +983,13 @@ export function matchBannerAggregateAliases(
         .sort((a, b) => a - b),
     });
   }
-  return { aliases, issues };
+  const aliasCounts = new Map<string, number>();
+  for (const { bannerId } of aliases)
+    aliasCounts.set(bannerId, (aliasCounts.get(bannerId) ?? 0) + 1);
+  if ([...aliasCounts.values()].some((count) => count > 1))
+    issues.push("MULTIPLE_NOTICES_MATCH_LEGACY_AGGREGATE");
+  return {
+    aliases: aliases.filter(({ bannerId }) => aliasCounts.get(bannerId) === 1),
+    issues,
+  };
 }
