@@ -31,6 +31,77 @@ function minuteInstant(value: string | null) {
 }
 export const jpBannerResetAnchors = scheduleResetAnchors;
 export const jpBannerLaunchHour = jpScheduleLaunchHour;
+export type JpNoticeProjection = {
+  sourceStartsAt: string;
+  sourceEndsAt: string;
+  anchorStartsAt: string;
+  anchorEndsAt: string;
+};
+
+export function projectJpNoticeWindow(source: JpNoticeProjection) {
+  const start = minuteInstant(source.sourceStartsAt),
+    end = minuteInstant(source.sourceEndsAt),
+    anchorStart = minuteInstant(source.anchorStartsAt),
+    anchorEnd = minuteInstant(source.anchorEndsAt);
+  if (
+    start === null ||
+    end === null ||
+    anchorStart === null ||
+    anchorEnd === null ||
+    end <= start ||
+    anchorEnd < end ||
+    start < anchorStart
+  )
+    return null;
+  const jpDay = new Date(anchorStart + JST_OFFSET_MS)
+    .toISOString()
+    .slice(0, 10);
+  const naDay = `${Number(jpDay.slice(0, 4)) + JP_BANNER_PROJECTION_RULE.projectionYears}${jpDay.slice(4)}`;
+  if (dayInstant(naDay) === null) return null;
+  const launchHour = jpBannerLaunchHour(source.anchorStartsAt);
+  const anchor = projectJpBannerBoundary(
+    source.anchorStartsAt,
+    jpDay,
+    naDay,
+    "START",
+    launchHour,
+  );
+  const anchorEndProjection = projectJpBannerBoundary(
+    source.anchorEndsAt,
+    jpDay,
+    naDay,
+    "END",
+    launchHour,
+  );
+  const projectedStart = projectJpBannerBoundary(
+    source.sourceStartsAt,
+    jpDay,
+    naDay,
+    "START",
+    launchHour,
+  );
+  const projectedEnd = projectJpBannerBoundary(
+    source.sourceEndsAt,
+    jpDay,
+    naDay,
+    "END",
+    launchHour,
+  );
+  if (
+    anchor.issues.length ||
+    anchorEndProjection.issues.length ||
+    projectedStart.issues.length ||
+    projectedEnd.issues.length ||
+    !projectedStart.projectedAt ||
+    !projectedEnd.projectedAt ||
+    projectedEnd.projectedAt <= projectedStart.projectedAt
+  )
+    return null;
+  return {
+    startsAt: new Date(projectedStart.projectedAt),
+    endsAt: new Date(projectedEnd.projectedAt),
+  };
+}
 export function projectJpBannerBoundary(
   value: string | null,
   jpAnchorDay: string,
@@ -229,6 +300,23 @@ export function previewJpBannerProjection(
     (window) => window.status === "PROJECTED",
   ).length;
   const totalProjectedCount = projectedCount + projectedHtmlCount;
+  const recurrence =
+    kind === "SUMMON_CONTENT" ? schedule.recurringSchedule : null;
+  const recurringWindows = recurrence?.windows.map((window) => {
+    const projected = projectJpNoticeWindow({
+      sourceStartsAt: window.startsAt,
+      sourceEndsAt: window.endsAt,
+      anchorStartsAt: window.startsAt,
+      anchorEndsAt: window.endsAt,
+    });
+    return {
+      periodEvidenceHash: window.evidenceHash,
+      sourceStartsAt: window.startsAt,
+      sourceEndsAt: window.endsAt,
+      projectedStartsAt: projected?.startsAt.toISOString() ?? null,
+      projectedEndsAt: projected?.endsAt.toISOString() ?? null,
+    };
+  });
   return {
     scope: "NOTICE_PERIOD_TIMING_PREVIEW" as const,
     scheduleCompleteness: "UNVERIFIED" as const,
@@ -263,6 +351,15 @@ export function previewJpBannerProjection(
     issues,
     windows,
     htmlSectionWindows,
+    ...(recurrence && recurringWindows
+      ? {
+          recurringSchedule: {
+            scope: recurrence.scope,
+            counterRule: recurrence.counterRule,
+            windows: recurringWindows,
+          },
+        }
+      : {}),
     sourcePendingEvidence: schedule.pendingEvidence,
     confirmation: "PROJECTED_NOT_CONFIRMED" as const,
     publicationAllowed: false as const,

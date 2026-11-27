@@ -1,8 +1,9 @@
-import { createHash } from "node:crypto";
+import { sha256Json as hash } from "./evidence-hash";
 import {
   GLOBAL_CAMPAIGN_IDENTITY_LIMITS,
   SERVANT_RARITY_BY_LABEL,
 } from "../../shared/global-reconciliation-config";
+import { jpServantClass } from "./servant-name-lookup";
 
 type ScheduleSource = {
   sourceUrl: string;
@@ -28,6 +29,139 @@ type PeriodCandidate = {
   endYearBasis: "EXPLICIT" | "SAME_YEAR" | "ROLLOVER";
   issues: string[];
 };
+
+function recurringJpPickupSchedule(
+  periods: readonly PeriodCandidate[],
+  blocks: readonly string[],
+) {
+  const envelopes = periods.filter(({ scope }) => scope === "ARTICLE_ENVELOPE");
+  const [first, second] = envelopes;
+  if (
+    envelopes.length !== 2 ||
+    !first?.startsAt ||
+    !first.endsAt ||
+    !second?.startsAt ||
+    !second.endsAt ||
+    first.startsAt >= first.endsAt ||
+    first.endsAt >= second.startsAt ||
+    second.startsAt >= second.endsAt ||
+    !first.subject ||
+    first.subject !== second.subject ||
+    first.context !== second.context ||
+    envelopes.some(({ issues }) =>
+      issues.some(
+        (issue) =>
+          issue !== "MULTIPLE_RANGES_UNDER_LABEL" &&
+          issue !== "CONFLICTING_SUBJECT_PERIODS",
+      ),
+    ) ||
+    periods.some((period) => period.scope === "LABELLED_SUMMON")
+  )
+    return undefined;
+
+  const header = first.context
+    .normalize("NFKC")
+    .replace(first.normalizedPeriod, "期間")
+    .replace(second.normalizedPeriod, "期間")
+    .replace(/\s+/gu, "");
+  if (
+    !/^◆.+召喚[』」]?期間◆開催1回目:期間まで開催2回目:期間まで$/u.test(header)
+  )
+    return undefined;
+  const sameRosterAndCounter = blocks.some((block) => {
+    const claim = block.normalize("NFKC").replace(/\s+/gu, "");
+    const subject = quotedSubject(claim);
+    return (
+      subject &&
+      fold(subject) === fold(first.subject ?? "") &&
+      /^※[『「].+召喚[』」]は期間を分けて2回実施となり、今回は[12]回目となります。※召喚内容は同一です。※開催1回目の召喚でおこなった召喚回数はリセットされず、開催2回目の召喚に引き継がれます。$/u.test(
+        claim,
+      )
+    );
+  });
+  return sameRosterAndCounter
+    ? {
+        scope: "SIMULTANEOUS_PICKUPS" as const,
+        windows: [
+          {
+            startsAt: first.startsAt,
+            endsAt: first.endsAt,
+            evidenceHash: first.evidenceHash,
+          },
+          {
+            startsAt: second.startsAt,
+            endsAt: second.endsAt,
+            evidenceHash: second.evidenceHash,
+          },
+        ],
+        counterRule: "CARRIES_OVER_BETWEEN_WINDOWS" as const,
+      }
+    : undefined;
+}
+
+function recurringJpClassSchedule(
+  blocks: readonly string[],
+  sourceUrl: string,
+) {
+  const headings = blocks.flatMap((block) => {
+    const match =
+      /^◆\s*(?<classLabel>[^◆\s]+)クラスのピックアップ召喚の開催期間\s*◆\s*(?<ranges>.+)$/u.exec(
+        block.normalize("NFKC").replace(/\s+/gu, " ").trim(),
+      );
+    return match?.groups ? [match.groups] : [];
+  });
+  const heading = headings[0];
+  if (headings.length !== 1 || !heading?.classLabel || !heading.ranges)
+    return undefined;
+
+  const carriesOver = blocks.some((block) =>
+    /^本召喚は[『「].+召喚[』」]ピックアップスケジュールに記載された日程で召喚内容が切り替わりますが、開催期間内において複数回おこなわれる同名ピックアップ召喚は召喚回数がリセットされずに引き継がれます。/u.test(
+      block.normalize("NFKC").replace(/\s+/gu, ""),
+    ),
+  );
+  if (!carriesOver) return undefined;
+
+  const entries = heading.ranges.split(/(?:^|\s+)(\d+)回目\s*:\s*/u);
+  if (entries[0] !== "" || entries.length < 5) return undefined;
+  const windows: { startsAt: string; endsAt: string; evidenceHash: string }[] =
+    [];
+  for (let index = 1; index < entries.length; index += 2) {
+    const number = (index + 1) / 2;
+    const raw = entries[index + 1]?.trim();
+    if (entries[index] !== String(number) || !raw?.endsWith("まで"))
+      return undefined;
+    const range = raw.slice(0, -"まで".length);
+    const sameDay =
+      /^(?<day>20\d{2}年\d{1,2}月\d{1,2}日)(?:\([^)]{1,12}\))?\s*(?<start>\d{1,2}:\d{2})\s*[~〜–—-]\s*(?<end>\d{1,2}:\d{2})$/u.exec(
+        range,
+      )?.groups;
+    const normalized = sameDay
+      ? `${sameDay.day} ${sameDay.start}~${sameDay.day} ${sameDay.end}`
+      : range;
+    const { period, issues } = parseJpBannerSectionDate(normalized, sourceUrl);
+    const previous = windows.at(-1);
+    if (
+      !period?.startsAt ||
+      !period.endsAt ||
+      period.normalizedPeriod !== normalized ||
+      issues.length ||
+      period.startsAt >= period.endsAt ||
+      (previous && previous.endsAt >= period.startsAt)
+    )
+      return undefined;
+    windows.push({
+      startsAt: period.startsAt,
+      endsAt: period.endsAt,
+      evidenceHash: hash([sourceUrl, heading.classLabel, number, raw]),
+    });
+  }
+  return {
+    scope: "CLASS_ROTATION" as const,
+    classLabel: heading.classLabel,
+    windows,
+    counterRule: "CARRIES_OVER_BETWEEN_WINDOWS" as const,
+  };
+}
 
 // Text limits are shared by article inspection and schedule extraction.
 // Character budgets use JavaScript string length (UTF-16 code units).
@@ -83,10 +217,44 @@ export const JP_BANNER_HTML_SECTION_LIMITS = {
   maxNameCharacters: 200,
   maxDateCharacters: 4_000,
   maxDateBlocksPerSection: 2,
+  maxReferencesPerMember: 4,
 } as const;
+
+export type JpServantReference = {
+  name: string;
+  rarity: number;
+  rarityLabel?: string;
+  context: string;
+  evidenceHash: string;
+};
+
+export function quotedJpServantReferences(context: string, sourceUrl: string) {
+  if (context.length > JP_BANNER_TEXT_EVIDENCE_LIMITS.maxBlockCharacters)
+    return [];
+  const normalized = context.normalize("NFKC");
+  return [
+    ...normalized.matchAll(
+      /[「『]\s*[★☆]\s*([0-5])\s*(?:\((SSR|SR|R|UC|C)\))?\s*([^「」『』]{1,120})[」』]/gu,
+    ),
+  ].map((match) => {
+    const name = match[3]!.trim(),
+      rarity = Number(match[1]);
+    return {
+      reference: {
+        name,
+        rarity,
+        context,
+        evidenceHash: hash([sourceUrl, name, rarity, normalized]),
+        ...(match[2] ? { rarityLabel: match[2] } : {}),
+      },
+      quoteOffset: match.index,
+    };
+  });
+}
 
 export type JpBannerHtmlPickupSection = {
   sectionId: string;
+  pickupIndexClass?: string;
   sourceUrl: string;
   evidenceHash: string;
   rawDates: string[];
@@ -96,9 +264,12 @@ export type JpBannerHtmlPickupSection = {
     role: string;
     evidenceHash: string;
     rarity: number | null;
-    className: null;
+    className: string | null;
+    detailAssetClass?: { className: string; evidenceHash: string };
+    detailReferences?: JpServantReference[];
+    detailReferenceIssues?: string[];
     rarityEvidence?: {
-      scope: "ARTICLE_PICKUP_REFERENCES";
+      scope: "ARTICLE_PICKUP_REFERENCES" | "ARTICLE_AND_MEMBER_REFERENCES";
       values: number[];
       mentionEvidenceHashes: string[];
       issues: string[];
@@ -119,7 +290,9 @@ export type JpBannerHtmlPickupSection = {
         | "EXACT_CATALOGUE_NAME_COMPONENTS_UNIQUE_CATALOGUE"
         | "EXACT_NORMALIZED_JP_NAME_UNIQUE_CATALOGUE"
         | "EXACT_NORMALIZED_JP_NAME_AND_CLASS_UNIQUE_CATALOGUE"
-        | "EXACT_JP_NAME_AND_ARTICLE_RARITY_UNIQUE_CATALOGUE";
+        | "EXACT_JP_NAME_AND_ARTICLE_RARITY_UNIQUE_CATALOGUE"
+        | "EXACT_MEMBER_DETAIL_REFERENCE_UNIQUE_CATALOGUE"
+        | "VISUALLY_EQUIVALENT_KANA_AND_CLASS_AND_RARITY";
       sourceUrl: string;
       contentHash: string;
       pickupMembershipConfirmed: false;
@@ -133,7 +306,10 @@ export type JpBannerHtmlPickupSection = {
 };
 
 /** Reuse source clock validation; only the DOM adapter can supply section scope. */
-export function parseJpBannerSectionDate(context: string, sourceUrl: string) {
+export function parseJpBannerSectionDate(
+  context: string,
+  sourceUrl: string,
+): { period: PeriodCandidate | null; issues: string[] } {
   if (context.length > JP_BANNER_HTML_SECTION_LIMITS.maxDateCharacters)
     return { period: null, issues: ["HTML_SECTION_DATE_LIMIT"] };
   const parsed = extractJpBannerSchedule({
@@ -177,8 +353,6 @@ const RANGE =
 const SUMMON = /召喚|ピックアップ|summon|pick[\s-]?up/iu;
 const PERIOD_LABEL = /期間|日時|日程|period/iu;
 const FOREIGN_ZONE = /\b(?:UTC|GMT|PDT|PST|EST|EDT|CST|CDT|CET|CEST|KST)\b/iu;
-const hash = (parts: unknown[]) =>
-  createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const fold = (value: string) =>
   value.normalize("NFKC").replace(/[\p{P}\p{S}\s]/gu, "");
 
@@ -216,7 +390,14 @@ function scopeFor(
     : "ARTICLE_ENVELOPE";
 }
 
-function jst(
+export function isJpSummonMaintenanceNotice(context: string) {
+  const text = context.normalize("NFKC").replace(/\s+/gu, "");
+  return /^(?:【\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}追記】)?本召喚の開催期間中である\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}[~〜]\d{1,2}:\d{2}(?:までの期間、|に)メンテナンスの実施を予定しております。(?:(?:メンテナンス中はゲームのプレイおよび召喚をおこなえませんので、あらかじめご了承ください。(?:メンテナンスの詳細につきましては後日あらためてご報告させていただきます。)?)|(?:メンテナンスの詳細につきましては下記URLよりご確認ください。https:\/\/news\.fate-go\.jp\/20\d{2}\/(?:\d{2}\/)?[\w-]+\/))$/u.test(
+    text,
+  );
+}
+
+export function jpScheduleInstant(
   year: number,
   month: number,
   day: number,
@@ -254,7 +435,7 @@ export function jpBannerPickupRosterHeading(context: string) {
     : null;
 }
 
-function pickupRosterList(context: string, sourceUrl: string) {
+export function pickupRosterList(context: string, sourceUrl: string) {
   const normalized = context.normalize("NFKC").trim();
   if (!normalized.startsWith("【ピックアップ対象】")) return null;
   const header = jpBannerPickupRosterHeading(
@@ -412,16 +593,12 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
     throw new Error("JP schedule evidence exceeds the extraction limit.");
   const periods: PeriodCandidate[] = [];
   const unparsedPeriods: { context: string; reason: string }[] = [];
-  const servantMentions: {
-    name: string;
-    rarity: number;
-    rarityLabel?: string;
-    context: string;
-    evidenceHash: string;
-  }[] = [];
+  const servantMentions: JpServantReference[] = [];
   const summonGroupEvidence: {
     pickupCount: number;
     declaredServantCount: number | null;
+    declaredClass: string | null;
+    declaredClassCounts?: { className: string; count: number }[];
     context: string;
     evidenceHash: string;
   }[] = [];
@@ -431,6 +608,7 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
     ReturnType<typeof countedPickupRoster>
   >[] = [];
   let explicitSeparatePeriods = false;
+  let differentPickupPeriods = false;
   for (const context of source.blocks) {
     const normalized = context.normalize("NFKC");
     const counted = countedPickupRoster(context, source.sourceUrl);
@@ -461,6 +639,12 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
     const declaration = normalized.replace(/\s+/gu, "");
     if (!/場合|一例|例として|たとえば/u.test(declaration)) {
       if (
+        /それぞれのピックアップ召喚は[、,]*開催期間が異なります/u.test(
+          declaration,
+        )
+      )
+        differentPickupPeriods = true;
+      if (
         /それぞれのピックアップ召喚は[、,]*開催期間が異なります|召喚内容ごとに個別の召喚として開催(?:される仕様|されます|いたします|します)/u.test(
           declaration,
         )
@@ -470,7 +654,7 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       if (
         count &&
         Number(count[1]) > 0 &&
-        /種類の召喚(?:を?(?:期間毎に切り替わりで)?開催(?:いたします|します|[!。]|$)|が期間毎に切り替わりで開催される(?:ほか|[!。]|$))/u.test(
+        /種類の召喚(?:を?(?:期間毎に切り替わりで|同時)?開催(?:いたします|します|[!。]|$)|が期間毎に切り替わりで開催される(?:ほか|[!。]|$))/u.test(
           declaration,
         )
       ) {
@@ -479,9 +663,42 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
           "SUMMON_GROUP",
           normalized,
         ]);
-        const servants = /(?<!\d)(\d{1,3})騎(?:と|のサーヴァント)/u.exec(
-          declaration.slice(0, count.index),
-        );
+        const statement = declaration.slice(0, count.index);
+        const servants =
+          /(?<!\d)(\d{1,3})騎(?:のサーヴァント)?をピックアップする$/u.exec(
+            statement,
+          ) ?? /(?<!\d)(\d{1,3})騎(?:と|のサーヴァント)/u.exec(statement);
+        const classRoster =
+          /((?:[ァ-ヺー]+クラス\d{1,3}騎[、,])+[ァ-ヺー]+クラス\d{1,3}騎)をピックアップする$/u.exec(
+            statement,
+          )?.[1];
+        const classCounts = [
+          ...(classRoster?.matchAll(/([ァ-ヺー]+)クラス(\d{1,3})騎/gu) ?? []),
+        ].flatMap((entry) => {
+          const className =
+            entry[1] === "エクストラ" ? "extra" : jpServantClass(entry[1]!);
+          return className ? [{ className, count: Number(entry[2]) }] : [];
+        });
+        const declaredClassCounts =
+          classCounts.length === classRoster?.split(/[、,]/u).length &&
+          new Set(classCounts.map(({ className }) => className)).size ===
+            classCounts.length
+            ? classCounts
+            : undefined;
+        const declaredServantCount = declaredClassCounts
+          ? declaredClassCounts.reduce((total, entry) => total + entry.count, 0)
+          : servants
+            ? Number(servants[1])
+            : null;
+        const classes = Array.from(statement.matchAll(/([ァ-ヺー]+)クラス/gu));
+        const classStatement =
+          classes.length === 1 ? statement.slice(classes[0]!.index) : "";
+        const declaredClass =
+          /^[ァ-ヺー]+クラス(?:のサーヴァントの中から|\d{1,3}騎をピックアップする$)/u.test(
+            classStatement,
+          )
+            ? jpServantClass(classes[0]![1]!)
+            : null;
         if (
           !summonGroupEvidence.some(
             (group) => group.evidenceHash === evidenceHash,
@@ -489,7 +706,9 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
         )
           summonGroupEvidence.push({
             pickupCount: Number(count[1]),
-            declaredServantCount: servants ? Number(servants[1]) : null,
+            declaredServantCount,
+            declaredClass,
+            ...(declaredClassCounts ? { declaredClassCounts } : {}),
             context,
             evidenceHash,
           });
@@ -522,14 +741,14 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       if (!groups.sh || !groups.sn || !groups.eh || !groups.en)
         issues.push("TIME_MISSING");
       if (groups.ss || groups.es) issues.push("UNSUPPORTED_TIME_PRECISION");
-      let startsAt = jst(
+      let startsAt = jpScheduleInstant(
         startYear,
         Number(groups.sm),
         Number(groups.sd),
         Number(groups.sh),
         Number(groups.sn),
       );
-      let endsAt = jst(
+      let endsAt = jpScheduleInstant(
         endYear,
         Number(groups.em),
         Number(groups.ed),
@@ -589,30 +808,22 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       normalized.includes("サーヴァント") &&
       normalized.includes("ピックアップ")
     ) {
-      for (const match of normalized.matchAll(
-        /[「『]\s*[★☆]\s*([0-5])\s*(?:\((SSR|SR|R|UC|C)\))?\s*([^「」『』]{1,120})[」』]/gu,
+      for (const { quoteOffset, reference } of quotedJpServantReferences(
+        context,
+        source.sourceUrl,
       )) {
         const roles = [
           ...normalized
-            .slice(0, match.index)
+            .slice(0, quoteOffset)
             .matchAll(/サーヴァント|概念礼装/gu),
         ];
         if (roles.at(-1)?.[0] !== "サーヴァント") continue;
-        const name = match[3]!.trim(),
-          rarity = Number(match[1]);
-        const evidenceHash = hash([source.sourceUrl, name, rarity, normalized]);
         if (
           !servantMentions.some(
-            (mention) => mention.evidenceHash === evidenceHash,
+            (mention) => mention.evidenceHash === reference.evidenceHash,
           )
         )
-          servantMentions.push({
-            name,
-            rarity,
-            context,
-            evidenceHash,
-            ...(match[2] ? { rarityLabel: match[2] } : {}),
-          });
+          servantMentions.push(reference);
       }
     }
   }
@@ -636,9 +847,32 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
       for (const period of group)
         period.issues.push("CONFLICTING_SUBJECT_PERIODS");
   }
-  const scheduleImageCandidates = source.images.filter((image) =>
-    /スケジュール|日程|schedule/iu.test(`${image.alt} ${image.context}`),
-  );
+  const scheduleImageCandidates = source.images.filter((image) => {
+    if (/\/info_pulist_\d+\.(?:png|jpe?g|webp)$/iu.test(image.url)) {
+      const comparison = image.context.normalize("NFKC").replace(/\s+/gu, "");
+      const separatelyAdvertised =
+        /^「★[1-5]\((?:SSR|SR|R|UC|C)\)[^」]+」は「(?<primary>[^」]+召喚)」でピックアップされるほかに、\d{1,2}月\d{1,2}日\([^)]{1,12}\)\d{1,2}:\d{2}より開催する「(?<other>[^」]+召喚)」でもピックアップされます。それぞれピックアップ対象が異なりますのでご注意ください。$/u.exec(
+          comparison,
+        )?.groups;
+      if (
+        !image.alt.trim() &&
+        separatelyAdvertised?.primary &&
+        separatelyAdvertised.other &&
+        fold(separatelyAdvertised.primary) !== fold(separatelyAdvertised.other)
+      )
+        return false;
+      return true;
+    }
+    const label = `${image.alt} ${image.context}`.normalize("NFKC");
+    if (!/スケジュール|日程|schedule/iu.test(label)) return false;
+    const otherSchedule =
+      /会場\s*:|(?:会場|催事|展示|物販|配信|交換|ミッション|受け取り|受取|チケット販売)\s*(?:の\s*)?(?:(?:全体|開催)\s*)?(?:スケジュール|日程)/u.test(
+        label,
+      );
+    return (
+      !otherSchedule || /召喚|ピックアップ|summon|pick[\s-]?up/iu.test(label)
+    );
+  });
   const pendingEvidence: string[] = [];
   if (pickupRosterLists.some((list) => list.issues.length))
     pendingEvidence.push("PICKUP_ROSTER_LIST_UNRESOLVED");
@@ -665,6 +899,13 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
   }
   if (!source.evidenceComplete)
     pendingEvidence.push("INCOMPLETE_ARTICLE_EVIDENCE");
+  const recurringSchedule =
+    source.summonContent && source.evidenceComplete
+      ? ((!scheduleImageCandidates.length && !unparsedPeriods.length
+          ? recurringJpPickupSchedule(periods, source.blocks)
+          : undefined) ??
+        recurringJpClassSchedule(source.blocks, source.sourceUrl))
+      : undefined;
   return {
     periods,
     unparsedPeriods,
@@ -673,6 +914,8 @@ export function extractJpBannerSchedule(source: ScheduleSource) {
     pickupRosterDeclarations,
     summonGroupEvidence,
     scheduleImageCandidates,
+    differentPickupPeriods,
+    ...(recurringSchedule ? { recurringSchedule } : {}),
     pendingEvidence,
     publicationAllowed: false as const,
   };

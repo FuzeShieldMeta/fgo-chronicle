@@ -1,14 +1,18 @@
 import {
   servantNameIndex,
   lookupServantName,
+  lookupVisuallyEquivalentKatakanaName,
+  matchesJpServantClass,
   normalizeServantName as normalize,
   type ServantCatalogueEntry as Servant,
 } from "./servant-name-lookup";
-import { createHash } from "node:crypto";
+import { sha256Text } from "./evidence-hash";
 import {
   JP_BANNER_HTML_SECTION_LIMITS,
+  quotedJpServantReferences,
   type extractJpBannerSchedule,
   type JpBannerHtmlPickupSection,
+  type JpServantReference,
 } from "./jp-banner-schedule";
 
 import {
@@ -21,13 +25,7 @@ export const JP_BANNER_SERVANT_SOURCE =
 const MAX_BYTES = 8 * 1_024 * 1_024;
 const MAX_RECORDS = SERVANT_CATALOGUE_LIMITS.maxRecords;
 const MAX_NAME = 200;
-type Mention = {
-  name: string;
-  rarity: number;
-  rarityLabel?: string;
-  context: string;
-  evidenceHash: string;
-};
+type Mention = JpServantReference;
 export function parseJpBannerServantCatalogue(value: unknown) {
   if (!Array.isArray(value) || !value.length || value.length > MAX_RECORDS)
     throw new Error("Unsupported JP servant catalogue size.");
@@ -138,7 +136,7 @@ export async function fetchJpBannerServantCatalogue(
   }
   return {
     sourceUrl: JP_BANNER_SERVANT_SOURCE,
-    contentHash: createHash("sha256").update(body).digest("hex"),
+    contentHash: sha256Text(body),
     servants: parseJpBannerServantCatalogue(JSON.parse(body) as unknown),
   };
 }
@@ -161,18 +159,89 @@ function rarityLabelAgrees(mention: Mention) {
   );
 }
 
+type JpServantArticleEvidence = {
+  sourceUrl: string;
+  blocks: readonly string[];
+};
+
+function jpAscensionAliases(evidence?: JpServantArticleEvidence) {
+  const aliases = new Map<string, Map<string, Mention>>();
+  if (!evidence) return aliases;
+  function addAlias(name: string, base: Mention) {
+    const key = normalize(name);
+    const candidates = aliases.get(key) ?? new Map<string, Mention>();
+    candidates.set(JSON.stringify([normalize(base.name), base.rarity]), base);
+    aliases.set(key, candidates);
+  }
+  for (const block of evidence.blocks) {
+    const normalized = block.normalize("NFKC").replace(/\s+/gu, "");
+    for (const [claim] of normalized.matchAll(
+      /※「[^「」]+」は[、,]?(?:「[^「」]+」を霊基再臨第[1-4]段階にすることで名称が|霊基再臨をおこなうことで、セイントグラフの名称が)「[^「」]+」に変化します。/gu,
+    )) {
+      const references = quotedJpServantReferences(claim, evidence.sourceUrl);
+      const [alias, base, repeated] = references.map(
+        ({ reference }) => reference,
+      );
+      if (!alias || !base) continue;
+      if (
+        references.length === 2 &&
+        alias.rarity === base.rarity &&
+        rarityLabelAgrees(alias) &&
+        rarityLabelAgrees(base)
+      ) {
+        addAlias(base.name, alias);
+        addAlias(`${base.name}(${alias.name})`, alias);
+        continue;
+      }
+      if (
+        !repeated ||
+        (normalize(alias.name) !== normalize(repeated.name) &&
+          normalize(alias.name) !==
+            normalize(`${repeated.name}(${base.name})`)) ||
+        references.some(
+          ({ reference }) =>
+            reference.rarity !== alias.rarity || !rarityLabelAgrees(reference),
+        )
+      )
+        continue;
+      addAlias(alias.name, base);
+    }
+  }
+  return aliases;
+}
+
+function compoundAscensionAlias(
+  name: string,
+  names: ReturnType<typeof servantNameIndex>,
+  aliases: ReadonlyMap<string, ReadonlyMap<string, Mention>>,
+) {
+  const outerName = /^([^()]+)\([^()]+\)$/u.exec(name)?.[1];
+  const candidates = aliases.get(name);
+  return outerName && !names.has(outerName) && candidates?.size === 1
+    ? candidates.values().next().value
+    : undefined;
+}
+
 export function resolveJpBannerServantMentions(
   mentions: readonly Mention[],
   catalogue: readonly Servant[],
+  articleEvidence?: JpServantArticleEvidence,
 ) {
   if (mentions.length > MAX_RECORDS || catalogue.length > MAX_RECORDS)
     throw new Error("JP servant matching limit exceeded.");
   const names = servantNameIndex(catalogue);
+  const ascensionAliases = jpAscensionAliases(articleEvidence);
   return mentions.map((mention) => {
-    const { named, classHint, nameParts } = lookupServantName(
-      mention.name,
-      names,
-    );
+    const validRarity = rarityLabelAgrees(mention) ? mention.rarity : null;
+    const direct = lookupServantName(mention.name, names, null, validRarity);
+    const alias = !direct.named.length
+      ? compoundAscensionAlias(normalize(mention.name), names, ascensionAliases)
+      : undefined;
+    const resolvedAlias =
+      alias?.rarity === mention.rarity
+        ? lookupServantName(alias.name, names, null, validRarity)
+        : null;
+    const { named, classHint, nameParts } = resolvedAlias ?? direct;
     const candidates = named.filter(
       (servant) => servant.rarity === mention.rarity,
     );
@@ -193,8 +262,9 @@ export function resolveJpBannerServantMentions(
       servantId: status === "MATCHED" ? candidates[0]!.collectionNo : null,
       candidates: catalogueCandidates(candidates.length ? candidates : named),
       ...(nameParts.length > 1 ? { catalogueNameParts: nameParts } : {}),
-      matchingRule:
-        nameParts.length > 1
+      matchingRule: resolvedAlias
+        ? ("EXACT_ARTICLE_ASCENSION_ALIAS_AND_RARITY" as const)
+        : nameParts.length > 1
           ? ("EXACT_CATALOGUE_NAME_COMPONENTS_AND_RARITY" as const)
           : classHint
             ? ("EXACT_NORMALIZED_JP_NAME_RARITY_AND_CLASS" as const)
@@ -213,6 +283,7 @@ export function resolveJpBannerHtmlSectionNames(
     "sourceUrl" | "contentHash"
   >,
   mentions: readonly Mention[] = [],
+  articleEvidence?: JpServantArticleEvidence,
 ): JpBannerHtmlPickupSection[] {
   if (
     catalogue.length > MAX_RECORDS ||
@@ -220,12 +291,19 @@ export function resolveJpBannerHtmlSectionNames(
     sections.length > JP_BANNER_HTML_SECTION_LIMITS.maxSections ||
     sections.some(
       (section) =>
-        section.names.length > JP_BANNER_HTML_SECTION_LIMITS.maxNamesPerSection,
+        section.names.length >
+          JP_BANNER_HTML_SECTION_LIMITS.maxNamesPerSection ||
+        section.names.some(
+          (member) =>
+            (member.detailReferences?.length ?? 0) >
+            JP_BANNER_HTML_SECTION_LIMITS.maxReferencesPerMember,
+        ),
     )
   )
     throw new Error("JP section identity matching limit exceeded.");
   if (!sections.length) return [];
   const names = servantNameIndex(catalogue);
+  const ascensionAliases = jpAscensionAliases(articleEvidence);
   const referencesByName = new Map<string, Mention[]>();
   for (const mention of mentions) {
     const key = normalize(mention.name);
@@ -236,18 +314,94 @@ export function resolveJpBannerHtmlSectionNames(
   return sections.map((section) => ({
     ...section,
     names: section.names.map((member) => {
-      const { named, classHint, nameParts } = lookupServantName(
+      const declaredClass = member.className ?? section.pickupIndexClass;
+      const exact = lookupServantName(
         member.name,
         names,
+        declaredClass,
+        member.rarity,
       );
-      const references = referencesByName.get(normalize(member.name)) ?? [];
+      const assetClass =
+        !declaredClass && !exact.named.length
+          ? member.detailAssetClass?.className
+          : undefined;
+      const direct = assetClass
+        ? lookupServantName(member.name, names, assetClass, member.rarity)
+        : exact;
+      const sourceClass = declaredClass ?? assetClass;
+      const normalizedName = normalize(member.name);
+      const kanaCandidates =
+        !direct.named.length && declaredClass && member.rarity !== null
+          ? lookupVisuallyEquivalentKatakanaName(
+              member.name,
+              names,
+              declaredClass,
+              member.rarity,
+            )
+          : undefined;
+      const aliases = ascensionAliases.get(normalize(member.name));
+      const alias =
+        !direct.named.length && member.rarity !== null
+          ? (compoundAscensionAlias(normalizedName, names, ascensionAliases) ??
+            (!/[()]/u.test(normalizedName) && aliases?.size === 1
+              ? aliases.values().next().value
+              : undefined))
+          : undefined;
+      const { named, classHint, nameParts } =
+        alias?.rarity === member.rarity
+          ? lookupServantName(alias.name, names, declaredClass, member.rarity)
+          : kanaCandidates?.length === 1
+            ? { ...direct, named: kanaCandidates }
+            : direct;
+      const details = member.detailReferences ?? [];
+      const references = [
+        ...(referencesByName.get(normalize(member.name)) ?? []),
+        ...details,
+        ...(alias ? [alias] : []),
+      ];
+      const detailNames = details.map((reference) =>
+        lookupServantName(
+          reference.name,
+          names,
+          sourceClass,
+          rarityLabelAgrees(reference) ? reference.rarity : null,
+        ),
+      );
+      const qualified = named.filter(
+        (candidate) =>
+          (!sourceClass ||
+            matchesJpServantClass(candidate.className, sourceClass)) &&
+          detailNames.every((reference) =>
+            reference.named.some(
+              (member) => member.collectionNo === candidate.collectionNo,
+            ),
+          ),
+      );
+      const detailConflict = details.length > 0 && qualified.length === 0;
+      const sourceClasses = [
+        ...new Map(
+          detailNames.flatMap((reference) =>
+            reference.classHint
+              ? [[reference.classHint.className, reference.classHint] as const]
+              : [],
+          ),
+        ).values(),
+      ];
+      const resolvedClassHint =
+        classHint ?? (sourceClasses.length === 1 ? sourceClasses[0]! : null);
       const rarities = [
-        ...new Set(references.map((mention) => mention.rarity)),
+        ...new Set([
+          ...references.map((mention) => mention.rarity),
+          ...(member.rarity === null ? [] : [member.rarity]),
+        ]),
       ].sort((a, b) => a - b);
       const invalidReference = references.some(
         (reference) => !rarityLabelAgrees(reference),
       );
+      const detailIssues = member.detailReferenceIssues ?? [];
       const needsRarityEvidence =
+        member.rarity !== null ||
+        details.length > 0 ||
         invalidReference ||
         named.length > 1 ||
         rarities.length > 1 ||
@@ -258,31 +412,41 @@ export function resolveJpBannerHtmlSectionNames(
         needsRarityEvidence && rarities.length === 1 ? rarities[0]! : null;
       const candidates =
         sourceRarity === null
-          ? named
-          : named.filter((servant) => servant.rarity === sourceRarity);
-      const identityStatus = invalidReference
-        ? ("UNRESOLVED" as const)
-        : needsRarityEvidence && rarities.length > 1
-          ? ("AMBIGUOUS" as const)
-          : !named.length
-            ? ("NOT_FOUND" as const)
-            : !candidates.length
-              ? ("UNRESOLVED" as const)
-              : candidates.length > 1
-                ? ("AMBIGUOUS" as const)
-                : ("MATCHED" as const);
+          ? qualified
+          : qualified.filter((servant) => servant.rarity === sourceRarity);
+      const identityStatus =
+        invalidReference || detailConflict || detailIssues.length
+          ? ("UNRESOLVED" as const)
+          : needsRarityEvidence && rarities.length > 1
+            ? ("AMBIGUOUS" as const)
+            : !named.length
+              ? ("NOT_FOUND" as const)
+              : !candidates.length
+                ? ("UNRESOLVED" as const)
+                : candidates.length > 1
+                  ? ("AMBIGUOUS" as const)
+                  : ("MATCHED" as const);
       return {
         ...member,
+        ...(!member.className && sourceClasses.length === 1
+          ? { className: sourceClasses[0]!.className }
+          : {}),
         identityStatus,
         ...(needsRarityEvidence && rarities.length
           ? {
               rarity: sourceRarity,
               rarityEvidence: {
-                scope: "ARTICLE_PICKUP_REFERENCES" as const,
+                scope: details.length
+                  ? ("ARTICLE_AND_MEMBER_REFERENCES" as const)
+                  : ("ARTICLE_PICKUP_REFERENCES" as const),
                 values: rarities,
-                issues: invalidReference
-                  ? ["SOURCE_RARITY_LABEL_CONFLICT"]
-                  : [],
+                issues: [
+                  ...(invalidReference ? ["SOURCE_RARITY_LABEL_CONFLICT"] : []),
+                  ...(detailConflict
+                    ? ["MEMBER_DETAIL_IDENTITY_CONFLICT"]
+                    : []),
+                  ...detailIssues,
+                ],
                 mentionEvidenceHashes: references.map(
                   (reference) => reference.evidenceHash,
                 ),
@@ -295,16 +459,19 @@ export function resolveJpBannerHtmlSectionNames(
           candidates: catalogueCandidates(
             candidates.length ? candidates : named,
           ),
-          classHint,
+          classHint: resolvedClassHint,
           ...(nameParts.length > 1 ? { catalogueNameParts: nameParts } : {}),
-          matchingRule:
-            sourceRarity !== null
-              ? ("EXACT_JP_NAME_AND_ARTICLE_RARITY_UNIQUE_CATALOGUE" as const)
-              : nameParts.length > 1
-                ? ("EXACT_CATALOGUE_NAME_COMPONENTS_UNIQUE_CATALOGUE" as const)
-                : classHint
-                  ? ("EXACT_NORMALIZED_JP_NAME_AND_CLASS_UNIQUE_CATALOGUE" as const)
-                  : ("EXACT_NORMALIZED_JP_NAME_UNIQUE_CATALOGUE" as const),
+          matchingRule: details.length
+            ? ("EXACT_MEMBER_DETAIL_REFERENCE_UNIQUE_CATALOGUE" as const)
+            : kanaCandidates?.length === 1 && !alias
+              ? ("VISUALLY_EQUIVALENT_KANA_AND_CLASS_AND_RARITY" as const)
+              : sourceRarity !== null
+                ? ("EXACT_JP_NAME_AND_ARTICLE_RARITY_UNIQUE_CATALOGUE" as const)
+                : nameParts.length > 1
+                  ? ("EXACT_CATALOGUE_NAME_COMPONENTS_UNIQUE_CATALOGUE" as const)
+                  : classHint
+                    ? ("EXACT_NORMALIZED_JP_NAME_AND_CLASS_UNIQUE_CATALOGUE" as const)
+                    : ("EXACT_NORMALIZED_JP_NAME_UNIQUE_CATALOGUE" as const),
           sourceUrl: provenance.sourceUrl,
           contentHash: provenance.contentHash,
           pickupMembershipConfirmed: false as const,
