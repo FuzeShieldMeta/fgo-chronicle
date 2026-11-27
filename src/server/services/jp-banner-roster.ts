@@ -5,28 +5,127 @@ import { GLOBAL_BANNER_PUBLICATION_LIMITS } from "~/shared/global-reconciliation
 import { isJpBannerPickupUrl } from "./jp-banner-source-url";
 import { bannerWindowFromEventStart } from "./banner-family-timing-reference";
 import {
+  previewJpBannerProjection,
+  projectJpNoticeWindow,
+} from "./jp-banner-projection";
+import {
   bannerImportFields,
   bannerImportFieldSelectionSchema,
   type BannerImportCampaign,
+  type BannerImportLineupWindow,
   type BannerImportValues,
 } from "./banner-import-engine";
 
 import { createHash } from "node:crypto";
 import type { inventoryJpBannerAnnouncements } from "./jp-banner-inventory";
+import {
+  isJpSummonMaintenanceNotice,
+  jpScheduleInstant,
+} from "./jp-banner-schedule";
+import { matchesJpServantClass } from "./servant-name-lookup";
+import { servantClassKey } from "~/shared/servant-class.mjs";
 import { previewStandardBannerRoster } from "./banner-roster";
 
 type Report = Awaited<ReturnType<typeof inventoryJpBannerAnnouncements>>;
 type Inspection = NonNullable<Report["articles"][number]["inspection"]>;
+const standardServantClasses = new Set([
+  "saber",
+  "archer",
+  "lancer",
+  "rider",
+  "caster",
+  "assassin",
+  "berserker",
+]);
 
-/** Classify only demonstrably non-roster prose; preserve the original schedule diagnostics. */
-export function nonRosterPeriodReason(context: string) {
-  const text = context
-    .normalize("NFKC")
-    .replace(/\s+/gu, "")
-    .replace(
-      /^【\d+月\d+日\([月火水木金土日]\)\d+:\d+文章(?:調整|更新)】/u,
-      "",
+const normalizeClaim = (value: string) =>
+  value.normalize("NFKC").replace(/\s+/gu, "");
+const pickupDateChange =
+  /召喚(?:(?:の)?(?:期間(?!限定)|日時|日程)[^。]*|を)(?:変更|訂正|延長)/u;
+const eventEssenceNote =
+  /^また、期間限定イベント「[^」]+」終了の\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}以降も、本召喚から期間限定概念礼装を入手可能ですが、イベント期間限定効果は発揮されませんのでご注意ください。$/u;
+const craftEssenceScheduleNotes = [
+  /^下記の概念礼装の出現確率はアップしておりません。$/u,
+  /^(?:(?:また、)?開催中の)?「[^」]+召喚」や(?:(?:\d{1,2}\/\d{1,2}\([月火水木金土日]\)に開催する)?「[^」]+召喚」)でも先行登場し、\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}よりストーリー召喚に追加されます。$/u,
+  /^また、\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}より、?ストーリー召喚に追加されます。$/u,
+  /^下記の概念礼装は、開催中の「[^」]+召喚」や\d{1,2}\/\d{1,2}\([月火水木金土日]\)に開催する「[^」]+召喚」でも先行登場し、排出対象となります。$/u,
+];
+
+function isCraftEssenceScheduleNote(text: string) {
+  const heading = /^[◆◇]*概念礼装に関するご注意[◆◇]/u;
+  if (
+    !heading.test(text) ||
+    text.includes("サーヴァント") ||
+    pickupDateChange.test(text)
+  )
+    return false;
+  const notes = text
+    .replace(heading, "")
+    .replace(/\(\d{1,2}\/\d{1,2}\d{1,2}:\d{2}追記\)/gu, "")
+    .split("※")
+    .map((note) =>
+      note.replace(/・★[1-5]\([^)]{1,5}\)[^。・]+/gu, (item) =>
+        /召喚|期間|日程|開始|終了|\d+[年月日:/]/u.test(item) ? item : "",
+      ),
     );
+  return notes.every((note) =>
+    (note.match(/[^。]+。?/gu) ?? []).every(
+      (sentence) =>
+        craftEssenceScheduleNotes.some((pattern) => pattern.test(sentence)) ||
+        (!/サーヴァント|ピックアップ召喚|召喚(?:の)?期間|(?:開催|実施)(?:期間|日時)|スケジュール|\d+[年月日:/]/u.test(
+          sentence,
+        ) &&
+          !pickupDateChange.test(sentence)),
+    ),
+  );
+}
+
+const pickupExtension =
+  /^(?:【\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}追記(?:・画像更新)?】)?(?:(?:\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)(?:に予定している「[^」]+」の開幕に(?:先駆けて|向けて)|\d{1,2}:\d{2}に開催された『[^』。]+』にあわせて)|「[^」。]+」の開幕にあわせて)、)?本召喚の期間を「(?<year>\d{4})年(?<month>\d{1,2})月(?<day>\d{1,2})日\([月火水木金土日]\)(?<hour>\d{1,2}):(?<minute>\d{2})」まで延長(?:いたしました|いたします|させていただきました)。/u;
+const appPeriodUpdateNote =
+  /^なお、「Fate\/GrandOrder」アプリ内での終了期間については後日修正をおこなわせていただきます。ご不便をおかけいたしますが、お待ちいただけますようお願い申し上げます。$/u;
+
+function corroboratesPickupExtension(text: string, inspection?: Inspection) {
+  const match = pickupExtension.exec(text);
+  if (!match?.groups || !inspection) return false;
+  const windows = inspection.schedule.periods.filter(
+    (period) =>
+      period.scope === "ARTICLE_ENVELOPE" || period.scope === "LABELLED_SUMMON",
+  );
+  const [period] = windows;
+  if (windows.length !== 1 || !period?.endsAt || period.issues.length)
+    return false;
+  const { year, month, day, hour, minute } = match.groups;
+  const end = jpScheduleInstant(
+    Number(year),
+    Number(month),
+    Number(day),
+    Number(hour),
+    Number(minute),
+  );
+  const remainder = text.slice(match[0].length);
+  return (
+    end === period.endsAt &&
+    (!remainder ||
+      eventEssenceNote.test(remainder) ||
+      appPeriodUpdateNote.test(remainder))
+  );
+}
+
+export function nonRosterPeriodReason(
+  context: string,
+  inspection?: Inspection,
+) {
+  const text = normalizeClaim(context).replace(
+    /^【\d+月\d+日\([月火水木金土日]\)\d+:\d+文章(?:調整|更新)】/u,
+    "",
+  );
+  if (eventEssenceNote.test(text) || isCraftEssenceScheduleNote(text))
+    return "CRAFT_ESSENCE_NOTES" as const;
+  if (corroboratesPickupExtension(text, inspection))
+    return "CORROBORATED_PICKUP_EXTENSION" as const;
+  if (isJpSummonMaintenanceNotice(text))
+    return "MAINTENANCE_OVERLAP_NOTICE" as const;
   if (
     /\d+種類の召喚が期間毎に切り替わり/u.test(text) &&
     !/\d+(?:年|月|日|[:：])/u.test(text)
@@ -34,6 +133,7 @@ export function nonRosterPeriodReason(context: string) {
     return "PICKUP_ROTATION_SUMMARY" as const;
   if (
     /^[◆◇]*概念礼装に関するご注意[◆◇]/u.test(text) &&
+    !pickupDateChange.test(text) &&
     !/サーヴァント|ピックアップ召喚|召喚(?:の)?期間|(?:開催|実施)(?:期間|日時)|スケジュール/u.test(
       text,
     )
@@ -85,7 +185,7 @@ export function completeJpHtmlPickupWindows(inspection: Inspection) {
         !sections.includes(section) && (section.names.length || section.period),
     ) ||
     inspection.schedule.unparsedPeriods.some(
-      (period) => !nonRosterPeriodReason(period.context),
+      (period) => !nonRosterPeriodReason(period.context, inspection),
     )
   )
     return null;
@@ -96,9 +196,64 @@ export function completeJpHtmlPickupSections(inspection: Inspection) {
   const sections = completeJpHtmlPickupWindows(inspection);
   return sections?.every((section) =>
     section.names.every((member) => member.identityStatus === "MATCHED"),
-  )
+  ) && !jpHtmlPickupServantCountMismatch(inspection, sections)
     ? sections
     : null;
+}
+
+export function completeJpRecurringPickupSections(inspection: Inspection) {
+  if (inspection.schedule.recurringSchedule?.scope !== "SIMULTANEOUS_PICKUPS")
+    return null;
+  const sections = inspection.htmlPickupSections.sections.filter(
+    (section) => section.names.length,
+  );
+  const group = inspection.schedule.summonGroupEvidence;
+  return !inspection.htmlPickupSections.issues.length &&
+    group.length === 1 &&
+    sections.length === group[0]?.pickupCount &&
+    inspection.htmlPickupSections.sections.every(
+      (section) => !section.period,
+    ) &&
+    !jpHtmlPickupServantCountMismatch(inspection, sections) &&
+    sections.every(
+      (section) =>
+        section.issues.length === 1 &&
+        section.issues[0] === "RECURRING_PICKUP_REQUIRES_LINEUPS" &&
+        section.names.every((member) => member.identityStatus === "MATCHED"),
+    )
+    ? sections
+    : null;
+}
+
+export function jpHtmlPickupServantCountMismatch(
+  inspection: Inspection,
+  sections: Inspection["htmlPickupSections"]["sections"],
+) {
+  const identities = new Map<number, string>();
+  for (const section of sections) {
+    for (const member of section.names) {
+      const id = member.catalogueIdentity?.servantId;
+      if (member.identityStatus !== "MATCHED" || !id) return false;
+      const matched = member.catalogueIdentity?.candidates.find(
+        (candidate) => candidate.servantId === id,
+      );
+      if (!matched) return false;
+      identities.set(id, matched.className);
+    }
+  }
+  return inspection.schedule.summonGroupEvidence.some(
+    ({ declaredServantCount, declaredClassCounts }) =>
+      (declaredServantCount !== null &&
+        declaredServantCount !== identities.size) ||
+      declaredClassCounts?.some(
+        ({ className, count }) =>
+          [...identities.values()].filter((candidate) =>
+            className === "extra"
+              ? !standardServantClasses.has(servantClassKey(candidate))
+              : matchesJpServantClass(candidate, className),
+          ).length !== count,
+      ),
+  );
 }
 
 export function jpBannerRosterSourceIssues(
@@ -107,9 +262,7 @@ export function jpBannerRosterSourceIssues(
   const issues: string[] = [];
   if (inspection?.kind !== "SUMMON_CONTENT" || inspection?.restrictionEvidence)
     issues.push("ROSTER_SOURCE_NOT_ELIGIBLE");
-  const claims = (inspection?.evidenceBlocks ?? []).map((block) =>
-    block.normalize("NFKC").replace(/\s+/gu, ""),
-  );
+  const claims = (inspection?.evidenceBlocks ?? []).map(normalizeClaim);
   if (
     claims.some((claim) =>
       /有償聖晶石(?:\d+個)?(?:でのみ|のみで|限定|専用)/u.test(claim),
@@ -118,7 +271,7 @@ export function jpBannerRosterSourceIssues(
     issues.push("RESTRICTED_SUMMON_NOTICE");
   if (
     claims.some((claim) =>
-      /日替わり(?:で|に)(?:ピックアップ|切り替)|ピックアップ対象(?:は|が)日替わり/u.test(
+      /日替わり(?:で|に)(?:ピックアップ|切り替)|ピックアップ対象(?:は|が)日替わり|本召喚は.{0,180}ピックアップスケジュールに記載された日程で召喚内容が切り替わります/u.test(
         claim,
       ),
     )
@@ -126,7 +279,17 @@ export function jpBannerRosterSourceIssues(
     issues.push("ROTATING_PICKUP_SCHEDULE_UNSUPPORTED");
   if (
     claims.some((claim) =>
-      /召喚(?:の)?(?:期間|日時|日程).*(?:変更|訂正|延長)/u.test(claim),
+      /複数回(?:おこなわれる|行われる)同名ピックアップ召喚は召喚回数がリセットされずに引き継がれます/u.test(
+        claim,
+      ),
+    )
+  )
+    issues.push("ROTATING_SUMMON_COUNTER_CARRYOVER_UNSUPPORTED");
+  if (
+    claims.some(
+      (claim) =>
+        pickupDateChange.test(claim) &&
+        !corroboratesPickupExtension(claim, inspection ?? undefined),
     )
   )
     issues.push("UNPARSED_PERIOD_EVIDENCE");
@@ -173,7 +336,7 @@ export function previewJpBannerRoster(
   const nonRosterPeriodEvidence = (
     inspection?.schedule.unparsedPeriods ?? []
   ).flatMap((row) => {
-    const reason = nonRosterPeriodReason(row.context);
+    const reason = nonRosterPeriodReason(row.context, inspection ?? undefined);
     return reason ? [{ context: row.context, reason }] : [];
   });
   if (
@@ -277,6 +440,7 @@ export function previewJpBannerRoster(
 export function jpBannerPickupSelections(inspection: Inspection) {
   const sections =
     completeJpHtmlPickupSections(inspection) ??
+    completeJpRecurringPickupSections(inspection) ??
     inspection.htmlPickupSections.sections;
   if (sections.length)
     return sections.map((section) => ({
@@ -314,11 +478,13 @@ export function previewJpPickupRoster(
     issues.push("ROSTER_CATALOGUE_UNAVAILABLE");
   if (
     inspection?.schedule.unparsedPeriods.some(
-      (period) => !nonRosterPeriodReason(period.context),
+      (period) =>
+        !nonRosterPeriodReason(period.context, inspection ?? undefined),
     )
   )
     issues.push("UNPARSED_PERIOD_EVIDENCE");
   const members = (section?.names ?? []).flatMap((member) => {
+    issues.push(...(member.detailReferenceIssues ?? []));
     const identity = member.catalogueIdentity;
     const candidate = identity?.candidates.find(
       (candidate) => candidate.servantId === identity.servantId,
@@ -336,6 +502,10 @@ export function previewJpPickupRoster(
     ];
   });
   const proposal = previewStandardBannerRoster(members);
+  if (
+    new Set(members.map((member) => member.servantId)).size !== members.length
+  )
+    issues.push("DUPLICATE_ROSTER_IDENTITY");
   issues.push(
     ...proposal.issues,
     ...(inspection?.schedule.pendingEvidence.filter((issue) =>
@@ -359,7 +529,7 @@ export const jpBannerCampaignReviewSchema = z
   .object({
     sourceKey: bannerCampaignKeySchema,
     name: z.string().trim().min(1).max(BANNER_SYNC_LIMITS.maxTextCharacters),
-    familyId: identifier,
+    familyId: identifier.nullable(),
     pickups: z
       .array(
         z
@@ -445,7 +615,21 @@ export function prepareJpBannerCampaign(
           evidenceHash: selection.periodEvidenceHash,
         },
       );
-      if (fields.includes("ROSTER")) issues.push(...rosterIssues);
+      const recurring =
+        projectsTiming &&
+        fields.includes("ROSTER") &&
+        article &&
+        section &&
+        completeJpRecurringPickupSections(article)?.includes(section)
+          ? article.schedule.recurringSchedule
+          : null;
+      if (fields.includes("ROSTER"))
+        issues.push(
+          ...rosterIssues.filter(
+            (issue) =>
+              !recurring || issue !== "RECURRING_PICKUP_REQUIRES_LINEUPS",
+          ),
+        );
       if (
         fields.includes("ROSTER") &&
         (!selection.completeRoster || !selection.standardRates)
@@ -457,20 +641,99 @@ export function prepareJpBannerCampaign(
         )
       )
         issues.push("INCOMPLETE_ARTICLE_EVIDENCE");
-      if (projectsTiming && !anchor)
+      const standalone = review.familyId === null;
+      if (projectsTiming && !anchor && !standalone)
         issues.push("VERIFIED_FAMILY_PROJECTION_ANCHOR_REQUIRED");
-      const window =
-        anchor && period?.startsAt && period.endsAt
+      const projection =
+        standalone && article
+          ? previewJpBannerProjection(
+              article.schedule,
+              article.kind,
+              article.htmlPickupSections.sections,
+            )
+          : null;
+      const projected = selection.sectionId
+        ? projection?.htmlSectionWindows.find(
+            (window) =>
+              window.sectionId === selection.sectionId &&
+              window.sectionEvidenceHash === selection.periodEvidenceHash,
+          )
+        : projection?.windows.find(
+            (window) =>
+              window.periodEvidenceHash === selection.periodEvidenceHash,
+          );
+      const envelope = article?.schedule.periods.find(
+        (period) =>
+          period.evidenceHash === projection?.anchorPeriodEvidenceHash,
+      );
+      const sourceStartsAt =
+        recurring?.windows[0]?.startsAt ?? period?.startsAt;
+      const sourceEndsAt = recurring?.windows.at(-1)?.endsAt ?? period?.endsAt;
+      const noticeProjection =
+        standalone &&
+        sourceStartsAt &&
+        sourceEndsAt &&
+        (recurring || (envelope?.startsAt && envelope.endsAt))
+          ? {
+              sourceStartsAt,
+              sourceEndsAt,
+              anchorStartsAt: recurring ? sourceStartsAt : envelope!.startsAt!,
+              anchorEndsAt: recurring ? sourceEndsAt : envelope!.endsAt!,
+            }
+          : undefined;
+      const noticeWindow =
+        projection &&
+        (recurring ||
+          (!projection.issues.length &&
+            projected?.status === "PROJECTED" &&
+            projected.projectedStartsAt &&
+            projected.projectedEndsAt))
+          ? noticeProjection && projectJpNoticeWindow(noticeProjection)
+          : null;
+      const window = standalone
+        ? noticeWindow
+        : anchor && sourceStartsAt && sourceEndsAt
           ? bannerWindowFromEventStart(
               {
-                sourceStartsAt: new Date(period.startsAt),
-                sourceEndsAt: new Date(period.endsAt),
+                sourceStartsAt: new Date(sourceStartsAt),
+                sourceEndsAt: new Date(sourceEndsAt),
               },
               anchor,
               anchor.sourceStartsAt,
               anchor.effectiveStartsAt,
             )
           : null;
+      const lineupWindows: BannerImportLineupWindow[] = [];
+      if (recurring && projectsTiming) {
+        for (const source of recurring.windows) {
+          const dates = noticeProjection
+            ? projectJpNoticeWindow({
+                ...noticeProjection,
+                sourceStartsAt: source.startsAt,
+                sourceEndsAt: source.endsAt,
+              })
+            : anchor
+              ? bannerWindowFromEventStart(
+                  {
+                    sourceStartsAt: new Date(source.startsAt),
+                    sourceEndsAt: new Date(source.endsAt),
+                  },
+                  anchor,
+                  anchor.sourceStartsAt,
+                  anchor.effectiveStartsAt,
+                )
+              : null;
+          if (dates?.endsAt)
+            lineupWindows.push({
+              sourceStartsAt: source.startsAt,
+              sourceEndsAt: source.endsAt,
+              startsAt: dates.startsAt.toISOString(),
+              endsAt: dates.endsAt.toISOString(),
+            });
+        }
+        if (lineupWindows.length !== recurring.windows.length)
+          issues.push("LINEUP_PROJECTION_UNAVAILABLE");
+      }
       const timingIssues = period?.issues.filter(
         (issue) => !(selection.sectionId && issue === "SUBJECT_LABEL_MISSING"),
       );
@@ -520,13 +783,19 @@ export function prepareJpBannerCampaign(
         values,
         roster,
         issues: [...new Set(issues)],
-        ...(projectsTiming && anchor && period?.startsAt && period.endsAt
+        ...(lineupWindows.length ? { lineupWindows } : {}),
+        ...(projectsTiming && noticeProjection ? { noticeProjection } : {}),
+        ...(projectsTiming &&
+        review.familyId &&
+        anchor &&
+        sourceStartsAt &&
+        sourceEndsAt
           ? {
               timing: {
                 familyId: review.familyId,
                 revision: anchor.revision,
-                sourceStartsAt: period.startsAt,
-                sourceEndsAt: period.endsAt,
+                sourceStartsAt,
+                sourceEndsAt,
                 appliedAnchorStartsAt: anchor.effectiveStartsAt.toISOString(),
               },
             }

@@ -55,14 +55,20 @@ async function prepare(
       reviewedPolicy,
     );
   const review = jpBannerCampaignReviewSchema.parse(source.review);
-  const stored = await tx.bannerFamilyTimingAnchor.findUnique({
-    where: { familyId: review.familyId },
-    include: {
-      event: {
-        include: { curation: true, globalBaseline: true, dateOverlay: true },
-      },
-    },
-  });
+  const stored = review.familyId
+    ? await tx.bannerFamilyTimingAnchor.findUnique({
+        where: { familyId: review.familyId },
+        include: {
+          event: {
+            include: {
+              curation: true,
+              globalBaseline: true,
+              dateOverlay: true,
+            },
+          },
+        },
+      })
+    : null;
   const event = stored?.event;
   const valid =
     stored?.referenceStartsAt &&
@@ -177,7 +183,8 @@ export async function publishBannerCampaignSource(
       lockEvidence: async (tx) => {
         if (source.region === "NA") {
           const review = globalBannerReviewSchema.parse(source.review);
-          await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
+          if (review.eventId)
+            await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
         }
       },
       validate: async (tx) => {

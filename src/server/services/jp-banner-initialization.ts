@@ -1,5 +1,6 @@
 import {
   syncJpSourceCampaigns,
+  type FandomPublisherReference,
   type JpSourceImportState,
 } from "./jp-banner-source-import";
 import {
@@ -466,6 +467,7 @@ export type JpBannerInitializationReport = {
 type InitializationOptions = {
   collectSources?: typeof collectJpBannerSources;
   dryRun?: boolean;
+  fandomPublisherReferences?: readonly FandomPublisherReference[];
 };
 export async function syncJpBannerInitialization(
   database: PrismaClient,

@@ -1,7 +1,11 @@
 import { isImportTransactionConflict } from "./import-progress";
 import {
+  bannerImportContentHash,
+  bannerImportValues,
   matchAutomaticBannerTarget,
   matchBannerAggregateAliases,
+  bannerMatchesWindow,
+  bannerOverlapsWindow,
 } from "./banner-import-engine";
 import {
   hasJpOrdinarySummonEvidence,
@@ -9,10 +13,13 @@ import {
   previewJpPickupRoster,
   jpBannerRosterSourceIssues,
   completeJpHtmlPickupSections,
+  completeJpHtmlPickupWindows,
+  completeJpRecurringPickupSections,
+  jpHtmlPickupServantCountMismatch,
   prepareJpBannerCampaign,
   type JpBannerCampaignReview,
 } from "./jp-banner-roster";
-import { createHash } from "node:crypto";
+import { sha256Json as hash } from "./evidence-hash";
 import type { PrismaClient } from "../../../generated/prisma";
 import {
   GLOBAL_SOURCE_LIMITS,
@@ -20,7 +27,14 @@ import {
 } from "~/shared/global-reconciliation-config";
 import { JP_BANNER_PROJECTION_RULE } from "./jp-banner-projection";
 import { JP_BANNER_DISCOVERY_LIMITS } from "./jp-banner-discovery";
-import { jpBannerOccurrences, bannerEventCampaignKey } from "./banner-campaign";
+import {
+  jpBannerOccurrences,
+  bannerEventCampaignKey,
+  preferEnglishCampaignName,
+  publisherCampaignTitleMatchesPickup,
+  pickupIntroducesPublisherEvent,
+  weeklyJpCampaignLabel,
+} from "./banner-campaign";
 import {
   bannerAnchorSourceFactsHash,
   deriveBannerFamilyTimingAnchor,
@@ -39,8 +53,13 @@ import { requireSourceAuthority } from "./global-source-authority";
 import type { inventoryJpBannerAnnouncements } from "./jp-banner-inventory";
 
 type Report = Awaited<ReturnType<typeof inventoryJpBannerAnnouncements>>;
-const hash = (value: unknown) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export type FandomPublisherReference = {
+  eventSourceKey: string;
+  fandomUrl: string;
+  publisherUrl: string;
+  startsAt: string;
+  endsAt: string;
+};
 const normalized = (value: string) =>
   normaliseAnnouncementName(value).replace(/\s/gu, "");
 
@@ -55,6 +74,7 @@ export async function planJpSourceCampaigns(
   database: PrismaClient,
   reports: readonly Report[],
   asOf: Date,
+  fandomPublisherReferences: readonly FandomPublisherReference[] = [],
 ) {
   const occurrences = jpBannerOccurrences(reports);
   const articles = reports.flatMap((report) => report.articles);
@@ -154,6 +174,7 @@ export async function planJpSourceCampaigns(
     sourceUrl: string;
     sectionId: string | null;
     issues: string[];
+    candidateIds?: string[];
   }[] = [];
   const groups = new Map<string, BannerImportCampaign>();
   const through = new Date(asOf);
@@ -165,6 +186,13 @@ export async function planJpSourceCampaigns(
       article.inspection ? [[article.url, article.inspection] as const] : [],
     ),
   );
+  const fandomReferences = new Map<string, FandomPublisherReference>();
+  for (const reference of fandomPublisherReferences) {
+    const previous = fandomReferences.get(reference.eventSourceKey);
+    if (previous && JSON.stringify(previous) !== JSON.stringify(reference))
+      throw Error("Conflicting Fandom publisher references.");
+    fandomReferences.set(reference.eventSourceKey, reference);
+  }
   for (const occurrence of occurrences) {
     const article = occurrence.article;
     const hold = (issues: string[], sectionId: string | null = null) =>
@@ -186,6 +214,14 @@ export async function planJpSourceCampaigns(
       hold(["ORDINARY_SUMMON_EVIDENCE_REQUIRED"]);
       continue;
     }
+    const completeWindows = completeJpHtmlPickupWindows(article);
+    if (
+      completeWindows &&
+      jpHtmlPickupServantCountMismatch(article, completeWindows)
+    ) {
+      hold(["PICKUP_GROUP_SERVANT_COUNT_MISMATCH"]);
+      continue;
+    }
     const selections = jpBannerPickupSelections(article);
     const sourcePickups = selections.flatMap((selection) => {
       const period = selection.sectionId
@@ -203,9 +239,38 @@ export async function planJpSourceCampaigns(
           (issue) =>
             !(selection.sectionId && issue === "SUBJECT_LABEL_MISSING"),
         )
-        ? [{ period, roster: proposal.featured }]
+        ? [
+            {
+              startsAt: Date.parse(period.startsAt),
+              endsAt: Date.parse(period.endsAt),
+              roster: proposal.featured,
+            },
+          ]
         : [];
     });
+    const recurringSections = completeJpRecurringPickupSections(article);
+    const incompleteGroup =
+      article.schedule.summonGroupEvidence.some(
+        ({ pickupCount }) => pickupCount > 1,
+      ) &&
+      !recurringSections &&
+      completeWindows?.length !== sourcePickups.length;
+    const aggregate =
+      completeWindows &&
+      sourcePickups.length > 1 &&
+      sourcePickups.length === completeWindows.length
+        ? {
+            ids: new Set(
+              sourcePickups.flatMap(({ roster }) =>
+                roster.map(({ servantId }) => servantId),
+              ),
+            ),
+            startsAt: Math.min(
+              ...sourcePickups.map(({ startsAt }) => startsAt),
+            ),
+            endsAt: Math.max(...sourcePickups.map(({ endsAt }) => endsAt)),
+          }
+        : null;
     const related = new Set([article.url, ...occurrence.parentUrls]);
     const siblings = new Set(
       occurrences
@@ -227,7 +292,10 @@ export async function planJpSourceCampaigns(
     const familyEvidenceOrder = [
       "REGISTERED_SOURCE",
       "LINKED_SOURCE",
+      "PUBLISHER_CAMPAIGN_TITLE",
+      "PUBLISHER_EVENT_REFERENCE",
       "NAMED_EVENT",
+      "AGGREGATE_ROSTER",
       "PICKUP_ROSTER",
     ] as const;
     const familyEvidence = families.flatMap<{
@@ -254,7 +322,7 @@ export async function planJpSourceCampaigns(
         )
       )
         return [{ family, basis: "LINKED_SOURCE" as const }];
-      const namedEvent = family.events.some((event) => {
+      const eventEvidence = family.events.flatMap((event) => {
         if (
           eventIsHidden(event) ||
           !event.sourceStartsAt ||
@@ -262,11 +330,56 @@ export async function planJpSourceCampaigns(
           !event.sourceEndsAt ||
           event.sourceEndsAtPrecision !== "EXACT"
         )
-          return false;
-        if (event.sourceUrl && related.has(event.sourceUrl)) return true;
+          return [];
+        const reference = fandomReferences.get(event.sourceKey);
+        const publisher = reference
+          ? notices.get(reference.publisherUrl)
+          : undefined;
+        const linkedPublisher =
+          reference &&
+          publisher &&
+          (occurrence.parentUrls.includes(reference.publisherUrl) ||
+            (publisher.title &&
+              !publisher.title.includes("召喚") &&
+              !sourceTargets.some(
+                (target) =>
+                  !target.familyId &&
+                  target.sourceIdentities.some(
+                    (identity) =>
+                      identity.sourceUrl === article.url &&
+                      identity.campaignKey,
+                  ),
+              ) &&
+              article.linkedArticles.includes(reference.publisherUrl) &&
+              article.schedule.periods.some(
+                (period) =>
+                  period.scope === "ARTICLE_ENVELOPE" &&
+                  !period.issues.length &&
+                  period.startsAt === reference.startsAt &&
+                  period.endsAt === sourceEndMinute(event.sourceEndsAt),
+              )));
+        if (
+          reference?.fandomUrl === event.sourceUrl &&
+          reference.startsAt === event.sourceStartsAt.toISOString() &&
+          reference.endsAt === event.sourceEndsAt.toISOString() &&
+          linkedPublisher &&
+          publisher?.schedule.periods.some(
+            (period) =>
+              period.startsAt === reference.startsAt &&
+              period.endsAt === sourceEndMinute(event.sourceEndsAt) &&
+              period.issues.every((issue) => issue === "SUBJECT_LABEL_MISSING"),
+          )
+        )
+          return [
+            occurrence.parentUrls.includes(reference.publisherUrl) &&
+            publisher?.title &&
+            article.title &&
+            publisherCampaignTitleMatchesPickup(publisher.title, article.title)
+              ? ("PUBLISHER_CAMPAIGN_TITLE" as const)
+              : ("PUBLISHER_EVENT_REFERENCE" as const),
+          ];
         const name = normalized(event.name);
-        return (
-          name.length > 0 &&
+        return name.length > 0 &&
           [...related].some((url) => {
             const notice = notices.get(url);
             if (!notice || !normalized(notice.title ?? "").includes(name))
@@ -278,47 +391,94 @@ export async function planJpSourceCampaigns(
                 period.endsAt === sourceEndMinute(event.sourceEndsAt),
             );
           })
-        );
+          ? ["NAMED_EVENT" as const]
+          : [];
       });
-      if (namedEvent) return [{ family, basis: "NAMED_EVENT" as const }];
-      for (const { period, roster } of sourcePickups) {
-        const ids = roster
-          .map((member) => member.servantId)
-          .sort((a, b) => a - b)
-          .join(",");
-        const anchor = timingReferences.get(family.id)!.stored;
-        const event = anchor?.event;
+      const eventBasis = familyEvidenceOrder.find((basis) =>
+        eventEvidence.some((evidence) => evidence === basis),
+      );
+      if (eventBasis) return [{ family, basis: eventBasis }];
+      const anchor = timingReferences.get(family.id)!.stored;
+      const event = anchor?.event;
+      if (
+        !anchor?.referenceStartsAt ||
+        !event?.sourceStartsAt ||
+        eventIsHidden(event)
+      )
+        return [];
+      const sourceAnchor = event.sourceStartsAt;
+      const reference = {
+        ...anchor,
+        referenceStartsAt: anchor.referenceStartsAt,
+      };
+      const effectiveStart = effectiveEvent(event).startsAt;
+      const project = ({
+        startsAt,
+        endsAt,
+      }: {
+        startsAt: number;
+        endsAt: number;
+      }) =>
+        bannerWindowFromEventStart(
+          {
+            sourceStartsAt: new Date(startsAt),
+            sourceEndsAt: new Date(endsAt),
+          },
+          reference,
+          sourceAnchor,
+          effectiveStart,
+        );
+      const projectedTargets = targets.filter(
+        (target) =>
+          target.familyId === family.id &&
+          target.sourceRegion === "JP_PROJECTED",
+      );
+      if (aggregate) {
+        const window = project(aggregate);
+        const end = window?.endsAt;
         if (
-          event?.sourceStartsAt &&
-          anchor?.referenceStartsAt &&
-          period.startsAt &&
-          period.endsAt
-        ) {
-          const window = bannerWindowFromEventStart(
-            {
-              sourceStartsAt: new Date(period.startsAt),
-              sourceEndsAt: new Date(period.endsAt),
-            },
-            { ...anchor, referenceStartsAt: anchor.referenceStartsAt },
-            event.sourceStartsAt,
-            effectiveEvent(event).startsAt,
-          );
-          if (
-            window?.endsAt &&
-            targets.some(
-              (target) =>
-                target.familyId === family.id &&
-                target.sourceRegion === "JP_PROJECTED" &&
-                target.startsAt <= window.endsAt! &&
-                (!target.endsAt || target.endsAt >= window.startsAt) &&
-                target.featured
-                  .map((member) => member.servantId)
-                  .sort((a, b) => a - b)
-                  .join(",") === ids,
-            )
+          window &&
+          end &&
+          projectedTargets.some(
+            (target) =>
+              target.status === "PROJECTED" &&
+              !target.hidden &&
+              !target.dateOverlay &&
+              !target.summonLineups.length &&
+              (!target.sourceUrl || target.sourceUrl === article.url) &&
+              target.featured.length > 0 &&
+              target.featured.length <= aggregate.ids.size &&
+              target.featured.every(({ servantId }) =>
+                aggregate.ids.has(servantId),
+              ) &&
+              bannerMatchesWindow(
+                target,
+                window.startsAt.getTime(),
+                end.getTime(),
+              ),
           )
-            return [{ family, basis: "PICKUP_ROSTER" as const }];
-        }
+        )
+          return [{ family, basis: "AGGREGATE_ROSTER" as const }];
+      }
+      for (const pickup of sourcePickups) {
+        const ids = new Set(pickup.roster.map(({ servantId }) => servantId));
+        const window = project(pickup);
+        const end = window?.endsAt;
+        if (
+          window &&
+          end &&
+          projectedTargets.some(
+            (target) =>
+              bannerOverlapsWindow(
+                target,
+                window.startsAt.getTime(),
+                end.getTime(),
+              ) &&
+              target.featured.length === ids.size &&
+              target.featured.every(({ servantId }) => ids.has(servantId)),
+          )
+        )
+          return [{ family, basis: "PICKUP_ROSTER" as const }];
       }
       return [];
     });
@@ -327,39 +487,71 @@ export async function planJpSourceCampaigns(
         .map((basis) => familyEvidence.filter((match) => match.basis === basis))
         .find((matches) => matches.length) ?? [];
     const familyCandidates = strongest.map((match) => match.family);
-    if (familyCandidates.length !== 1) {
-      hold([
-        familyCandidates.length
-          ? "CAMPAIGN_FAMILY_AMBIGUOUS"
-          : "CAMPAIGN_EVENT_NOT_MATCHED",
-      ]);
+    if (familyCandidates.length > 1) {
+      hold(["CAMPAIGN_FAMILY_AMBIGUOUS"]);
       continue;
     }
-    const family = familyCandidates[0]!;
-    const { stored, proposed } = timingReferences.get(family.id)!;
+    const family = familyCandidates[0] ?? null;
+    const reference = family ? timingReferences.get(family.id)! : null;
+    const stored = reference?.stored;
+    const proposed = reference?.proposed;
     const event = stored?.event;
+    const parentNotice =
+      !family && occurrence.parentUrls.length === 1
+        ? notices.get(occurrence.parentUrls[0]!)
+        : undefined;
+    const verifiedParent =
+      parentNotice?.title &&
+      pickupIntroducesPublisherEvent(parentNotice.title, article.evidenceBlocks)
+        ? parentNotice
+        : undefined;
     if (
-      !stored?.referenceStartsAt ||
-      !event?.sourceStartsAt ||
-      event.sourceStartsAtPrecision !== "EXACT" ||
-      effectiveEvent(event).startsAtPrecision !== "EXACT" ||
-      eventIsHidden(event) ||
-      stored.sourceFactsHash !== bannerAnchorSourceFactsHash(event)
+      !family &&
+      ((!verifiedParent &&
+        (occurrence.parentUrls.length ||
+          occurrence.sourceUrl !== article.url)) ||
+        sourceTargets.some(
+          (target) =>
+            Boolean(target.familyId) ||
+            Boolean(target.sourcePublication?.timingAnchorFamilyId),
+        ))
     ) {
+      hold(["CAMPAIGN_EVENT_NOT_MATCHED"]);
+      continue;
+    }
+    const anchor =
+      stored?.referenceStartsAt &&
+      event?.sourceStartsAt &&
+      event.sourceStartsAtPrecision === "EXACT" &&
+      effectiveEvent(event).startsAtPrecision === "EXACT" &&
+      !eventIsHidden(event) &&
+      stored.sourceFactsHash === bannerAnchorSourceFactsHash(event)
+        ? {
+            revision: stored.revision,
+            jpResetDay: stored.jpResetDay,
+            naResetDay: stored.naResetDay,
+            referenceStartsAt: stored.referenceStartsAt,
+            sourceStartsAt: event.sourceStartsAt,
+            effectiveStartsAt: effectiveEvent(event).startsAt,
+          }
+        : null;
+    if (family && !anchor) {
       hold(["EXACT_CAMPAIGN_EVENT_REFERENCE_REQUIRED"]);
       continue;
     }
-    const existingEventParent = parents.find(
-      (parent) => parent.eventId === event.id,
-    );
-    const parentMembers = targets.filter(
-      (target) =>
-        target.familyId === family.id &&
-        target.sourcePublication?.timingAnchorFamilyId === family.id &&
-        target.sourceIdentities.some((identity) =>
-          notices.has(identity.sourceUrl),
-        ),
-    );
+    const existingEventParent = event
+      ? parents.find((parent) => parent.eventId === event.id)
+      : null;
+    const parentMembers = family
+      ? targets.filter(
+          (target) =>
+            target.familyId === family.id &&
+            target.sourcePublication?.timingAnchorFamilyId === family.id &&
+            target.sourceIdentities.some((identity) =>
+              notices.has(identity.sourceUrl),
+            ),
+        )
+      : sourceTargets;
     const existingKeys = [
       ...new Set(
         parentMembers.flatMap((target) =>
@@ -369,16 +561,41 @@ export async function planJpSourceCampaigns(
         ),
       ),
     ];
+    if (
+      !family &&
+      (existingKeys.length > 1 ||
+        parents.some(
+          (parent) => existingKeys.includes(parent.sourceKey) && parent.eventId,
+        ))
+    ) {
+      hold(["CAMPAIGN_REASSOCIATION_REQUIRED"]);
+      continue;
+    }
     const campaignKey =
       existingEventParent?.sourceKey ??
       (existingKeys.length === 1
         ? existingKeys[0]!
-        : bannerEventCampaignKey(event.id));
+        : event
+          ? bannerEventCampaignKey(event.id)
+          : `publisher:JP:campaign:${hash(verifiedParent?.url ?? article.url)}`);
+    const campaignName =
+      parentNames.get(campaignKey) ??
+      family?.name ??
+      verifiedParent?.title ??
+      article.title ??
+      "";
     if (!selections.length) {
       hold(["INDIVIDUAL_PICKUP_WINDOWS_UNRESOLVED"]);
       continue;
     }
     for (const selection of selections) {
+      if (
+        recurringSections &&
+        !recurringSections.some(
+          ({ sectionId }) => sectionId === selection.sectionId,
+        )
+      )
+        continue;
       const registered = targets.flatMap((target) =>
         target.sourceIdentities
           .filter(
@@ -398,8 +615,8 @@ export async function planJpSourceCampaigns(
         `publisher:JP:pickup:${hash([article.url, selection.sectionId ?? "article"])}`;
       const review: JpBannerCampaignReview = {
         sourceKey: campaignKey,
-        name: family.name,
-        familyId: family.id,
+        name: campaignName,
+        familyId: family?.id ?? null,
         pickups: [
           {
             sourceKey: key,
@@ -412,14 +629,7 @@ export async function planJpSourceCampaigns(
           },
         ],
       };
-      const prepared = prepareJpBannerCampaign(report, review, {
-        revision: stored.revision,
-        jpResetDay: stored.jpResetDay,
-        naResetDay: stored.naResetDay,
-        referenceStartsAt: stored.referenceStartsAt,
-        sourceStartsAt: event.sourceStartsAt,
-        effectiveStartsAt: effectiveEvent(event).startsAt,
-      });
+      const prepared = prepareJpBannerCampaign(report, review, anchor);
       const pickup = prepared.pickups[0]!;
       if (pickup.issues.length || !pickup.values) {
         hold(
@@ -434,6 +644,10 @@ export async function planJpSourceCampaigns(
       const start = new Date(pickup.values.startsAt),
         end = pickup.values.endsAt ? new Date(pickup.values.endsAt) : null;
       if ((end && end < asOf) || start > through) continue;
+      if (incompleteGroup && !binding) {
+        hold(["PICKUP_GROUP_INCOMPLETE"], selection.sectionId);
+        continue;
+      }
       const target =
         binding?.target ?? matchAutomaticBannerTarget(pickup, targets, names);
       if (target) {
@@ -443,6 +657,16 @@ export async function planJpSourceCampaigns(
             field !== "NAME" ||
             target.sourcePublication?.ownedFields.includes("NAME"),
         );
+        const publication = target.sourcePublication;
+        if (
+          publication?.ownedFields.includes("NAME") &&
+          publication.sourceKey === pickup.sourceKey &&
+          publication.articleContentHash === pickup.articleContentHash &&
+          publication.periodEvidenceHash === pickup.periodEvidenceHash &&
+          publication.publishedContentHash ===
+            bannerImportContentHash(bannerImportValues(target))
+        )
+          pickup.values.name = target.name;
       }
       if (
         binding?.identity.campaignKey &&
@@ -456,8 +680,8 @@ export async function planJpSourceCampaigns(
       if (!existing) {
         groups.set(noticeKey, {
           ...prepared,
-          eventId: event.id,
-          name: parentNames.get(campaignKey) ?? family.name,
+          ...(event ? { eventId: event.id } : {}),
+          name: campaignName,
           projectionAnchor: proposed,
           pickups: [pickup],
         });
@@ -466,13 +690,16 @@ export async function planJpSourceCampaigns(
   }
   const completeCounts = new Map(
     [...notices].flatMap(([url, article]) => {
-      const sections =
-        completeJpHtmlPickupSections(article) ??
-        article.htmlPickupSections.sections;
-      return sections.length &&
+      const sections = article.schedule.summonGroupEvidence.length
+        ? completeJpHtmlPickupSections(article)
+        : article.htmlPickupSections.sections;
+      return sections?.length &&
         sections.every(
           (section) =>
             section.period &&
+            section.period.issues.every(
+              (issue) => issue === "SUBJECT_LABEL_MISSING",
+            ) &&
             !section.issues.length &&
             section.names.length &&
             section.names.every(
@@ -489,12 +716,46 @@ export async function planJpSourceCampaigns(
       targets,
       completeCounts,
     );
-    if (matched.aliases.length) campaign.aggregateAliases = matched.aliases;
+    if (matched.aliases.length) {
+      campaign.aggregateAliases = matched.aliases;
+      const [legacy] = matched.aliases;
+      if (matched.aliases.length === 1 && !parentNames.has(campaign.sourceKey))
+        campaign.name =
+          preferEnglishCampaignName(
+            campaign.name,
+            targets.find(({ id }) => id === legacy!.bannerId)?.name,
+          ) ?? campaign.name;
+    }
     if (matched.issues.length)
       campaign.pickups = campaign.pickups.map((pickup) => ({
         ...pickup,
         issues: [...pickup.issues, ...matched.issues],
       }));
+    if (!parentNames.has(campaign.sourceKey))
+      campaign.name = weeklyJpCampaignLabel(campaign.name) ?? campaign.name;
+  }
+  const targetClaims = new Map<string, number>();
+  const claims = (campaign: BannerImportCampaign) => [
+    ...campaign.pickups.flatMap(({ targetId }) => (targetId ? [targetId] : [])),
+    ...(campaign.aggregateAliases ?? []).map(({ bannerId }) => bannerId),
+  ];
+  for (const campaign of groups.values())
+    for (const id of claims(campaign))
+      targetClaims.set(id, (targetClaims.get(id) ?? 0) + 1);
+  for (const [key, campaign] of groups) {
+    const candidateIds = [
+      ...new Set(
+        claims(campaign).filter((id) => (targetClaims.get(id) ?? 0) > 1),
+      ),
+    ].sort();
+    if (!candidateIds.length) continue;
+    held.push({
+      sourceUrl: campaign.pickups[0]!.sourceUrl,
+      sectionId: null,
+      issues: ["MULTIPLE_PICKUPS_MATCH_EXISTING_BANNER"],
+      candidateIds,
+    });
+    groups.delete(key);
   }
   return {
     campaigns: [...groups.values()],
@@ -514,10 +775,19 @@ export async function syncJpSourceCampaigns(
   authority: GlobalSourceAuthority,
   reports: readonly Report[],
   asOf: Date,
-  options: { dryRun?: boolean; state?: JpSourceImportState } = {},
+  options: {
+    dryRun?: boolean;
+    state?: JpSourceImportState;
+    fandomPublisherReferences?: readonly FandomPublisherReference[];
+  } = {},
 ) {
   await requireSourceAuthority(database, authority);
-  let plan = await planJpSourceCampaigns(database, reports, asOf);
+  let plan = await planJpSourceCampaigns(
+    database,
+    reports,
+    asOf,
+    options.fandomPublisherReferences,
+  );
   const output = {
     status: "success" as "success" | "failed",
     failedCampaign: null as string | null,
@@ -531,19 +801,40 @@ export async function syncJpSourceCampaigns(
     converged: false,
     held: [...plan.held],
   };
-  const state = options.state ?? {
+  const state = (options.dryRun ? undefined : options.state) ?? {
     written: new Map<string, "CREATE" | "ADOPT" | "UPDATE">(),
     unchanged: new Set<string>(),
     writes: 0,
   };
   const { written, unchanged } = state;
   const policy = automaticBannerImportPolicy();
+  const sectionsByNotice = new Map(
+    reports.flatMap(({ articles }) =>
+      articles.map(
+        ({ url, inspection }) =>
+          [
+            url,
+            new Map(
+              inspection?.htmlPickupSections.sections.map(
+                ({ sectionId, evidenceHash }) => [evidenceHash, sectionId],
+              ),
+            ),
+          ] as const,
+      ),
+    ),
+  );
   passes: for (
     let pass = 1;
     pass <= GLOBAL_BANNER_PUBLICATION_LIMITS.maxDiscoveryPasses;
     pass++
   ) {
-    if (pass > 1) plan = await planJpSourceCampaigns(database, reports, asOf);
+    if (pass > 1)
+      plan = await planJpSourceCampaigns(
+        database,
+        reports,
+        asOf,
+        options.fandomPublisherReferences,
+      );
     output.passes = pass;
     output.examined = plan.campaigns.reduce(
       (count, campaign) => count + campaign.pickups.length,
@@ -564,17 +855,26 @@ export async function syncJpSourceCampaigns(
             if (row.status === "UNCHANGED" && !written.has(row.sourceKey))
               unchanged.add(row.sourceKey);
           if (blocked) {
-            for (const row of preview.rows)
-              if (row.status !== "UNCHANGED")
-                output.held.push({
-                  sourceUrl: campaign.pickups.find(
-                    (pickup) => pickup.sourceKey === row.sourceKey,
-                  )!.sourceUrl,
-                  sectionId: null,
-                  issues: row.issues.length
-                    ? row.issues
-                    : ["CAMPAIGN_MEMBER_HELD"],
-                });
+            const pickups = new Map(
+              campaign.pickups.map((pickup) => [pickup.sourceKey, pickup]),
+            );
+            for (const row of preview.rows) {
+              if (row.status === "UNCHANGED") continue;
+              const pickup = pickups.get(row.sourceKey)!;
+              output.held.push({
+                sourceUrl: pickup.sourceUrl,
+                sectionId:
+                  sectionsByNotice
+                    .get(pickup.sourceUrl)
+                    ?.get(pickup.periodEvidenceHash) ?? null,
+                issues: row.issues.length
+                  ? row.issues
+                  : ["CAMPAIGN_MEMBER_HELD"],
+                ...(row.candidateIds.length
+                  ? { candidateIds: row.candidateIds }
+                  : {}),
+              });
+            }
             break;
           }
           if (options.dryRun) {
