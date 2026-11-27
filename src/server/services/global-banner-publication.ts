@@ -9,9 +9,11 @@ import type { Prisma, PrismaClient } from "../../../generated/prisma";
 import {
   GLOBAL_BANNER_PUBLICATION_LIMITS as LIMITS,
   GLOBAL_SOURCE_LIMITS,
+  GLOBAL_SUMMON_SECTION_LIMITS,
   SERVANT_CATALOGUE_LIMITS,
 } from "~/shared/global-reconciliation-config";
 import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
+import { servantClassKey } from "~/shared/servant-class.mjs";
 import { bannerIdentitySnapshotInclude } from "./banner-source-identity";
 import {
   planBannerPickupImport,
@@ -32,6 +34,7 @@ import type {
   BannerImportValues,
 } from "./banner-import-engine";
 import { bannerDatasetSchema } from "./banner-dataset";
+import { previewStandardBannerRoster } from "./banner-roster";
 import {
   requireSourceAuthority,
   type GlobalSourceAuthority,
@@ -40,6 +43,7 @@ import { eventIsHidden } from "./effective-schedule";
 import { announcementEventTypes } from "./global-announcement-match";
 import { verifiedAtlasAlias } from "./global-announcement-alias";
 import {
+  isGlobalUtilityArticleUrl,
   publisherArticleUrl,
   type parsePublisherAnnouncement,
 } from "./global-announcement-parser";
@@ -83,6 +87,45 @@ const binding = z
     acknowledgeRemovedTargets: z.boolean().optional(),
   })
   .strict();
+const reviewedPickup = z
+  .object({
+    sourceKey: z
+      .string()
+      .max(BANNER_SYNC_LIMITS.maxTextCharacters)
+      .regex(/^publisher:NA:pickup:[a-z0-9][a-z0-9_-]*$/u),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(BANNER_SYNC_LIMITS.maxTextCharacters)
+      .optional(),
+    scheduleImageUrl: z.url(),
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime(),
+    servantIds: z
+      .array(z.number().int().positive())
+      .min(1)
+      .max(GLOBAL_SUMMON_SECTION_LIMITS.maxMembers),
+    fields: bannerImportFieldSelectionSchema.optional(),
+    completeRoster: z.boolean(),
+    standardRates: z.boolean(),
+    targetId: id.optional(),
+    counterpartSourceKey: id.optional(),
+    acknowledgeRemovedTargets: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((pickup, ctx) => {
+    if (Date.parse(pickup.endsAt) <= Date.parse(pickup.startsAt))
+      ctx.addIssue({
+        code: "custom",
+        message: "Reviewed pickup end time must be after its start time.",
+      });
+    if (new Set(pickup.servantIds).size !== pickup.servantIds.length)
+      ctx.addIssue({
+        code: "custom",
+        message: "Duplicate servant in reviewed pickup.",
+      });
+  });
 export const globalBannerReviewSchema = z
   .object({
     version: z.literal(1),
@@ -108,7 +151,8 @@ export const globalBannerReviewSchema = z
       })
       .strict()
       .optional(),
-    bindings: z.array(binding).min(1).max(LIMITS.maxBindings),
+    bindings: z.array(binding).max(LIMITS.maxBindings).default([]),
+    reviewedPickups: z.array(reviewedPickup).max(LIMITS.maxBindings).optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
@@ -118,9 +162,19 @@ export const globalBannerReviewSchema = z
         message:
           "Select both the event and its accepted candidate, or neither for a standalone notice.",
       });
+    const reviewed = input.reviewedPickups ?? [];
+    const total = input.bindings.length + reviewed.length;
+    if (total < 1 || total > LIMITS.maxBindings)
+      ctx.addIssue({
+        code: "custom",
+        message: "Provide between 1 and the maximum allowed pickup bindings.",
+      });
+    const keys = [
+      ...input.bindings.map((row) => row.sourceKey),
+      ...reviewed.map((row) => row.sourceKey),
+    ];
     if (
-      new Set(input.bindings.map((row) => row.sourceKey)).size !==
-        input.bindings.length ||
+      new Set(keys).size !== keys.length ||
       new Set(input.bindings.map((row) => row.sectionEvidenceHash)).size !==
         input.bindings.length
     )
@@ -178,9 +232,16 @@ async function publicationPlan(
   catalogue: GlobalSummonCatalogue,
   review: Review,
   policy: BannerImportPolicy = automaticBannerImportPolicy(),
+  options: { allowReviewedMode?: boolean } = {},
 ) {
   if (!catalogue.size || catalogue.size > SERVANT_CATALOGUE_LIMITS.maxRecords)
     throw new Error("Global servant catalogue exceeds its limit.");
+  const reviewedMode = options.allowReviewedMode ?? policy.mode === "REVIEWED";
+  const reviewedPickups = review.reviewedPickups ?? [];
+  const allSourceKeys = [
+    ...review.bindings.map((row) => row.sourceKey),
+    ...reviewedPickups.map((row) => row.sourceKey),
+  ];
   const standalone = review.eventId === null;
   const event = review.eventId
     ? await tx.event.findUnique({
@@ -230,7 +291,7 @@ async function publicationPlan(
     tx.banner.findMany({
       where: {
         OR: [
-          { sourceKey: { in: review.bindings.map((row) => row.sourceKey) } },
+          { sourceKey: { in: allSourceKeys } },
           {
             sourceIdentities: {
               some: {
@@ -238,7 +299,7 @@ async function publicationPlan(
                   { sourceUrl: review.sourceUrl },
                   {
                     sourceKey: {
-                      in: review.bindings.map((row) => row.sourceKey),
+                      in: allSourceKeys,
                     },
                   },
                 ],
@@ -274,6 +335,7 @@ async function publicationPlan(
     bindGlobalSummonCatalogue(stored, catalogue),
   );
   const servantNames = new Map(stored.map(({ id, name }) => [id, name]));
+  const storedById = new Map(stored.map((row) => [row.id, row]));
   const names = [
     ...new Set(
       event
@@ -286,8 +348,14 @@ async function publicationPlan(
   ];
   const commonIssues = globalSummonFormatIssues(article);
   if (standalone) {
-    if (article.relatedArticleUrls?.length)
+    const campaignRelatedUrls = (article.relatedArticleUrls ?? []).filter(
+      (url) => !isGlobalUtilityArticleUrl(url),
+    );
+    if (!reviewedMode && campaignRelatedUrls.length)
       commonIssues.push("VERIFIED_GLOBAL_FAMILY_REQUIRED");
+    const checkedEventUrls = reviewedMode
+      ? [article.sourceUrl]
+      : [article.sourceUrl, ...campaignRelatedUrls];
     const acceptedEvent = await tx.event.findFirst({
       where: {
         OR: [
@@ -295,10 +363,7 @@ async function publicationPlan(
             globalBaseline: {
               is: {
                 sourceUrl: {
-                  in: [
-                    article.sourceUrl,
-                    ...(article.relatedArticleUrls ?? []),
-                  ],
+                  in: checkedEventUrls,
                 },
               },
             },
@@ -307,10 +372,7 @@ async function publicationPlan(
             dateOverlay: {
               is: {
                 sourceUrl: {
-                  in: [
-                    article.sourceUrl,
-                    ...(article.relatedArticleUrls ?? []),
-                  ],
+                  in: checkedEventUrls,
                 },
               },
             },
@@ -414,48 +476,54 @@ async function publicationPlan(
         ? bannerEventCampaignKey(review.eventId)
         : `publisher:NA:campaign:${hash(article.sourceUrl)}`);
   const campaignName = names[0] ?? acceptedName ?? article.name;
-  const rows = review.bindings.map((selected) => {
-    const issues = [...commonIssues];
-    const matched = sections.filter(
-      (section) => section.evidenceHash === selected.sectionEvidenceHash,
-    );
-    const section = matched.length === 1 ? matched[0] : undefined;
-    if (
-      section?.rosterProposal.evidenceHash !== selected.rosterEvidenceHash ||
-      section.rosterProposal.status === "HELD"
-    )
-      issues.push("ROSTER_EVIDENCE_CHANGED_OR_HELD");
-    if (
-      (selected.fields ?? bannerImportFields).includes("ROSTER") &&
-      (!selected.completeRoster || !selected.standardRates)
-    )
-      issues.push("ROSTER_REVIEW_REQUIRED");
-    const name = `${campaignName}: ${section?.rawServants.map((member) => member.name).join(" / ") ?? ""}`;
-    const proposed =
-      section?.startsAt && section.endsAt && (standalone || event?.familyId)
-        ? {
-            name,
-            sourceKey: selected.sourceKey,
-            sourceUrl: review.sourceUrl,
-            startsAt: section.startsAt,
-            endsAt: section.endsAt,
-            timePrecision: "EXACT" as const,
-            status: "OFFICIAL" as const,
-            sourceSchedule: "NA" as const,
-            servants: section.rosterProposal.featured.map((member) => {
-              const identity = stored.find(
-                (row) => row.id === member.servantId,
-              )!;
-              return {
-                id: member.servantId,
-                name: identity.name,
-                class: identity.className,
-                rarity: member.rarity,
-                soloRateUp: member.soloRateUp,
-              };
-            }),
-          }
-        : null;
+  const summonEnvelopePeriods = article.periods.filter(
+    (period) =>
+      period.kind === "SUMMON" &&
+      period.startsAt !== null &&
+      period.endsAt !== null &&
+      period.issues.length === 0,
+  );
+  const envelopeStarts = summonEnvelopePeriods.map((p) => p.startsAt!).sort();
+  const envelopeEnds = summonEnvelopePeriods.map((p) => p.endsAt!).sort();
+  const summonEnvelope =
+    envelopeStarts.length && envelopeEnds.length
+      ? { startsAt: envelopeStarts[0]!, endsAt: envelopeEnds.at(-1)! }
+      : null;
+  const buildPlannedRow = ({
+    selected,
+    sourceSectionId,
+    rosterProposal,
+    issues,
+    proposed,
+  }: {
+    selected: Review["bindings"][number];
+    sourceSectionId: string | null;
+    rosterProposal: {
+      featured: BannerImportPickup["roster"];
+      issues: string[];
+      evidenceHash: string;
+      status: "HELD" | "REQUIRES_ROSTER_REVIEW";
+      publicationAllowed: false;
+    } | null;
+    issues: string[];
+    proposed: {
+      name: string;
+      sourceKey: string;
+      sourceUrl: string;
+      startsAt: string;
+      endsAt: string;
+      timePrecision: "EXACT";
+      status: "OFFICIAL";
+      sourceSchedule: "NA";
+      servants: {
+        id: number;
+        name: string;
+        class: string;
+        rarity: number;
+        soloRateUp: boolean;
+      }[];
+    } | null;
+  }) => {
     const publicValues = proposed
       ? {
           name: proposed.name,
@@ -485,7 +553,7 @@ async function publicationPlan(
             {
               sourceKey: selected.sourceKey,
               familyId: event?.familyId ?? null,
-              roster: section?.rosterProposal.featured ?? [],
+              roster: rosterProposal?.featured ?? [],
               values: publicValues,
             },
             targets,
@@ -513,7 +581,7 @@ async function publicationPlan(
         fields: selected.fields ?? bannerImportFields,
         values: publicValues,
         familyId: event?.familyId ?? null,
-        roster: section?.rosterProposal.featured ?? [],
+        roster: rosterProposal?.featured ?? [],
         issues,
         targetId: selection.targetId,
         counterpartSourceKey: selection.counterpartSourceKey,
@@ -524,8 +592,8 @@ async function publicationPlan(
     );
     return {
       selected: selection,
-      sourceSectionId: section?.sourceSectionId ?? null,
-      rosterProposal: section?.rosterProposal ?? null,
+      sourceSectionId,
+      rosterProposal,
       sourceIssues: issues,
       issues: decision.issues,
       status: decision.status,
@@ -536,7 +604,183 @@ async function publicationPlan(
       bannerId: decision.bannerId,
       familyId: event?.familyId ?? null,
     };
+  };
+  const bindingRows = review.bindings.map((selected) => {
+    const issues = [...commonIssues];
+    const matched = sections.filter(
+      (section) => section.evidenceHash === selected.sectionEvidenceHash,
+    );
+    const section = matched.length === 1 ? matched[0] : undefined;
+    if (
+      section?.rosterProposal.evidenceHash !== selected.rosterEvidenceHash ||
+      section.rosterProposal.status === "HELD"
+    )
+      issues.push("ROSTER_EVIDENCE_CHANGED_OR_HELD");
+    if (
+      (selected.fields ?? bannerImportFields).includes("ROSTER") &&
+      (!selected.completeRoster || !selected.standardRates)
+    )
+      issues.push("ROSTER_REVIEW_REQUIRED");
+    const name = `${campaignName}: ${section?.rawServants.map((member) => member.name).join(" / ") ?? ""}`;
+    const proposed =
+      section?.startsAt && section.endsAt && (standalone || event?.familyId)
+        ? {
+            name,
+            sourceKey: selected.sourceKey,
+            sourceUrl: review.sourceUrl,
+            startsAt: section.startsAt,
+            endsAt: section.endsAt,
+            timePrecision: "EXACT" as const,
+            status: "OFFICIAL" as const,
+            sourceSchedule: "NA" as const,
+            servants: section.rosterProposal.featured.map((member) => {
+              const identity = storedById.get(member.servantId)!;
+              return {
+                id: member.servantId,
+                name: identity.name,
+                class: identity.className,
+                rarity: member.rarity,
+                soloRateUp: member.soloRateUp,
+              };
+            }),
+          }
+        : null;
+    return buildPlannedRow({
+      selected,
+      sourceSectionId: section?.sourceSectionId ?? null,
+      rosterProposal: section?.rosterProposal ?? null,
+      issues,
+      proposed,
+    });
   });
+  const reviewedRows = reviewedPickups.map((pickup) => {
+    const issues = [...commonIssues];
+    if (!reviewedMode) issues.push("REVIEWED_IMAGE_PICKUP_REQUIRES_CURATOR");
+    if (!article.summonScheduleImageUrls?.includes(pickup.scheduleImageUrl))
+      issues.push("SCHEDULE_IMAGE_NOT_IN_ARTICLE");
+    if (!summonEnvelope) issues.push("ARTICLE_SUMMON_WINDOW_REQUIRED");
+    else if (
+      pickup.startsAt < summonEnvelope.startsAt ||
+      pickup.endsAt > summonEnvelope.endsAt
+    )
+      issues.push("REVIEWED_PICKUP_OUTSIDE_ENVELOPE");
+    const matchedServants: {
+      id: number;
+      name: string;
+      className: string;
+      rarity: number;
+    }[] = [];
+    for (const servantId of pickup.servantIds) {
+      const storedServant = storedById.get(servantId);
+      const canonical = catalogue.get(servantId);
+      if (
+        !storedServant ||
+        !canonical ||
+        storedServant.rarity === null ||
+        storedServant.atlasNaAvailable !== true ||
+        canonical.atlasNaAvailable !== true ||
+        canonical.name !== storedServant.name ||
+        canonical.rarity !== storedServant.rarity ||
+        servantClassKey(canonical.className) !==
+          servantClassKey(storedServant.className)
+      ) {
+        issues.push("PICKUP_CATALOGUE_UNRESOLVED");
+        continue;
+      }
+      matchedServants.push({
+        id: storedServant.id,
+        name: storedServant.name,
+        className: storedServant.className,
+        rarity: storedServant.rarity,
+      });
+    }
+    const roster = previewStandardBannerRoster(
+      matchedServants
+        .map((member) => ({
+          servantId: member.id,
+          rarity: member.rarity,
+          className: member.className,
+        }))
+        .sort((a, b) => a.servantId - b.servantId),
+    );
+    if (roster.issues.length) issues.push("ROSTER_EVIDENCE_CHANGED_OR_HELD");
+    if (
+      (pickup.fields ?? bannerImportFields).includes("ROSTER") &&
+      (!pickup.completeRoster || !pickup.standardRates)
+    )
+      issues.push("ROSTER_REVIEW_REQUIRED");
+    const sectionEvidenceHash = hash({
+      version: 1,
+      kind: "REVIEWED_IMAGE_PICKUP",
+      sourceUrl: article.sourceUrl,
+      articleContentHash: review.expectedArticleContentHash,
+      scheduleImageUrl: pickup.scheduleImageUrl,
+      startsAt: pickup.startsAt,
+      endsAt: pickup.endsAt,
+      servantIds: [...pickup.servantIds].sort((a, b) => a - b),
+    });
+    const rosterEvidenceHash = hash({
+      version: 1,
+      sectionEvidenceHash,
+      rateRule: roster.rateRule,
+      featured: roster.featured,
+    });
+    const uniqueIssues = [...new Set(issues)];
+    const name =
+      pickup.name ??
+      `${campaignName}: ${matchedServants.map((member) => member.name).join(" / ")}`;
+    const proposed =
+      !uniqueIssues.includes("PICKUP_CATALOGUE_UNRESOLVED") &&
+      matchedServants.length === pickup.servantIds.length &&
+      (standalone || event?.familyId)
+        ? {
+            name,
+            sourceKey: pickup.sourceKey,
+            sourceUrl: review.sourceUrl,
+            startsAt: pickup.startsAt,
+            endsAt: pickup.endsAt,
+            timePrecision: "EXACT" as const,
+            status: "OFFICIAL" as const,
+            sourceSchedule: "NA" as const,
+            servants: roster.featured.map((member) => {
+              const identity = storedById.get(member.servantId)!;
+              return {
+                id: member.servantId,
+                name: identity.name,
+                class: identity.className,
+                rarity: member.rarity,
+                soloRateUp: member.soloRateUp,
+              };
+            }),
+          }
+        : null;
+    return buildPlannedRow({
+      selected: {
+        sourceKey: pickup.sourceKey,
+        sectionEvidenceHash,
+        rosterEvidenceHash,
+        fields: pickup.fields,
+        completeRoster: pickup.completeRoster,
+        standardRates: pickup.standardRates,
+        targetId: pickup.targetId,
+        counterpartSourceKey: pickup.counterpartSourceKey,
+        acknowledgeRemovedTargets: pickup.acknowledgeRemovedTargets,
+      },
+      sourceSectionId: null,
+      rosterProposal: {
+        ...roster,
+        issues: [...new Set([...uniqueIssues, ...roster.issues])],
+        evidenceHash: rosterEvidenceHash,
+        status: uniqueIssues.length
+          ? ("HELD" as const)
+          : ("REQUIRES_ROSTER_REVIEW" as const),
+        publicationAllowed: false as const,
+      },
+      issues: uniqueIssues,
+      proposed,
+    });
+  });
+  const rows = [...bindingRows, ...reviewedRows];
   const aggregate = matchBannerAggregateAliases(
     {
       sourceKey: campaignKey,
@@ -547,7 +791,7 @@ async function publicationPlan(
       ),
     },
     targets,
-    review.bindings.length === sections.length
+    review.bindings.length > 0 && review.bindings.length === sections.length
       ? new Map([[review.sourceUrl, sections.length]])
       : new Map(),
   );
@@ -657,12 +901,21 @@ export async function previewGlobalBannerPublication(
   article: Article,
   catalogue: GlobalSummonCatalogue,
   rawReview: unknown,
+  options: { allowReviewedMode?: boolean } = {},
 ) {
   const review = globalBannerReviewSchema.parse(rawReview);
+  const allowReviewedMode = options.allowReviewedMode ?? true;
   return database.$transaction(
     async (tx) => {
       await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-      const plan = await publicationPlan(tx, article, catalogue, review);
+      const plan = await publicationPlan(
+        tx,
+        article,
+        catalogue,
+        review,
+        automaticBannerImportPolicy(),
+        { allowReviewedMode },
+      );
       return {
         scope: "GLOBAL_BANNER_PUBLICATION_PREVIEW" as const,
         databaseWrites: 0,
@@ -683,7 +936,8 @@ export async function publishGlobalBannerSources(
   catalogue: GlobalSummonCatalogue,
   rawAcceptance: unknown,
 ) {
-  if (typeof authorization !== "string") {
+  const allowReviewedMode = typeof authorization === "string";
+  if (!allowReviewedMode) {
     await requireSourceAuthority(database, authorization);
     if (automaticGlobalSummonIssues(article).length)
       throw new TRPCError({
@@ -693,11 +947,17 @@ export async function publishGlobalBannerSources(
   }
   const { reason, expectedDatabaseFingerprint, ...review } =
     globalBannerAcceptanceSchema.parse(rawAcceptance);
+  if (!allowReviewedMode && review.reviewedPickups?.length)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Reviewed image pickups require curator review.",
+    });
   const initial = await previewGlobalBannerPublication(
     database,
     article,
     catalogue,
     review,
+    { allowReviewedMode },
   );
   if (initial.rows.some((row) => row.status === "HELD"))
     throw new TRPCError({
@@ -719,7 +979,14 @@ export async function publishGlobalBannerSources(
           await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
       },
       validate: async (tx, unchanged) => {
-        const checked = await publicationPlan(tx, article, catalogue, review);
+        const checked = await publicationPlan(
+          tx,
+          article,
+          catalogue,
+          review,
+          automaticBannerImportPolicy(),
+          { allowReviewedMode },
+        );
         if (
           checked.rows.some((row) => row.status === "HELD") ||
           (unchanged

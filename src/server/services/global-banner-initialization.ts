@@ -23,7 +23,20 @@ import {
   resolveGlobalSummonServants,
   type GlobalSummonCatalogue,
 } from "./global-summon-servants";
-import type { parsePublisherAnnouncement } from "./global-announcement-parser";
+import {
+  isGlobalUtilityArticleUrl,
+  type parsePublisherAnnouncement,
+} from "./global-announcement-parser";
+
+function matchesCampaignSlugPrefix(articleUrl: string, candidateUrl: string) {
+  if (articleUrl === candidateUrl) return true;
+  const articlePath = new URL(articleUrl).pathname;
+  const candidatePath = new URL(candidateUrl).pathname;
+  return (
+    candidatePath.endsWith("/") &&
+    articlePath.startsWith(`${candidatePath.slice(0, -1)}_`)
+  );
+}
 
 type Article = ReturnType<typeof parsePublisherAnnouncement>;
 export type GlobalBannerInitializationReport = {
@@ -86,21 +99,24 @@ export async function initializeGlobalBannerSources(
         const preparation = await database.$transaction(
           async (tx) => {
             await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+            const relatedCampaignUrls = (
+              article.relatedArticleUrls ?? []
+            ).filter((url) => !isGlobalUtilityArticleUrl(url));
             const candidates = await tx.globalEventCandidate.findMany({
               where: {
                 sourceKind: "PUBLISHER_ANNOUNCEMENT",
                 sourceUrl: {
-                  in: [
-                    article.sourceUrl,
-                    ...(article.relatedArticleUrls ?? []),
-                  ],
+                  in: [article.sourceUrl, ...relatedCampaignUrls],
                 },
               },
-              select: { id: true },
+              select: { id: true, sourceUrl: true },
               take: GLOBAL_SOURCE_LIMITS.maxBatchRecords + 1,
             });
             if (candidates.length > GLOBAL_SOURCE_LIMITS.maxBatchRecords)
               throw new Error("Global family candidate limit exceeded.");
+            const candidateUrlById = new Map(
+              candidates.map((row) => [row.id, row.sourceUrl]),
+            );
             const ids = candidates.map((row) => row.id);
             const events = await tx.event.findMany({
               where: {
@@ -128,13 +144,24 @@ export async function initializeGlobalBannerSources(
                     (id): id is string => Boolean(id) && ids.includes(id!),
                   ),
                 ),
-              ].map((candidateId) => ({ eventId: event.id, candidateId })),
+              ].map((candidateId) => ({
+                eventId: event.id,
+                candidateId,
+                sourceUrl: candidateUrlById.get(candidateId)!,
+              })),
             );
-            if (
-              anchors.length > 1 ||
-              (!anchors.length && article.relatedArticleUrls?.length)
-            )
-              return null;
+            let anchor = anchors[0] ?? null;
+            if (anchors.length > 1) {
+              const slugMatched = anchors.filter((candidate) =>
+                matchesCampaignSlugPrefix(
+                  article.sourceUrl,
+                  candidate.sourceUrl,
+                ),
+              );
+              if (slugMatched.length !== 1) return null;
+              anchor = slugMatched[0]!;
+            }
+            if (!anchor && relatedCampaignUrls.length) return null;
             const stored = await tx.servant.findMany({
               select: {
                 id: true,
@@ -194,8 +221,8 @@ export async function initializeGlobalBannerSources(
                 /^sha256:/u,
                 "",
               ),
-              eventId: anchors[0]?.eventId ?? null,
-              campaignCandidateId: anchors[0]?.candidateId ?? null,
+              eventId: anchor?.eventId ?? null,
+              campaignCandidateId: anchor?.candidateId ?? null,
               acknowledgeUnparsedContexts: true,
               bindings,
             };
@@ -218,6 +245,7 @@ export async function initializeGlobalBannerSources(
           article,
           catalogue,
           preparation,
+          { allowReviewedMode: false },
         );
         const held = preview.rows.filter((row) => row.status === "HELD");
         if (held.length) {

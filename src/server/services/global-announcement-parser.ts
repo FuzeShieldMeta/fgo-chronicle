@@ -131,6 +131,18 @@ export function publisherArticleUrl(value: string) {
   return url.href;
 }
 
+export function isGlobalUtilityArticleUrl(sourceUrl: string) {
+  try {
+    const { pathname } = new URL(publisherArticleUrl(sourceUrl));
+    return (
+      pathname === "/2022/0522_servant_coin/" ||
+      /^\/\d{4}\/[a-z0-9_-]*maintenance(?:_\d+)?\/$/iu.test(pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function publisherIndexUrl(value: string) {
   const url = new URL(value, PUBLISHER_ORIGIN);
   if (
@@ -1335,8 +1347,50 @@ function summonFormatEvidence(
   lines: readonly string[],
   unsupportedContexts: readonly string[],
   sections: ReturnType<typeof summonSections>,
+  periods: readonly AnnouncementPeriod[],
 ) {
   const normalize = (value: string) => value.replace(/\s+/gu, " ").trim();
+  const parsedNonOtherRanges = [
+    ...new Set(
+      periods
+        .filter((period) => period.issues.length === 0 && period.kind !== "OTHER")
+        .map((period) => normalize(period.rawPeriod)),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  const withoutParsedPeriods = (value: string) => {
+    let remaining = value;
+    for (const rawPeriod of parsedNonOtherRanges)
+      remaining = remaining.replaceAll(rawPeriod, "");
+    return remaining;
+  };
+  const editorialStamp =
+    /^\((?:Added|Updated) on (?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?\)$/iu;
+  const publisherUrlPattern =
+    /https:\/\/webview\.fate-go\.us\/\d{4}\/[a-zA-Z0-9_-]+\/?/gu;
+  const hasNamedOrIsoDate = (value: string) =>
+    /\d{4}[-/]\d|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d/iu.test(
+      value,
+    );
+  const hasShortDate = (value: string) => /\b\d{1,2}[/-]\d{1,2}\b/u.test(value);
+  const hasRelativeDay = (value: string) =>
+    /\b(?:today|tomorrow|tonight|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/iu.test(
+      value,
+    );
+  const hasCalendarDate = (value: string) =>
+    hasNamedOrIsoDate(value) || hasShortDate(value) || hasRelativeDay(value);
+  const hasScheduleClaim = (value: string) =>
+    /\b(?:schedule|correction|starts?|ends?|until|from|period|available)\b/iu.test(
+      value,
+    );
+  const unresolvedCalendar = (value: string) => {
+    const cleaned = value.replace(publisherUrlPattern, "");
+    return (
+      hasNamedOrIsoDate(cleaned) ||
+      /\d{1,2}:\d{2}/u.test(cleaned) ||
+      (hasScheduleClaim(cleaned) &&
+        (hasShortDate(cleaned) || hasRelativeDay(cleaned)))
+    );
+  };
   const nodes = article ? walk(article) : [];
   const order = new Map(nodes.map((node, index) => [node, index]));
   const warningHeadings = nodes.filter(
@@ -1386,21 +1440,6 @@ function summonFormatEvidence(
     }
     return ancestor && ancestor !== article ? "UNRESOLVED" : "ARTICLE";
   };
-  const hasNamedOrIsoDate = (value: string) =>
-    /\d{4}[-/]\d|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d/iu.test(
-      value,
-    );
-  const hasShortDate = (value: string) => /\b\d{1,2}[/-]\d{1,2}\b/u.test(value);
-  const hasRelativeDay = (value: string) =>
-    /\b(?:today|tomorrow|tonight|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/iu.test(
-      value,
-    );
-  const hasCalendarDate = (value: string) =>
-    hasNamedOrIsoDate(value) || hasShortDate(value) || hasRelativeDay(value);
-  const hasScheduleClaim = (value: string) =>
-    /\b(?:schedule|correction|starts?|ends?|until|from|period|available)\b/iu.test(
-      value,
-    );
   const negative =
     /\b(?:not|never|cannot|except|unless|excluded|ineligible)\b|\b(?:can't|won't|isn't|aren't)\b/iu;
   const ignoredCounterClauses = new Map<string, number>();
@@ -1437,7 +1476,39 @@ function summonFormatEvidence(
   for (const node of nodes) {
     if (!/^(?:p|h[1-6])$/u.test(node.nodeName)) continue;
     const scope = scopeFor(node);
-    for (const sentence of normalize(plainText(node).join(" ")).split(
+    const nodeLines = plainText(node);
+    const stampLines = nodeLines.filter((line) => editorialStamp.test(line));
+    if (stampLines.length) {
+      const remainder = normalize(
+        withoutParsedPeriods(
+          nodeLines.filter((line) => !editorialStamp.test(line)).join(" "),
+        ).replace(publisherUrlPattern, ""),
+      );
+      const harmlessStampParagraph =
+        remainder.length === 0 ||
+        ((/^(?:Maintenance scheduled for\b.*\bwill overlap with the Summon Period\b|There will be a scheduled maintenance\b)/iu.test(
+          remainder,
+        ) ||
+          /\b(?:will also be ongoing|Please see the articles linked below|For (?:further )?information about)\b/iu.test(
+            remainder,
+          )) &&
+          !unresolvedCalendar(remainder));
+      if (harmlessStampParagraph) {
+        for (const stamp of stampLines) {
+          if (counterClauseCount >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims)
+            claimLimitExceeded = true;
+          else {
+            ignoredCounterClauses.set(
+              stamp,
+              (ignoredCounterClauses.get(stamp) ?? 0) + 1,
+            );
+            counterClauseCount++;
+          }
+          record(scope, "EDITORIAL_STAMP", stamp, node);
+        }
+      }
+    }
+    for (const sentence of normalize(nodeLines.join(" ")).split(
       /(?<=[.!?])\s+/u,
     )) {
       if (sentence.length > LIMITS.maxContextCharacters) {
@@ -1579,10 +1650,6 @@ function summonFormatEvidence(
         remaining = remaining.replace(clause, "");
     return remaining;
   };
-  const unresolvedCalendar = (value: string) =>
-    hasNamedOrIsoDate(value) ||
-    /\d{1,2}:\d{2}/u.test(value) ||
-    (hasScheduleClaim(value) && (hasShortDate(value) || hasRelativeDay(value)));
   const sourceText = normalize(lines.join(" "));
   const scheduleText = withoutCounterClauses(sourceText);
   const formatText = `${articleName} ${sourceText}`;
@@ -1610,7 +1677,9 @@ function summonFormatEvidence(
       unsupportedContexts.some(
         (context) =>
           context.length >= LIMITS.maxContextCharacters ||
-          unresolvedCalendar(withoutCounterClauses(context)),
+          unresolvedCalendar(
+            withoutParsedPeriods(withoutCounterClauses(context)),
+          ),
       ) ||
       unresolvedCalendar(scheduleText.replace(RANGE, "")) ||
       (hasScheduleClaim(articleName) && unresolvedCalendar(articleName)),
@@ -1868,7 +1937,7 @@ export function parsePublisherAnnouncement(
   }
   const hasSummonEvidence = pickups.length > 0 || summonTitle;
   const relatedArticleUrls = new Set<string>();
-  if (pickups.length && article)
+  if (hasSummonEvidence && article)
     for (const node of walk(article)) {
       const href = attribute(node, "href");
       if (node.nodeName !== "a" || !href) continue;
@@ -1904,12 +1973,13 @@ export function parsePublisherAnnouncement(
             lines,
             unsupportedDateContexts,
             pickups,
+            periods,
           ),
         }
       : {}),
-    ...(pickups.length
+    ...(pickups.length ? { summonSections: pickups } : {}),
+    ...(hasSummonEvidence && (pickups.length || relatedArticleUrls.size)
       ? {
-          summonSections: pickups,
           relatedArticleUrls: [...relatedArticleUrls]
             .sort()
             .slice(0, LIMITS.maxRelatedArticles),
