@@ -2,7 +2,7 @@ import {
   bannerEventCampaignKey,
   bannerCampaignKeySchema,
 } from "./banner-campaign";
-import { createHash } from "node:crypto";
+import { sha256Json as hash } from "./evidence-hash";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "../../../generated/prisma";
@@ -58,10 +58,15 @@ const campaignPeriodSchema = z.object({
   endsAt: z.iso.datetime().nullable(),
   issues: z.array(z.string()).length(0),
 });
+const acceptedCampaignTitleSchema = z.object({
+  articleName: z.string(),
+  matching: z.object({
+    targetEventId: z.string(),
+    reason: z.literal("UNIQUE_EVENT_MATCH"),
+  }),
+});
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const id = z.string().min(1).max(LIMITS.maxIdentifierCharacters);
-const hash = (value: unknown) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const binding = z
   .object({
     sourceKey: z
@@ -89,8 +94,8 @@ export const globalBannerReviewSchema = z
       }
     }),
     expectedArticleContentHash: digest,
-    eventId: id,
-    campaignCandidateId: id,
+    eventId: id.nullable(),
+    campaignCandidateId: id.nullable(),
     acknowledgeUnparsedContexts: z.boolean(),
     campaign: z
       .object({
@@ -107,6 +112,12 @@ export const globalBannerReviewSchema = z
   })
   .strict()
   .superRefine((input, ctx) => {
+    if ((input.eventId === null) !== (input.campaignCandidateId === null))
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Select both the event and its accepted candidate, or neither for a standalone notice.",
+      });
     if (
       new Set(input.bindings.map((row) => row.sourceKey)).size !==
         input.bindings.length ||
@@ -170,16 +181,19 @@ async function publicationPlan(
 ) {
   if (!catalogue.size || catalogue.size > SERVANT_CATALOGUE_LIMITS.maxRecords)
     throw new Error("Global servant catalogue exceeds its limit.");
-  const event = await tx.event.findUnique({
-    where: { id: review.eventId },
-    include: {
-      curation: true,
-      bannerCampaign: true,
-      globalBaseline: true,
-      dateOverlay: true,
-      family: { include: { curation: true } },
-    },
-  });
+  const standalone = review.eventId === null;
+  const event = review.eventId
+    ? await tx.event.findUnique({
+        where: { id: review.eventId },
+        include: {
+          curation: true,
+          bannerCampaign: true,
+          globalBaseline: true,
+          dateOverlay: true,
+          family: { include: { curation: true } },
+        },
+      })
+    : null;
   const [stored, candidate, aliases, targets] = await Promise.all([
     tx.servant.findMany({
       select: {
@@ -192,20 +206,27 @@ async function publicationPlan(
       orderBy: { id: "asc" },
       take: SERVANT_CATALOGUE_LIMITS.maxRecords + 1,
     }),
-    tx.globalEventCandidate.findUnique({
-      where: { id: review.campaignCandidateId },
-    }),
-    tx.globalEventCandidate.findMany({
-      where: { sourceKind: "GLOBAL_GAME_DATA", targetEventId: review.eventId },
-      distinct: ["sourceRecordId"],
-      orderBy: [
-        { sourceRecordId: "asc" },
-        { retrievedAt: "desc" },
-        { createdAt: "desc" },
-        { id: "desc" },
-      ],
-      take: GLOBAL_SOURCE_LIMITS.maxBatchRecords + 1,
-    }),
+    review.campaignCandidateId
+      ? tx.globalEventCandidate.findUnique({
+          where: { id: review.campaignCandidateId },
+        })
+      : Promise.resolve(null),
+    review.eventId
+      ? tx.globalEventCandidate.findMany({
+          where: {
+            sourceKind: "GLOBAL_GAME_DATA",
+            targetEventId: review.eventId,
+          },
+          distinct: ["sourceRecordId"],
+          orderBy: [
+            { sourceRecordId: "asc" },
+            { retrievedAt: "desc" },
+            { createdAt: "desc" },
+            { id: "desc" },
+          ],
+          take: GLOBAL_SOURCE_LIMITS.maxBatchRecords + 1,
+        })
+      : Promise.resolve([]),
     tx.banner.findMany({
       where: {
         OR: [
@@ -252,6 +273,7 @@ async function publicationPlan(
     article.summonSections ?? [],
     bindGlobalSummonCatalogue(stored, catalogue),
   );
+  const servantNames = new Map(stored.map(({ id, name }) => [id, name]));
   const names = [
     ...new Set(
       event
@@ -263,6 +285,53 @@ async function publicationPlan(
     ),
   ];
   const commonIssues = globalSummonFormatIssues(article);
+  if (standalone) {
+    if (article.relatedArticleUrls?.length)
+      commonIssues.push("VERIFIED_GLOBAL_FAMILY_REQUIRED");
+    const acceptedEvent = await tx.event.findFirst({
+      where: {
+        OR: [
+          {
+            globalBaseline: {
+              is: {
+                sourceUrl: {
+                  in: [
+                    article.sourceUrl,
+                    ...(article.relatedArticleUrls ?? []),
+                  ],
+                },
+              },
+            },
+          },
+          {
+            dateOverlay: {
+              is: {
+                sourceUrl: {
+                  in: [
+                    article.sourceUrl,
+                    ...(article.relatedArticleUrls ?? []),
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (
+      acceptedEvent ||
+      targets.some(
+        (target) =>
+          target.familyId &&
+          (target.sourceUrl === article.sourceUrl ||
+            target.sourceIdentities.some(
+              (identity) => identity.sourceUrl === article.sourceUrl,
+            )),
+      )
+    )
+      commonIssues.push("EXISTING_EVENT_ASSOCIATION_REQUIRED");
+  }
   if (
     article.sourceUrl !== review.sourceUrl ||
     article.contentHash !== `sha256:${review.expectedArticleContentHash}`
@@ -297,20 +366,36 @@ async function publicationPlan(
         baseline.startsAt.toISOString() === campaignPeriod.data.startsAt &&
         (baseline.endsAt?.toISOString() ?? null) ===
           campaignPeriod.data.endsAt));
+  const acceptedCampaignTitle = acceptedCampaignTitleSchema.safeParse(
+    candidate?.snapshot,
+  );
+  const acceptedName =
+    baseline && candidate?.id === baseline.candidateId
+      ? baseline.name.trim()
+      : officialAnchor &&
+          campaignPeriod.success &&
+          campaignPeriod.data.kind === "CAMPAIGN" &&
+          acceptedCampaignTitle.success &&
+          acceptedCampaignTitle.data.matching.targetEventId === event?.id
+        ? acceptedCampaignTitle.data.articleName
+            .replace(/^(?:\[[^\]]+\]\s*)+/u, "")
+            .trim()
+        : undefined;
   if (
-    !officialAnchor ||
-    !event?.familyId ||
-    eventIsHidden(event) ||
-    names.length !== 1 ||
-    !candidate ||
-    (candidate.sourceUrl !== article.sourceUrl &&
-      !article.relatedArticleUrls?.includes(candidate.sourceUrl))
+    !standalone &&
+    (!officialAnchor ||
+      !event?.familyId ||
+      eventIsHidden(event) ||
+      (names.length !== 1 && !(names.length === 0 && acceptedName)) ||
+      !candidate ||
+      (candidate.sourceUrl !== article.sourceUrl &&
+        !article.relatedArticleUrls?.includes(candidate.sourceUrl)))
   )
     commonIssues.push("VERIFIED_GLOBAL_FAMILY_REQUIRED");
   const existingKeys = [
     ...new Set(
       targets.flatMap((target) =>
-        target.familyId === event?.familyId
+        target.familyId === (event?.familyId ?? null)
           ? target.sourceIdentities.flatMap((identity) =>
               identity.sourceUrl === article.sourceUrl && identity.campaignKey
                 ? [identity.campaignKey]
@@ -325,7 +410,10 @@ async function publicationPlan(
     event?.bannerCampaign?.sourceKey ??
     (existingKeys.length === 1
       ? existingKeys[0]!
-      : bannerEventCampaignKey(review.eventId));
+      : review.eventId
+        ? bannerEventCampaignKey(review.eventId)
+        : `publisher:NA:campaign:${hash(article.sourceUrl)}`);
+  const campaignName = names[0] ?? acceptedName ?? article.name;
   const rows = review.bindings.map((selected) => {
     const issues = [...commonIssues];
     const matched = sections.filter(
@@ -342,9 +430,9 @@ async function publicationPlan(
       (!selected.completeRoster || !selected.standardRates)
     )
       issues.push("ROSTER_REVIEW_REQUIRED");
-    const name = `${names[0] ?? ""}: ${section?.rawServants.map((member) => member.name).join(" / ") ?? ""}`;
+    const name = `${campaignName}: ${section?.rawServants.map((member) => member.name).join(" / ") ?? ""}`;
     const proposed =
-      section?.startsAt && section.endsAt && event?.familyId
+      section?.startsAt && section.endsAt && (standalone || event?.familyId)
         ? {
             name,
             sourceKey: selected.sourceKey,
@@ -378,7 +466,7 @@ async function publicationPlan(
           endsAtPrecision: "EXACT" as const,
           status: "OFFICIAL" as const,
           sourceRegion: "NA",
-          familyId: event!.familyId,
+          familyId: event?.familyId ?? null,
           featured: proposed.servants.map((member) => ({
             servantId: member.id,
             soloRateUp: member.soloRateUp,
@@ -396,12 +484,12 @@ async function publicationPlan(
         ? matchAutomaticBannerTarget(
             {
               sourceKey: selected.sourceKey,
-              familyId: event?.familyId,
+              familyId: event?.familyId ?? null,
               roster: section?.rosterProposal.featured ?? [],
               values: publicValues,
             },
             targets,
-            new Map(stored.map((servant) => [servant.id, servant.name])),
+            servantNames,
           )
         : null;
     const selection = {
@@ -424,7 +512,7 @@ async function publicationPlan(
         periodEvidenceHash: selected.sectionEvidenceHash,
         fields: selected.fields ?? bannerImportFields,
         values: publicValues,
-        familyId: event?.familyId,
+        familyId: event?.familyId ?? null,
         roster: section?.rosterProposal.featured ?? [],
         issues,
         targetId: selection.targetId,
@@ -453,7 +541,7 @@ async function publicationPlan(
     {
       sourceKey: campaignKey,
       sourceRegion: "NA",
-      name: names[0] ?? article.name,
+      name: campaignName,
       pickups: rows.map((row) =>
         globalBannerPickup({ ...row, issues: row.sourceIssues }, review),
       ),
@@ -473,11 +561,7 @@ async function publicationPlan(
       );
       const target =
         policy.mode === "AUTOMATIC" && !source.targetId
-          ? matchAutomaticBannerTarget(
-              source,
-              candidates,
-              new Map(stored.map((servant) => [servant.id, servant.name])),
-            )
+          ? matchAutomaticBannerTarget(source, candidates, servantNames)
           : null;
       if (target) {
         source.targetId = target.id;
@@ -536,7 +620,7 @@ async function publicationPlan(
     campaignKey,
     aggregateAliases: aggregate.aliases,
     unsupportedDateContexts: article.unsupportedDateContexts,
-    campaignName: names[0] ?? article.name,
+    campaignName,
   };
 }
 
@@ -547,7 +631,7 @@ function globalBannerCampaign(
 ) {
   const campaign: BannerImportCampaign = {
     sourceKey: plan.campaignKey,
-    eventId: review.eventId,
+    ...(review.eventId ? { eventId: review.eventId } : {}),
     sourceRegion: "NA",
     name: review.campaign?.name ?? plan.campaignName,
     pickups: plan.rows.map((row) => globalBannerPickup(row, review)),
@@ -631,7 +715,8 @@ export async function publishGlobalBannerSources(
     { reason, expectedFingerprint: preview.fingerprint },
     {
       lockEvidence: async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
+        if (review.eventId)
+          await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id"=${review.eventId} FOR UPDATE`;
       },
       validate: async (tx, unchanged) => {
         const checked = await publicationPlan(tx, article, catalogue, review);

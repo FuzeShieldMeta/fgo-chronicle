@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Json as hash } from "./evidence-hash";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "../../../generated/prisma";
@@ -17,6 +17,7 @@ import {
   SERVANT_CATALOGUE_LIMITS,
 } from "~/shared/global-reconciliation-config";
 import {
+  isGlobalSummonNotice,
   resolveGlobalSummonServants,
   bindGlobalSummonCatalogue,
   type GlobalSummonCatalogue,
@@ -55,8 +56,6 @@ import {
 
 export const collectAnnouncementsSchema = z.object({}).strict();
 type Report = Awaited<ReturnType<typeof loadPublisherAnnouncements>>;
-const hash = (value: unknown) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const json = (value: unknown) =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 type CampaignMissionSource = {
@@ -832,11 +831,7 @@ async function publishStoredAnnouncements(
       }
     }
   }
-  const bannerCreation = report.articles.some(
-    (article) =>
-      (article.summonSections?.length ?? 0) > 0 ||
-      article.periods.some((period) => period.kind === "SUMMON"),
-  )
+  const bannerCreation = report.articles.some(isGlobalSummonNotice)
     ? await progress.stage("global_banner_creation", () =>
         initializeGlobalBannerSources(
           database,

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Json } from "./evidence-hash";
 import {
   GLOBAL_SUMMON_SECTION_LIMITS,
   SERVANT_CATALOGUE_LIMITS,
@@ -14,6 +14,16 @@ import { previewStandardBannerRoster } from "./banner-roster";
 
 type Article = ReturnType<typeof parsePublisherAnnouncement>;
 type Section = NonNullable<Article["summonSections"]>[number];
+
+export function isGlobalSummonNotice(article: Article) {
+  return (
+    !!article.summonFormatEvidence ||
+    (article.summonSections?.length ?? 0) > 0 ||
+    article.periods.some((period) => period.kind === "SUMMON") ||
+    ((article.summonScheduleImageUrls?.length ?? 0) > 0 &&
+      /\bsummon\b/iu.test(article.name))
+  );
+}
 
 export function globalSummonFormatIssues(article: Article) {
   const evidence = article.summonFormatEvidence;
@@ -31,25 +41,36 @@ export function automaticGlobalSummonIssues(article: Article) {
   const issues = globalSummonFormatIssues(article);
   const sections = article.summonSections ?? [];
   const evidence = article.summonFormatEvidence;
+  const explicitSinglePickup =
+    sections.length === 1 && sections[0]?.explicitSinglePickup === true;
   if (
     !sections.length ||
     sections.some(
       (section) =>
-        !section.sourceSectionId ||
+        (!section.sourceSectionId && !explicitSinglePickup) ||
         section.issues.length ||
         !section.startsAt ||
         !section.endsAt,
     )
   )
     issues.push("EXPLICIT_PICKUP_TABLE_REQUIRED");
+  if (
+    article.summonScheduleImageUrls?.length &&
+    issues.includes("EXPLICIT_PICKUP_TABLE_REQUIRED")
+  )
+    issues.push("IMAGE_SCHEDULE_UNINTERPRETED");
   if (!evidence?.standardElevenSummon || !evidence.freeQuartzAndTickets)
     issues.push("ORDINARY_SUMMON_EVIDENCE_REQUIRED");
   const counts = evidence?.declaredCounts;
   if (
-    counts?.length !== 1 ||
-    counts[0]?.pickups !== sections.length ||
-    counts[0]?.servants !==
-      sections.reduce((total, section) => total + section.rawServants.length, 0)
+    !(explicitSinglePickup && counts?.length === 0) &&
+    (counts?.length !== 1 ||
+      counts[0]?.pickups !== sections.length ||
+      counts[0]?.servants !==
+        sections.reduce(
+          (total, section) => total + section.rawServants.length,
+          0,
+        ))
   )
     issues.push("COMPLETE_PICKUP_COUNTS_REQUIRED");
   if (article.issues.some((issue) => issue !== "UNEXTRACTED_DATE_CONTEXT"))
@@ -109,9 +130,7 @@ export function resolveGlobalSummonServants(
       ...(aliases?.length ? { aliases: [...new Set(aliases)].sort() } : {}),
     }))
     .sort((a, b) => a.id - b.id);
-  const contentHash = createHash("sha256")
-    .update(JSON.stringify(rows))
-    .digest("hex");
+  const contentHash = sha256Json(rows);
   const names = servantNameIndex(
     rows.flatMap((servant) =>
       servant.rarity === null
@@ -136,11 +155,25 @@ export function resolveGlobalSummonServants(
   );
   return sections.map((section) => {
     const members = section.rawServants.map((member) => {
-      const { named } = lookupServantName(member.name, names);
+      const candidates = new Map<number, ServantCatalogueEntry>();
+      for (const name of new Set([
+        member.name,
+        ...(member.ascensionNames ?? []),
+      ])) {
+        for (const candidate of lookupServantName(
+          name,
+          names,
+          undefined,
+          member.rarity,
+        ).named)
+          candidates.set(candidate.collectionNo, candidate);
+      }
+      const named = [...candidates.values()];
       const matchingClass = named.filter(
         (candidate) =>
+          member.className === null ||
           servantClassKey(candidate.className) ===
-          servantClassKey(member.className),
+            servantClassKey(member.className),
       );
       const matchingRarity = matchingClass.filter(
         (candidate) => candidate.rarity === member.rarity,
@@ -156,6 +189,9 @@ export function resolveGlobalSummonServants(
         status,
         servantId:
           status === "MATCHED" ? matchingRarity[0]!.collectionNo : null,
+        ...(status === "MATCHED" && member.className === null
+          ? { catalogueClassName: matchingRarity[0]!.className }
+          : {}),
         candidateIds: named
           .map((candidate) => candidate.collectionNo)
           .sort((a, b) => a - b),
@@ -183,7 +219,7 @@ export function resolveGlobalSummonServants(
                 {
                   servantId: member.servantId,
                   rarity: member.rarity,
-                  className: member.className,
+                  className: member.className ?? member.catalogueClassName!,
                 },
               ],
         )
@@ -194,9 +230,7 @@ export function resolveGlobalSummonServants(
       ...section,
       catalogueResolution: {
         ...evidence,
-        evidenceHash: createHash("sha256")
-          .update(JSON.stringify(evidence))
-          .digest("hex"),
+        evidenceHash: sha256Json(evidence),
         status: issues.length ? ("HELD" as const) : ("MATCHED" as const),
         issues: [...new Set(issues)],
         publicationAllowed: false as const,
@@ -204,17 +238,13 @@ export function resolveGlobalSummonServants(
       rosterProposal: {
         ...roster,
         issues: rosterIssues,
-        evidenceHash: createHash("sha256")
-          .update(
-            JSON.stringify({
-              version: 1,
-              sectionEvidenceHash: section.evidenceHash,
-              catalogueContentHash: contentHash,
-              rateRule: roster.rateRule,
-              featured: roster.featured,
-            }),
-          )
-          .digest("hex"),
+        evidenceHash: sha256Json({
+          version: 1,
+          sectionEvidenceHash: section.evidenceHash,
+          catalogueContentHash: contentHash,
+          rateRule: roster.rateRule,
+          featured: roster.featured,
+        }),
         status: rosterIssues.length
           ? ("HELD" as const)
           : ("REQUIRES_ROSTER_REVIEW" as const),

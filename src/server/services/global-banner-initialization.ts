@@ -19,6 +19,7 @@ import {
 import {
   automaticGlobalSummonIssues,
   bindGlobalSummonCatalogue,
+  isGlobalSummonNotice,
   resolveGlobalSummonServants,
   type GlobalSummonCatalogue,
 } from "./global-summon-servants";
@@ -59,11 +60,7 @@ export async function initializeGlobalBannerSources(
     failures: 0,
   };
   for (const article of articles) {
-    if (
-      !article.summonSections?.length &&
-      !article.periods.some((p) => p.kind === "SUMMON")
-    )
-      continue;
+    if (!isGlobalSummonNotice(article)) continue;
     const sections = article.summonSections ?? [];
     result.examined += sections.length || 1;
     const hold = (issues: string[]) => {
@@ -133,7 +130,11 @@ export async function initializeGlobalBannerSources(
                 ),
               ].map((candidateId) => ({ eventId: event.id, candidateId })),
             );
-            if (anchors.length !== 1) return null;
+            if (
+              anchors.length > 1 ||
+              (!anchors.length && article.relatedArticleUrls?.length)
+            )
+              return null;
             const stored = await tx.servant.findMany({
               select: {
                 id: true,
@@ -172,11 +173,14 @@ export async function initializeGlobalBannerSources(
                   identity.periodEvidenceHash === section.evidenceHash,
               );
               const key = createHash("sha256")
-                .update(`${article.sourceUrl}\0${section.sourceSectionId}`)
+                .update(
+                  `${article.sourceUrl}\0${section.sourceSectionId ?? "single-pickup"}`,
+                )
                 .digest("hex");
               return {
                 sourceKey:
-                  existing[0]?.sourceKey ?? `publisher:NA:pickup:auto-${key}`,
+                  existing[0]?.sourceKey ??
+                  `publisher:NA:pickup:${section.sourceSectionId ? "auto" : "single"}-${key}`,
                 sectionEvidenceHash: section.evidenceHash,
                 rosterEvidenceHash: section.rosterProposal.evidenceHash,
                 completeRoster: true,
@@ -190,8 +194,8 @@ export async function initializeGlobalBannerSources(
                 /^sha256:/u,
                 "",
               ),
-              eventId: anchors[0]!.eventId,
-              campaignCandidateId: anchors[0]!.candidateId,
+              eventId: anchors[0]?.eventId ?? null,
+              campaignCandidateId: anchors[0]?.candidateId ?? null,
               acknowledgeUnparsedContexts: true,
               bindings,
             };
@@ -242,7 +246,7 @@ export async function initializeGlobalBannerSources(
               ...preparation,
               expectedDatabaseFingerprint: preview.databaseFingerprint,
               reason:
-                "Imported explicit ordinary NA pickup tables with verified campaign provenance.",
+                "Imported explicit ordinary NA pickups with verified campaign provenance.",
             },
           );
           result.created += published.created;

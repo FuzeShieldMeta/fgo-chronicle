@@ -38,6 +38,7 @@ export function normaliseAnnouncementName(value: string) {
     .toLowerCase()
     .replace(/\b(\d+)\s*million\b/gu, "$1m")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\b(interlude campaign) part (\d+)\b/gu, "$1 $2")
     .trim();
 }
 
