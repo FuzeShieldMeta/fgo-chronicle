@@ -80,6 +80,7 @@ export type BannerImportTarget = {
   sourceIdentities: readonly {
     sourceKey: string;
     campaignKey?: string | null;
+    campaign?: { eventId: string | null; sourceRegion: string } | null;
     aggregate?: boolean;
     sourceUrl: string;
     articleContentHash: string;
@@ -419,6 +420,17 @@ export function planBannerPickupImport(
     source.fields.some((field) => !policy.fields.includes(field))
   )
     issues.push("BANNER_FIELDS_NOT_PERMITTED");
+  const canAssignFamily = Boolean(
+    current &&
+    values &&
+    current.familyId === null &&
+    values.familyId !== null &&
+    source.familyId === values.familyId &&
+    source.fields.includes("SOURCE") &&
+    (policy.mode === "AUTOMATIC"
+      ? identity?.sourceUrl === source.sourceUrl
+      : source.targetId === current.id),
+  );
   if (!unchanged && current && policy.operations.includes(operation)) {
     if (windows) issues.push("RECURRING_TARGET_REQUIRES_REVIEW");
     if (current.hidden || current.summonLineups.length || current.dateOverlay)
@@ -428,17 +440,8 @@ export function planBannerPickupImport(
       (current.status !== "PROJECTED" && values?.sourceRegion !== "NA")
     )
       issues.push("OFFICIAL_TARGET_PROTECTED");
-    if (values && current.familyId !== values.familyId) {
-      const canAssignFamily =
-        current.familyId === null &&
-        values.familyId !== null &&
-        source.familyId === values.familyId &&
-        source.fields.includes("SOURCE") &&
-        (policy.mode === "AUTOMATIC"
-          ? identity?.sourceUrl === source.sourceUrl
-          : source.targetId === current.id);
-      if (!canAssignFamily) issues.push("TARGET_FAMILY_REQUIRES_REVIEW");
-    }
+    if (values && current.familyId !== values.familyId && !canAssignFamily)
+      issues.push("TARGET_FAMILY_REQUIRES_REVIEW");
     if (
       owner &&
       owner.sourceKey !== source.sourceKey &&
@@ -493,10 +496,18 @@ export function planBannerPickupImport(
   const sourceIds = source.roster
     .map((member) => member.servantId)
     .sort((a, b) => a - b);
+  const canPromoteStandaloneCampaign = Boolean(
+    canAssignFamily &&
+    identity?.sourceUrl === source.sourceUrl &&
+    identity.campaign?.eventId === null &&
+    identity.campaign.sourceRegion ===
+      (values?.sourceRegion === "NA" ? "NA" : "JP"),
+  );
   if (
     source.campaignKey &&
     identity?.campaignKey &&
-    identity.campaignKey !== source.campaignKey
+    identity.campaignKey !== source.campaignKey &&
+    !canPromoteStandaloneCampaign
   )
     issues.push("CAMPAIGN_MEMBERSHIP_REQUIRES_REVIEW");
   const candidateIds = targets

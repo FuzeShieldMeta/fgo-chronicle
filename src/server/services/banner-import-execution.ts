@@ -129,7 +129,12 @@ async function readPlan(
       },
       include: {
         ...bannerIdentitySnapshotInclude,
-        sourceIdentities: { orderBy: { sourceKey: "asc" } },
+        sourceIdentities: {
+          include: {
+            campaign: { select: { eventId: true, sourceRegion: true } },
+          },
+          orderBy: { sourceKey: "asc" },
+        },
       },
       orderBy: { id: "asc" },
       take: GLOBAL_BANNER_PUBLICATION_LIMITS.maxTargets + 1,
@@ -840,10 +845,11 @@ export type BannerImportWrite = {
 export async function writeBannerImportRecords(
   tx: Prisma.TransactionClient,
   campaign: Pick<BannerImportCampaign, "sourceKey" | "sourceRegion"> &
-    Partial<Pick<BannerImportCampaign, "name">>,
+    Partial<Pick<BannerImportCampaign, "name" | "eventId">>,
   records: readonly BannerImportWrite[],
   targets: readonly {
     id: string;
+    familyId?: string | null;
     sourcePublication: { revision: number } | null;
   }[],
   authorization: string | GlobalSourceAuthority,
@@ -957,6 +963,44 @@ export async function writeBannerImportRecords(
       where: { sourceKey: { in: keys }, campaignKey: null },
       data: { campaignKey: campaign.sourceKey },
     });
+    const promotedStandaloneKeys = campaign.eventId
+      ? records
+          .filter((row) => {
+            const before = targets.find((target) => target.id === row.id);
+            return row.operation === "UPDATE" && before?.familyId === null;
+          })
+          .map((row) => row.sourceKey)
+      : [];
+    const retiredCampaignKeys: string[] = [];
+    if (promotedStandaloneKeys.length) {
+      const existing = await tx.bannerSourceIdentity.findMany({
+        where: {
+          sourceKey: { in: promotedStandaloneKeys },
+          campaignKey: { not: null },
+        },
+        select: {
+          sourceKey: true,
+          campaignKey: true,
+          campaign: { select: { eventId: true, sourceRegion: true } },
+        },
+      });
+      const migratable = existing.filter(
+        (row) =>
+          row.campaignKey &&
+          row.campaignKey !== campaign.sourceKey &&
+          row.campaign?.eventId === null &&
+          row.campaign.sourceRegion === campaign.sourceRegion,
+      );
+      if (migratable.length) {
+        await tx.bannerSourceIdentity.updateMany({
+          where: { sourceKey: { in: migratable.map((row) => row.sourceKey) } },
+          data: { campaignKey: campaign.sourceKey },
+        });
+        retiredCampaignKeys.push(
+          ...new Set(migratable.map((row) => row.campaignKey!)),
+        );
+      }
+    }
     const memberships = await tx.bannerSourceIdentity.findMany({
       where: { sourceKey: { in: keys } },
       select: { campaignKey: true },
@@ -965,6 +1009,14 @@ export async function writeBannerImportRecords(
       throw new TRPCError({
         code: "CONFLICT",
         message: "Pickup already belongs to another campaign.",
+      });
+    if (retiredCampaignKeys.length)
+      await tx.bannerCampaign.deleteMany({
+        where: {
+          sourceKey: { in: retiredCampaignKeys },
+          eventId: null,
+          pickups: { none: {} },
+        },
       });
   }
   const owners = new Map(

@@ -62,6 +62,8 @@ export type FandomPublisherReference = {
 };
 const normalized = (value: string) =>
   normaliseAnnouncementName(value).replace(/\s/gu, "");
+const stripKatakanaRuby = (value: string) =>
+  value.replace(/[（(][\p{Script=Katakana}ー･・\s]+[)）]/gu, "");
 
 function sourceEndMinute(value: Date | null) {
   if (!value) return null;
@@ -169,6 +171,11 @@ export async function planJpSourceCampaigns(
   const names = new Map(catalogue.map((servant) => [servant.id, servant.name]));
   const parentNames = new Map(
     parents.map((parent) => [parent.sourceKey, parent.name]),
+  );
+  const standaloneCampaignKeys = new Set(
+    parents
+      .filter((parent) => !parent.eventId && parent.sourceRegion === "JP")
+      .map((parent) => parent.sourceKey),
   );
   const held: {
     sourceUrl: string;
@@ -342,22 +349,36 @@ export async function planJpSourceCampaigns(
             (publisher.title &&
               !publisher.title.includes("召喚") &&
               !sourceTargets.some(
-                (target) =>
-                  !target.familyId &&
-                  target.sourceIdentities.some(
-                    (identity) =>
-                      identity.sourceUrl === article.url &&
-                      identity.campaignKey,
-                  ),
+                (target) => !target.familyId && target.summonLineups.length > 0,
               ) &&
               article.linkedArticles.includes(reference.publisherUrl) &&
-              article.schedule.periods.some(
-                (period) =>
-                  period.scope === "ARTICLE_ENVELOPE" &&
-                  !period.issues.length &&
+              article.schedule.periods.some((period) => {
+                const eventEnd = sourceEndMinute(event.sourceEndsAt);
+                if (
+                  period.scope !== "ARTICLE_ENVELOPE" ||
+                  period.issues.length ||
+                  !period.startsAt ||
+                  !period.endsAt ||
+                  !eventEnd
+                )
+                  return false;
+                if (
                   period.startsAt === reference.startsAt &&
-                  period.endsAt === sourceEndMinute(event.sourceEndsAt),
-              )));
+                  period.endsAt === eventEnd
+                )
+                  return true;
+                return (
+                  period.startsAt >= reference.startsAt &&
+                  period.endsAt <= eventEnd &&
+                  Boolean(
+                    article.title &&
+                    publisherCampaignTitleMatchesPickup(
+                      publisher.title!,
+                      article.title,
+                    ),
+                  )
+                );
+              })));
         if (
           reference?.fandomUrl === event.sourceUrl &&
           reference.startsAt === event.sourceStartsAt.toISOString() &&
@@ -382,7 +403,12 @@ export async function planJpSourceCampaigns(
         return name.length > 0 &&
           [...related].some((url) => {
             const notice = notices.get(url);
-            if (!notice || !normalized(notice.title ?? "").includes(name))
+            const rawTitle = notice?.title ?? "";
+            if (
+              !notice ||
+              (!normalized(rawTitle).includes(name) &&
+                !normalized(stripKatakanaRuby(rawTitle)).includes(name))
+            )
               return false;
             return notice.schedule.periods.some(
               (period) =>
@@ -578,12 +604,15 @@ export async function planJpSourceCampaigns(
         : event
           ? bannerEventCampaignKey(event.id)
           : `publisher:JP:campaign:${hash(verifiedParent?.url ?? article.url)}`);
-    const campaignName =
+    const rawCampaignName =
       parentNames.get(campaignKey) ??
       family?.name ??
       verifiedParent?.title ??
       article.title ??
       "";
+    const campaignName = parentNames.has(campaignKey)
+      ? rawCampaignName
+      : (weeklyJpCampaignLabel(rawCampaignName) ?? rawCampaignName);
     if (!selections.length) {
       hold(["INDIVIDUAL_PICKUP_WINDOWS_UNRESOLVED"]);
       continue;
@@ -650,6 +679,14 @@ export async function planJpSourceCampaigns(
       }
       const target =
         binding?.target ?? matchAutomaticBannerTarget(pickup, targets, names);
+      const promotingStandalone = Boolean(
+        family &&
+        event &&
+        target?.familyId === null &&
+        !target.sourcePublication?.timingAnchorFamilyId &&
+        (!binding?.identity.campaignKey ||
+          standaloneCampaignKeys.has(binding.identity.campaignKey)),
+      );
       if (target) {
         pickup.targetId = target.id;
         pickup.fields = pickup.fields.filter(
@@ -659,6 +696,7 @@ export async function planJpSourceCampaigns(
         );
         const publication = target.sourcePublication;
         if (
+          !promotingStandalone &&
           publication?.ownedFields.includes("NAME") &&
           publication.sourceKey === pickup.sourceKey &&
           publication.articleContentHash === pickup.articleContentHash &&
@@ -670,7 +708,8 @@ export async function planJpSourceCampaigns(
       }
       if (
         binding?.identity.campaignKey &&
-        binding.identity.campaignKey !== campaignKey
+        binding.identity.campaignKey !== campaignKey &&
+        !promotingStandalone
       ) {
         hold(["CAMPAIGN_REASSOCIATION_REQUIRED"], selection.sectionId);
         continue;

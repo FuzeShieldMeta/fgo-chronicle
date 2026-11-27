@@ -1519,7 +1519,6 @@ export function normaliseFandomCampaign(page, listEntry, options) {
     ...(header?.publisherSourceUrl &&
     header.startsAtPrecision === "EXACT" &&
     header.endsAtPrecision === "EXACT" &&
-    headerType !== null &&
     !/^summon$/iu.test(header.sourceType ?? "")
       ? { publisherSourceUrl: header.publisherSourceUrl }
       : {}),

@@ -40,7 +40,8 @@ export function publisherCampaignTitleMatchesPickup(
 ) {
   const campaignStem = publisherTitleStem(campaign)
     .replace(/(?:キャンペーン)?開催$/u, "")
-    .replace(/キャンペーン$/u, "");
+    .replace(/キャンペーン$/u, "")
+    .replace(/開幕直前$/u, "");
   const pickupStem = publisherTitleStem(pickup)
     .replace(/(?:ピックアップ)?召喚$/u, "")
     .replace(/キャンペーン$/u, "");
