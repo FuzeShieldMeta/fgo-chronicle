@@ -82,3 +82,158 @@ export function fitServantThumbnails({
   }
   return 0;
 }
+
+export type ServantThumbnailGridFit = {
+  count: number;
+  size: number;
+  columns: number;
+  rows: number;
+  width: number;
+};
+
+export function fitServantThumbnailGrid({
+  count,
+  freeWidth,
+  availableHeight,
+  minSize,
+  claritySize,
+  maxSize,
+  gap,
+  overflowWidth,
+}: {
+  count: number;
+  freeWidth: number;
+  availableHeight: number;
+  minSize: number;
+  claritySize?: number;
+  maxSize: number;
+  gap: number;
+  overflowWidth: number;
+}): ServantThumbnailGridFit {
+  const empty: ServantThumbnailGridFit = {
+    count: 0,
+    size: 0,
+    columns: 0,
+    rows: 0,
+    width: 0,
+  };
+  if (
+    count <= 0 ||
+    freeWidth <= 0 ||
+    !Number.isFinite(freeWidth) ||
+    !Number.isFinite(availableHeight) ||
+    availableHeight < minSize ||
+    maxSize < minSize ||
+    minSize <= 0
+  )
+    return empty;
+
+  const effectiveMaxSize = Math.min(maxSize, Math.floor(availableHeight));
+  const effectiveMinSize = Math.max(
+    minSize,
+    Math.min(claritySize ?? minSize, effectiveMaxSize),
+  );
+  const maxRows = Math.min(
+    count,
+    Math.floor((availableHeight + gap) / (effectiveMinSize + gap)),
+  );
+
+  let best = empty;
+  const consider = (candidate: ServantThumbnailGridFit) => {
+    if (candidate.count <= 0) return;
+    if (
+      candidate.count > best.count ||
+      (candidate.count === best.count && candidate.size > best.size) ||
+      (candidate.count === best.count &&
+        candidate.size === best.size &&
+        candidate.rows < best.rows)
+    )
+      best = candidate;
+  };
+
+  const rowWidthFor = (items: number, size: number, hasOverflow: boolean) =>
+    items * size +
+    Math.max(0, items - 1) * gap +
+    (hasOverflow ? (items > 0 ? gap : 0) + overflowWidth : 0);
+
+  const visibleAt = (rows: number, size: number): ServantThumbnailGridFit => {
+    const cols = Math.floor((freeWidth + gap) / (size + gap));
+    if (cols <= 0) return empty;
+    if (rows * cols >= count) {
+      const neededCols = Math.ceil(count / rows);
+      const usedRows = Math.ceil(count / neededCols);
+      return {
+        count,
+        size,
+        columns: neededCols,
+        rows: usedRows,
+        width: rowWidthFor(neededCols, size, false),
+      };
+    }
+    const lastRowCols = Math.min(
+      cols,
+      Math.max(0, Math.floor((freeWidth - overflowWidth) / (size + gap))),
+    );
+    const visible = Math.min(count - 1, (rows - 1) * cols + lastRowCols);
+    if (visible <= 0) return empty;
+    const fullRows = Math.floor(visible / cols);
+    const remainder = visible % cols;
+    const actualRows = fullRows + (remainder > 0 || fullRows < rows ? 1 : 0);
+    const firstRowWidth = rowWidthFor(
+      actualRows > 1 ? cols : visible,
+      size,
+      actualRows === 1,
+    );
+    const lastRowWidth = rowWidthFor(
+      actualRows > 1 ? remainder : visible,
+      size,
+      true,
+    );
+    const width = Math.max(firstRowWidth, lastRowWidth);
+    if (width > freeWidth) return empty;
+    return {
+      count: visible,
+      size,
+      columns: cols,
+      rows: actualRows,
+      width,
+    };
+  };
+
+  for (let rows = 1; rows <= maxRows; rows++) {
+    const verticalMax = Math.min(
+      effectiveMaxSize,
+      Math.floor((availableHeight - (rows - 1) * gap) / rows),
+    );
+    if (verticalMax < effectiveMinSize) break;
+
+    const colsAll = Math.ceil(count / rows);
+    const widthMax = Math.floor((freeWidth - (colsAll - 1) * gap) / colsAll);
+    const allSize = Math.min(verticalMax, widthMax);
+    if (allSize >= effectiveMinSize) {
+      const usedRows = Math.ceil(count / colsAll);
+      consider({
+        count,
+        size: allSize,
+        columns: colsAll,
+        rows: usedRows,
+        width: rowWidthFor(colsAll, allSize, false),
+      });
+      continue;
+    }
+
+    const atMin = visibleAt(rows, effectiveMinSize);
+    if (atMin.count <= 0) continue;
+    let chosen = atMin;
+    for (let size = verticalMax; size > effectiveMinSize; size--) {
+      const attempt = visibleAt(rows, size);
+      if (attempt.count >= atMin.count) {
+        chosen = attempt;
+        break;
+      }
+    }
+    consider(chosen);
+  }
+
+  return best;
+}

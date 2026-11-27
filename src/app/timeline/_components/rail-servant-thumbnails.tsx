@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
-  fitServantThumbnails,
+  fitServantThumbnailGrid,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
@@ -92,10 +92,14 @@ export function RailServantThumbnails({
     count: number;
     mountedCount: number;
     size: number;
+    rows: number;
+    width: number;
   }>({
     count: 0,
     mountedCount: 0,
     size: timelineLayout.servantThumbnailSize,
+    rows: 1,
+    width: 0,
   });
   // The track is an ancestor owned by Rail: its ref attaches after child
   // layout effects. Start observation after the full commit instead.
@@ -114,7 +118,7 @@ export function RailServantThumbnails({
         railBounds.left >= viewportBounds.right
       )
         return;
-      const size =
+      const availableHeight =
         Math.floor(track.clientHeight) -
         timelineLayout.servantThumbnailVerticalPadding * 2;
       const bounds = track.getBoundingClientRect();
@@ -124,24 +128,38 @@ export function RailServantThumbnails({
         Math.max(bounds.left, viewportBounds.left, titleBounds.left) -
         titleBounds.width -
         timelineLayout.servantThumbnailLabelPadding;
-      const count =
-        size < timelineLayout.servantThumbnailMinimumSize
-          ? 0
-          : fitServantThumbnails({
-              count: sorted.length,
-              freeWidth,
-              size,
-              gap: timelineLayout.servantThumbnailGap,
-              overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
-            });
+      const compactViewport =
+        viewportBounds.width > 0 &&
+        viewportBounds.width <= timelineLayout.servantThumbnailCompactViewportWidth;
+      const fitted = fitServantThumbnailGrid({
+        count: sorted.length,
+        freeWidth,
+        availableHeight,
+        minSize: timelineLayout.servantThumbnailMinimumSize,
+        claritySize: compactViewport
+          ? timelineLayout.servantThumbnailCompactClaritySize
+          : timelineLayout.servantThumbnailMinimumClaritySize,
+        maxSize: compactViewport
+          ? timelineLayout.servantThumbnailCompactMaximumSize
+          : timelineLayout.servantThumbnailMaximumSize,
+        gap: timelineLayout.servantThumbnailGap,
+        overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
+      });
       setSpace((previous) => {
-        const fittedSize = count > 0 ? size : previous.size;
-        return previous.count === count && previous.size === fittedSize
+        const fittedSize = fitted.count > 0 ? fitted.size : previous.size;
+        const fittedRows = fitted.count > 0 ? fitted.rows : previous.rows;
+        const fittedWidth = fitted.count > 0 ? fitted.width : previous.width;
+        return previous.count === fitted.count &&
+          previous.size === fittedSize &&
+          previous.rows === fittedRows &&
+          previous.width === fittedWidth
           ? previous
           : {
-              count,
+              count: fitted.count,
               size: fittedSize,
-              mountedCount: Math.max(previous.mountedCount, count),
+              rows: fittedRows,
+              width: fittedWidth,
+              mountedCount: Math.max(previous.mountedCount, fitted.count),
             };
       });
     };
@@ -160,7 +178,11 @@ export function RailServantThumbnails({
       className="timeline-rail-servants"
       hidden={space.count === 0}
       aria-hidden="true"
-      style={{ gap: timelineLayout.servantThumbnailGap }}
+      data-rows={space.rows > 1 ? space.rows : undefined}
+      style={{
+        gap: timelineLayout.servantThumbnailGap,
+        ...(space.rows > 1 ? { width: space.width } : undefined),
+      }}
     >
       {sorted.slice(0, space.mountedCount).map((servant, index) => (
         <span

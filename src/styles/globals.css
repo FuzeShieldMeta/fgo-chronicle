@@ -1882,7 +1882,9 @@ button {
 .timeline-rail-servants {
   display: inline-flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   margin-left: 6px;
 }
 
@@ -1890,6 +1892,7 @@ button {
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-dense);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   text-align: center;
 }
 
