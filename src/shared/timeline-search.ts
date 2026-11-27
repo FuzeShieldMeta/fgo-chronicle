@@ -10,7 +10,9 @@ export const timelineSearchLimits = {
 
 export type TimelineSearchEntry = {
   key: string;
+  resultKey?: string;
   name: string;
+  alternativeNames?: readonly string[];
   kind: "EVENT" | "BANNER";
   startsAt: Date;
   endsAt: Date | null;
@@ -23,6 +25,15 @@ export type TimelineSearchEntry = {
     className: string;
     thumbnailUrl?: string | null;
   }[];
+};
+
+export type TimelineSearchPickup = Pick<
+  TimelineSearchEntry,
+  "startsAt" | "endsAt" | "servants"
+> & { id: string };
+
+export type TimelineSearchIndexedEntry = TimelineSearchEntry & {
+  pickups?: readonly TimelineSearchPickup[];
 };
 
 export function normaliseSearchText(value: string) {
@@ -72,7 +83,7 @@ export function servantMatchesSearch(servant: SearchServant, query: string) {
 }
 
 export function searchTimelineEntries(
-  entries: readonly TimelineSearchEntry[],
+  entries: readonly TimelineSearchIndexedEntry[],
   query: string,
 ) {
   const normalised = normaliseSearchText(query);
@@ -80,17 +91,32 @@ export function searchTimelineEntries(
     return { results: [], hasMore: false };
   const tokens = normalised.split(/\s+/u);
   const matches = entries
-    .filter((entry) => {
-      const name = normaliseSearchText(entry.name);
-      return (
-        tokens.every((token) => name.includes(token)) ||
-        entry.servants.some((servant) => servantMatchesSearch(servant, query))
+    .flatMap(({ pickups, ...entry }): TimelineSearchEntry[] => {
+      const matchesServant = (servant: SearchServant) =>
+        servantMatchesSearch(servant, query);
+      if (pickups && entry.servants.some(matchesServant)) {
+        return pickups
+          .filter((pickup) => pickup.servants.some(matchesServant))
+          .map(({ id, ...pickup }) => ({
+            ...entry,
+            ...pickup,
+            resultKey: `${entry.key}:pickup:${id}`,
+            startsAtPrecision: "EXACT",
+            endsAtPrecision: pickup.endsAt ? "EXACT" : null,
+          }));
+      }
+      const matchesTitle = [entry.name, ...(entry.alternativeNames ?? [])].some(
+        (label) => {
+          const name = normaliseSearchText(label);
+          return tokens.every((token) => name.includes(token));
+        },
       );
+      return matchesTitle || entry.servants.some(matchesServant) ? [entry] : [];
     })
     .sort(
       (a, b) =>
         a.startsAt.getTime() - b.startsAt.getTime() ||
-        a.key.localeCompare(b.key),
+        (a.resultKey ?? a.key).localeCompare(b.resultKey ?? b.key),
     );
   return {
     results: matches.slice(0, timelineSearchLimits.maximumResults),

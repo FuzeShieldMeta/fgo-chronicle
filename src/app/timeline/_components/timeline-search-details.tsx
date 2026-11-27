@@ -10,7 +10,6 @@ import {
   type SetStateAction,
 } from "react";
 import { api } from "~/trpc/react";
-import { calendarDayKey } from "../_lib/schedule-layout";
 import {
   timelineSearchLimits,
   servantMatchesSearch,
@@ -21,7 +20,7 @@ import { TimelinePanelHeader } from "./timeline-panel-header";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
   scheduleStatusNames as statuses,
-  formatCalendarDay,
+  formatScheduleDate,
   formatSearchAvailability,
 } from "../_lib/schedule-date";
 
@@ -104,11 +103,13 @@ export function TimelineSearchResult({
           {formatSearchAvailability(entry, now, timeZone)}
         </span>
         <span className="timeline-search-result-meta">
-          {formatCalendarDay(
-            calendarDayKey(entry.startsAt, entry.startsAtPrecision, timeZone),
+          {formatScheduleDate(
+            entry.startsAt,
+            entry.startsAtPrecision,
+            timeZone,
           )}
           {entry.endsAt
-            ? ` – ${formatCalendarDay(calendarDayKey(entry.endsAt, entry.endsAtPrecision ?? "EXACT", timeZone))}`
+            ? ` – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`
             : ""}
           <span
             className="timeline-status-chip timeline-search-result-status"
@@ -217,12 +218,13 @@ export function TimelineSearchDetails({
   }, [current, enabled, search.data, scrollPosition]);
   async function select(entry: TimelineSearchEntry) {
     if (selecting) return;
-    setSelecting(entry.key);
+    const resultKey = entry.resultKey ?? entry.key;
+    setSelecting(resultKey);
     setSelectionError(null);
     try {
       await onSelect(entry);
     } catch {
-      setSelectionError(entry.key);
+      setSelectionError(resultKey);
     } finally {
       setSelecting(null);
     }
@@ -312,30 +314,33 @@ export function TimelineSearchDetails({
                 >
                   <h3>{kind === "BANNER" ? "Banners" : "Events"}</h3>
                   <ul>
-                    {entries.map((entry) => (
-                      <TimelineSearchResult
-                        key={entry.key}
-                        entry={entry}
-                        query={debounced}
-                        timeZone={timeZone}
-                        disabled={selecting !== null}
-                        opening={selecting === entry.key}
-                        failed={selectionError === entry.key}
-                        now={now}
-                        expanded={state.expanded.includes(entry.key)}
-                        onExpandedChange={(expanded) =>
-                          onStateChange((current) => ({
-                            ...current,
-                            expanded: expanded
-                              ? [...new Set([...current.expanded, entry.key])]
-                              : current.expanded.filter(
-                                  (key) => key !== entry.key,
-                                ),
-                          }))
-                        }
-                        onSelect={() => void select(entry)}
-                      />
-                    ))}
+                    {entries.map((entry) => {
+                      const resultKey = entry.resultKey ?? entry.key;
+                      return (
+                        <TimelineSearchResult
+                          key={resultKey}
+                          entry={entry}
+                          query={debounced}
+                          timeZone={timeZone}
+                          disabled={selecting !== null}
+                          opening={selecting === resultKey}
+                          failed={selectionError === resultKey}
+                          now={now}
+                          expanded={state.expanded.includes(resultKey)}
+                          onExpandedChange={(expanded) =>
+                            onStateChange((current) => ({
+                              ...current,
+                              expanded: expanded
+                                ? [...new Set([...current.expanded, resultKey])]
+                                : current.expanded.filter(
+                                    (key) => key !== resultKey,
+                                  ),
+                            }))
+                          }
+                          onSelect={() => void select(entry)}
+                        />
+                      );
+                    })}
                   </ul>
                 </section>
               ) : null;

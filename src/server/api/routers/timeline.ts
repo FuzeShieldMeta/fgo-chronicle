@@ -2,7 +2,14 @@ import storyChapters from "~/data/story-chapters.json";
 import { plannerChangesLimits } from "~/shared/planner-changes";
 import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
-import { verifiedBannerCampaign } from "~/server/services/banner-campaign";
+import {
+  numberedBannerOccurrences,
+  numberedBannerSeries,
+  preferEnglishCampaignName,
+  publicBannerLabel,
+  verifiedBannerCampaign,
+  weeklyJpCampaignLabel,
+} from "~/server/services/banner-campaign";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import superjson from "superjson";
@@ -16,7 +23,8 @@ import {
 import {
   searchTimelineEntries,
   timelineSearchLimits,
-  type TimelineSearchEntry,
+  type TimelineSearchIndexedEntry,
+  type TimelineSearchPickup,
 } from "~/shared/timeline-search";
 import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
 import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
@@ -194,6 +202,10 @@ const bannerSelect = {
     },
   },
   _count: { select: { summonLineups: true } },
+  summonLineups: {
+    select: { id: true, sourceKey: true, startsAt: true, endsAt: true },
+    orderBy: { startsAt: "asc" },
+  },
   dateOverlay: publicBannerDateOverlaySelect,
   id: true,
   name: true,
@@ -253,7 +265,13 @@ const familyDetailSelect = {
   },
   banners: {
     where: { hidden: false },
-    select: relatedBannerSelect,
+    select: {
+      ...relatedBannerSelect,
+      featured: {
+        select: { servant: { select: { name: true, rarity: true } } },
+        orderBy: { servantId: "asc" },
+      },
+    },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
   },
 } satisfies Prisma.EventFamilySelect;
@@ -481,7 +499,9 @@ type RelatedScheduleEntry = {
 
 function relatedEntries(family: {
   events: Array<RelatedScheduleEntry & { type: string }>;
-  banners: RelatedScheduleEntry[];
+  banners: (RelatedScheduleEntry & {
+    featured?: { servant: { name: string; rarity: number | null } }[];
+  })[];
 }) {
   return [
     ...family.events
@@ -494,14 +514,21 @@ function relatedEntries(family: {
         confidence: null,
         sourceLastCheckedAt: event.lastSyncedAt ?? null,
       })),
-    ...family.banners.map((banner) => ({
-      ...effectiveBanner(banner),
-      key: `banner:${banner.id}`,
-      kind: "BANNER" as const,
-      category: "SUMMONING_CAMPAIGN" as const,
-      confidence: null,
-      sourceLastCheckedAt: null,
-    })),
+    ...family.banners.map(({ featured, ...banner }) => {
+      const effective = effectiveBanner(banner);
+      return {
+        ...effective,
+        name: publicBannerLabel(
+          effective,
+          (featured ?? []).map(({ servant }) => servant),
+        ),
+        key: `banner:${banner.id}`,
+        kind: "BANNER" as const,
+        category: "SUMMONING_CAMPAIGN" as const,
+        confidence: null,
+        sourceLastCheckedAt: null,
+      };
+    }),
   ].sort(compareTimelineEntries);
 }
 
@@ -581,10 +608,19 @@ async function queryTimelineList(
     string,
     { familyId: string; sourceUrl?: string }
   >();
+  const numberedFamilies = new Set<string>();
   for (const banner of banners) {
     if (!overlapsRange(effectiveBanner(banner), input.from, input.to)) continue;
+    if (numberedBannerSeries(banner)) numberedFamilies.add(banner.family!.id);
     const campaign = campaignFor(banner);
     if (campaign) {
+      if (
+        banner._count?.summonLineups &&
+        !banner.summonLineups.some((lineup) =>
+          overlapsRange(lineup, input.from, input.to),
+        )
+      )
+        continue;
       campaignMembership.set(banner.id, campaign);
       if (banner.family)
         campaignSources.set(campaign.key, {
@@ -596,7 +632,7 @@ async function queryTimelineList(
   const campaignKeys = new Set(
     [...campaignMembership.values()].map((campaign) => campaign.key),
   );
-  if (campaignKeys.size && groupCampaigns) {
+  if ((campaignKeys.size || numberedFamilies.size) && groupCampaigns) {
     const members = await database.banner.findMany({
       relationLoadStrategy: "join",
       where: {
@@ -611,19 +647,84 @@ async function queryTimelineList(
             },
           },
           ...[...campaignSources.values()].filter((source) => source.sourceUrl),
+          ...(numberedFamilies.size
+            ? [{ familyId: { in: [...numberedFamilies] } }]
+            : []),
         ],
       },
       select: bannerSelect,
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: timelineSchedule.maximumCampaignPickups + 1,
     });
-    if (members.length > timelineSchedule.maximumCampaignPickups)
+    if (members.length > timelineSchedule.maximumCampaignPickups) {
       campaignKeys.clear();
-    for (const member of members) {
-      const campaign = campaignFor(member);
-      if (campaign && campaignKeys.has(campaign.key)) {
-        completeBanners.set(member.id, member);
-        campaignMembership.set(member.id, campaign);
+    } else {
+      const available = new Map(
+        [...banners, ...members].map((banner) => [banner.id, banner]),
+      );
+      const verified = new Map(
+        [...available.values()].flatMap((banner) => {
+          const campaign = campaignFor(banner);
+          return campaign ? [[banner.id, campaign] as const] : [];
+        }),
+      );
+      const inferred = numberedBannerOccurrences(
+        [...available.values()].map(effectiveBanner),
+        new Map([...verified].map(([id, { key }]) => [id, key])),
+      );
+      const numberedNames = new Map<string, Set<string>>();
+      const aggregateNames = new Map<string, Set<string>>();
+      const campaignNames = new Map<string, string>();
+      function addEnglishName(
+        namesByKey: Map<string, Set<string>>,
+        key: string,
+        name: string,
+      ) {
+        if (!preferEnglishCampaignName(undefined, name)) return;
+        const names = namesByKey.get(key) ?? new Set<string>();
+        names.add(name);
+        namesByKey.set(key, names);
+      }
+      for (const [id, { key, name }] of inferred) {
+        addEnglishName(numberedNames, key, name);
+        if (
+          overlapsRange(
+            effectiveBanner(available.get(id)!),
+            input.from,
+            input.to,
+          )
+        )
+          campaignKeys.add(key);
+      }
+      for (const banner of available.values()) {
+        const proven = verified.get(banner.id);
+        if (proven?.name) campaignNames.set(proven.key, proven.name);
+        if (
+          proven &&
+          banner.sourceIdentities.some(
+            ({ aggregate, campaignKey }) =>
+              aggregate && campaignKey === proven.key,
+          )
+        )
+          addEnglishName(aggregateNames, proven.key, banner.name);
+      }
+      for (const [id, banner] of available) {
+        const proven = verified.get(id);
+        const campaign = proven ?? inferred.get(id);
+        if (!campaign || !campaignKeys.has(campaign.key)) continue;
+        const english =
+          aggregateNames.get(campaign.key) ?? numberedNames.get(campaign.key);
+        completeBanners.set(id, banner);
+        campaignMembership.set(id, {
+          key: campaign.key,
+          name: weeklyJpCampaignLabel(
+            preferEnglishCampaignName(
+              campaignNames.get(campaign.key) ?? campaign.name,
+              english?.size === 1 ? [...english][0] : undefined,
+            ),
+          ),
+          sourceUrl: proven?.sourceUrl,
+        });
       }
     }
   }
@@ -659,6 +760,9 @@ async function queryTimelineList(
           ...effectiveBanner(banner),
           campaignName: visible?.name ?? null,
           campaignKey: visible?.key ?? null,
+          usesPublisherLineups: Boolean(
+            banner._count?.summonLineups && verifiedBannerCampaign(banner),
+          ),
           ...({
             campaignAggregate: banner.sourceIdentities?.some(
               (identity) =>
@@ -677,30 +781,60 @@ async function queryTimelineList(
             input.sourceRegions.includes(banner.sourceRegion)) &&
           (!input.statuses || input.statuses.includes(banner.status)),
       )
-      .map(
+      .flatMap(
         ({
           featured,
           sourcePublication: _publication,
           sourceIdentities: _identities,
           _count: _counts,
+          summonLineups,
+          usesPublisherLineups,
           campaignKey,
           ...banner
-        }) => ({
-          ...banner,
-          campaignKey,
-          ...({
-            featuredServants: (featured ?? []).map(({ servant }) =>
-              withServantThumbnail(servant),
-            ),
-          } as {
-            featuredServants?: FeaturedServant[];
-          }),
-          family: banner.family ? effectiveFamily(banner.family) : null,
-          key: `banner:${banner.id}`,
-          kind: "BANNER" as const,
-          category: "SUMMONING_CAMPAIGN" as const,
-          confidence: null,
-        }),
+        }) => {
+          const featuredServants = (featured ?? []).map(({ servant }) =>
+            withServantThumbnail(servant),
+          );
+          const name = publicBannerLabel(banner, featuredServants);
+          const base = {
+            ...banner,
+            name,
+            ...(name === banner.name
+              ? {}
+              : { originalBannerName: banner.name }),
+            campaignKey,
+            ...({
+              featuredServants,
+            } as {
+              featuredServants?: FeaturedServant[];
+            }),
+            family: banner.family ? effectiveFamily(banner.family) : null,
+            key: `banner:${banner.id}`,
+            kind: "BANNER" as const,
+            category: "SUMMONING_CAMPAIGN" as const,
+            confidence: null,
+          };
+          if (!usesPublisherLineups) return [base];
+          return summonLineups.flatMap((lineup) => {
+            if (
+              !lineup.endsAt ||
+              (!campaignKey && !overlapsRange(lineup, input.from, input.to))
+            )
+              return [];
+            return [
+              {
+                ...base,
+                lineupId: lineup.id,
+                key: `banner:${banner.id}:${lineup.id}`,
+                campaignKey: campaignKey
+                  ? `${campaignKey}:${lineup.startsAt.toISOString()}:${lineup.endsAt.toISOString()}`
+                  : null,
+                startsAt: lineup.startsAt,
+                endsAt: lineup.endsAt,
+              },
+            ];
+          });
+        },
       ),
   ].sort(compareTimelineEntries);
 }
@@ -813,7 +947,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v7"],
+  ["timeline-list-v10"],
   publicTimelineCacheOptions,
 );
 
@@ -827,7 +961,7 @@ const cachedIncomePayload = unstable_cache(
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineWindow(db, input)),
-  ["timeline-window-v9"],
+  ["timeline-window-v12"],
   publicTimelineCacheOptions,
 );
 
@@ -896,6 +1030,9 @@ const cachedSearchIndex = unstable_cache(
           },
           summonLineups: {
             select: {
+              id: true,
+              startsAt: true,
+              endsAt: true,
               featured: {
                 select: {
                   servant: {
@@ -914,33 +1051,80 @@ const cachedSearchIndex = unstable_cache(
         },
       }),
     ]);
-    const servants = new Map(
+    const bannerRosters = new Map(
       banners.map((banner) => [
         banner.id,
-        [
-          ...new Map(
-            [
-              ...banner.featured,
-              ...banner.summonLineups.flatMap((lineup) => lineup.featured),
-            ].map(({ servant }) => [servant.id, withServantThumbnail(servant)]),
-          ).values(),
-        ],
+        {
+          servants: [
+            ...new Map(
+              [
+                ...banner.featured,
+                ...banner.summonLineups.flatMap((lineup) => lineup.featured),
+              ].map(({ servant }) => [
+                servant.id,
+                withServantThumbnail(servant),
+              ]),
+            ).values(),
+          ],
+          pickups: banner.summonLineups.length
+            ? banner.summonLineups
+                .filter(
+                  ({ startsAt, endsAt }) =>
+                    startsAt <= input.to && (endsAt ?? startsAt) >= input.from,
+                )
+                .map(
+                  ({
+                    id,
+                    startsAt,
+                    endsAt,
+                    featured,
+                  }): TimelineSearchPickup => ({
+                    id,
+                    startsAt,
+                    endsAt,
+                    servants: featured.map(({ servant }) =>
+                      withServantThumbnail(servant),
+                    ),
+                  }),
+                )
+            : undefined,
+        },
       ]),
     );
-    const index: TimelineSearchEntry[] = entries.map((entry) => ({
+    const index: TimelineSearchIndexedEntry[] = entries.map((entry) => ({
       key: entry.key,
       name: entry.name,
+      ...(entry.kind === "BANNER"
+        ? {
+            alternativeNames: [
+              entry.campaignName,
+              entry.originalBannerName,
+            ].filter((name): name is string => !!name),
+          }
+        : {}),
       kind: entry.kind,
       startsAt: entry.startsAt,
       endsAt: entry.endsAt,
       startsAtPrecision: entry.startsAtPrecision,
       endsAtPrecision: entry.endsAtPrecision,
       status: entry.status,
-      servants: entry.kind === "BANNER" ? (servants.get(entry.id) ?? []) : [],
+      servants: [],
+      ...(entry.kind === "BANNER"
+        ? {
+            ...bannerRosters.get(entry.id),
+            ...("lineupId" in entry
+              ? {
+                  pickups: bannerRosters
+                    .get(entry.id)
+                    ?.pickups?.filter(({ id }) => id === entry.lineupId),
+                }
+              : {}),
+          }
+        : undefined),
     }));
     return superjson.stringify(index);
   },
-  ["timeline-search-v2"],
+  ["timeline-search-v6"],
   publicTimelineCacheOptions,
 );
 
@@ -1051,10 +1235,16 @@ export const timelineRouter = createTRPCRouter({
         from: new Date(`${input.scheduleStartDay}T00:00:00Z`),
         to: new Date(`${end}T23:59:59.999Z`),
       };
-      const entries = superjson.parse<TimelineSearchEntry[]>(
+      const entries = superjson.parse<TimelineSearchIndexedEntry[]>(
         await cachedSearchIndex(range, await getCuratorRevision()),
       );
-      return searchTimelineEntries(entries, input.query);
+      const { results, hasMore } = searchTimelineEntries(entries, input.query);
+      return {
+        hasMore,
+        results: results.map(
+          ({ alternativeNames: _alternativeNames, ...entry }) => entry,
+        ),
+      };
     }),
   stories: publicProcedure.query(async ({ ctx }) => {
     return queryStories(ctx.db);
@@ -1114,6 +1304,10 @@ export const timelineRouter = createTRPCRouter({
 
         return {
           ...schedule,
+          name: publicBannerLabel(
+            schedule,
+            schedule.featured.map(({ servant }) => servant),
+          ),
           featured: schedule.featured.map((item) => ({
             ...item,
             servant: withServantThumbnail(item.servant),

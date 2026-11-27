@@ -630,7 +630,8 @@ export function TimelineDayDetails({
           <SummonPlanPanel
             day={day}
             banner={
-              effectiveBanner
+              effectiveBanner &&
+              (editingSession || !lineups.length || activeLineups.length)
                 ? {
                     ...effectiveBanner,
                     lineupKey: effectiveLineupKey!,
