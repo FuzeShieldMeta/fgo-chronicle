@@ -44,6 +44,7 @@ const eventSchema = z
     endsAtPrecision: z.enum(["DATE_ONLY", "EXACT"]).nullable(),
     status: z.enum(["PROJECTED", "CURATED", "OFFICIAL"]),
     sourceUrl: z.url(),
+    publisherSourceUrl: z.url().optional(),
     sourceRegion: z.string().trim().min(1),
     sourceStartsAt: nullableDate.optional(),
     sourceStartsAtPrecision: z

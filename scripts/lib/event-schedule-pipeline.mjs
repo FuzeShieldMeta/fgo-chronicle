@@ -13,7 +13,10 @@ import {
 } from "./event-schedule-monitoring.mjs";
 
 import { buildFandomCoverage } from "./fandom-coverage.mjs";
-import { reconcileProjectedFandomEvents } from "./fandom-event-reconciler.mjs";
+import {
+  reconcileProjectedFandomEvents,
+  selectPublishableFandomDataset,
+} from "./fandom-event-reconciler.mjs";
 import { runJpEventSync } from "./jp-event-sync-runner.mjs";
 import { reconcileProjectedMasterMissions } from "./jp-master-mission-reconciler.mjs";
 import { buildProjectedMasterMissionDataset } from "./jp-master-mission-sync.mjs";
@@ -60,6 +63,7 @@ export async function writeDatasetAtomically(outputPath, dataset) {
  * @param {{dryRun: boolean, asOf: Date, sourceFile: string | null, warSourceFile?: string | null, masterMissionSourceFile?: string | null, outputPath: string | null}} options
  * @param {{
  *   progress?: import("../../src/server/services/import-progress").ImportProgress,
+ *   onFandomPublisherReferences?: (references: import("../../src/server/services/jp-banner-source-import").FandomPublisherReference[]) => void,
  *   env?: Record<string, string | undefined>,
  *   loadSourceFn?: (options: Record<string, any>, dependencies?: Record<string, any>) => Promise<string>,
  *   loadWarSourceFn?: (options: Record<string, any>, dependencies?: Record<string, any>) => Promise<string>,
@@ -352,6 +356,31 @@ export async function runEventSchedulePipeline(db, options, dependencies = {}) {
     }
   }
   const { atlasReport, fandomPublication, masterMissionReport } = publication;
+  if (dependencies.onFandomPublisherReferences) {
+    const selected = selectPublishableFandomDataset(
+      fandomPublicationDataset.dataset,
+    );
+    dependencies.onFandomPublisherReferences(
+      selected.dataset.events.flatMap((event) =>
+        event.sourceRegion === "JP" &&
+        event.publisherSourceUrl &&
+        event.sourceStartsAt &&
+        event.sourceEndsAt &&
+        event.sourceStartsAtPrecision === "EXACT" &&
+        event.sourceEndsAtPrecision === "EXACT"
+          ? [
+              {
+                eventSourceKey: event.sourceKey,
+                fandomUrl: event.sourceUrl,
+                publisherUrl: event.publisherSourceUrl,
+                startsAt: event.sourceStartsAt,
+                endsAt: event.sourceEndsAt,
+              },
+            ]
+          : [],
+      ),
+    );
+  }
 
   if (!options.dryRun && options.outputPath) {
     await (dependencies.writeDatasetFn ?? writeDatasetAtomically)(

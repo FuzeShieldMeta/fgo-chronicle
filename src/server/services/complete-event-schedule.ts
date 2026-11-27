@@ -31,6 +31,9 @@ type Options = Parameters<typeof runEventSchedulePipeline>[1] & {
 type Dependencies = {
   progress?: ImportProgress;
   runSync?: typeof runEventSchedulePipeline;
+  onFandomPublisherReferences?: NonNullable<
+    Parameters<typeof runEventSchedulePipeline>[2]
+  >["onFandomPublisherReferences"];
   collectGlobalSources?: typeof collectGlobalSourcesWithAuthority;
   syncServants?: typeof syncServantCatalogue;
   downloadServants?: typeof downloadAtlasServantCatalogues;
@@ -84,6 +87,7 @@ export async function runCompleteEventSchedule(
   const report = await progress.stage("jp_fandom", () =>
     (dependencies.runSync ?? runEventSchedulePipeline)(database, options, {
       progress,
+      onFandomPublisherReferences: dependencies.onFandomPublisherReferences,
     }),
   );
   let servantImages: ServantImageReport;

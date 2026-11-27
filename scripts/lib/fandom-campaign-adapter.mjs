@@ -1420,6 +1420,7 @@ export function parseFandomEventHeader(wikitext) {
   const end = parseJstDateEvidence(
     parameters.get("end")?.trim() || parameters.get("displayend")?.trim() || "",
   );
+  const publisherSourceUrl = parameters.get("link")?.trim();
   return {
     name: parameters.get("pagename")?.trim() || null,
     sourceType: parameters.get("type")?.trim() || null,
@@ -1427,6 +1428,12 @@ export function parseFandomEventHeader(wikitext) {
     startsAtPrecision: start?.precision ?? null,
     endsAt: end?.date.toISOString() ?? null,
     endsAtPrecision: end?.precision ?? null,
+    ...(publisherSourceUrl &&
+    /^https:\/\/news\.fate-go\.jp\/20\d{2}\/(?:\d{2}\/)?[\w-]+\/$/u.test(
+      publisherSourceUrl,
+    )
+      ? { publisherSourceUrl }
+      : {}),
   };
 }
 
@@ -1509,6 +1516,13 @@ export function normaliseFandomCampaign(page, listEntry, options) {
     projectionMethod: "TWO_CALENDAR_YEARS",
     lastSyncedAt: options.retrievedAt,
     sourceContentHash: page.contentHash,
+    ...(header?.publisherSourceUrl &&
+    header.startsAtPrecision === "EXACT" &&
+    header.endsAtPrecision === "EXACT" &&
+    headerType !== null &&
+    !/^summon$/iu.test(header.sourceType ?? "")
+      ? { publisherSourceUrl: header.publisherSourceUrl }
+      : {}),
   };
   const { issues: timingIssues, ...timing } = projectJpEventTiming(event);
   const legacyEnd = event.endsAt;

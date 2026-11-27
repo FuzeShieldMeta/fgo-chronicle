@@ -11,6 +11,7 @@ import {
 } from "./global-source-authority";
 import { createImportProgress } from "./import-progress";
 import { validateAnnouncementBackfillDays } from "./global-announcement-source";
+import type { FandomPublisherReference } from "./jp-banner-source-import";
 
 type Options = Parameters<typeof runCompleteEventSchedule>[1];
 type Dependencies = NonNullable<
@@ -29,9 +30,13 @@ export async function runGeneralSync(
   validateAnnouncementBackfillDays(options.announcementBackfillDays);
   await requireSourceAuthority(database, authority);
   const progress = dependencies.progress ?? createImportProgress();
+  let fandomPublisherReferences: FandomPublisherReference[] = [];
   const report = await runCompleteEventSchedule(database, options, authority, {
     ...dependencies,
     progress,
+    onFandomPublisherReferences: (references) => {
+      fandomPublisherReferences = references;
+    },
   });
   let jpBanners: JpBannerInitializationReport;
   try {
@@ -43,6 +48,9 @@ export async function runGeneralSync(
         {
           collectSources: dependencies.collectJpBannerSources,
           dryRun: options.dryRun,
+          ...(fandomPublisherReferences.length
+            ? { fandomPublisherReferences }
+            : {}),
         },
       ),
     );
