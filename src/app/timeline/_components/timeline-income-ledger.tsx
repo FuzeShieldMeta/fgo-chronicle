@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 
 import {
   incomeResourceLabels,
@@ -34,7 +34,7 @@ function signedAmount(value: number, compact = false) {
   return "0";
 }
 
-export function TimelineIncomeLedger({
+export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
   days,
   cells,
   selectedKey,
@@ -147,4 +147,4 @@ export function TimelineIncomeLedger({
       })}
     </section>
   );
-}
+});

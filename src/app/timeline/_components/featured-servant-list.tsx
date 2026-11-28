@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { memo, useId, useMemo, useState, type ReactNode } from "react";
 import type { AvailabilityAction } from "../_lib/banner-campaign";
 import {
   sortFeaturedServants,
@@ -18,7 +18,7 @@ type Featured = {
   servant: FeaturedServant & { className: string };
 };
 
-export function FeaturedServantList({
+export const FeaturedServantList = memo(function FeaturedServantList({
   featured,
   showFilterControls = true,
   filterControl,
@@ -59,15 +59,18 @@ export function FeaturedServantList({
       rarityOptions: [...new Set(allServants.map((servant) => servant.rarity))],
     };
   }, [featured]);
-  const servants = allServants.filter((servant) =>
-    servantMatchesRosterFilters(servant, selectedFilters),
-  );
-  const groups = new Map<number | null, typeof servants>();
-  for (const servant of servants) {
-    const group = groups.get(servant.rarity) ?? [];
-    group.push(servant);
-    groups.set(servant.rarity, group);
-  }
+  const { servants, groups } = useMemo(() => {
+    const filtered = allServants.filter((servant) =>
+      servantMatchesRosterFilters(servant, selectedFilters),
+    );
+    const grouped = new Map<number | null, typeof filtered>();
+    for (const servant of filtered) {
+      const group = grouped.get(servant.rarity) ?? [];
+      group.push(servant);
+      grouped.set(servant.rarity, group);
+    }
+    return { servants: filtered, groups: grouped };
+  }, [allServants, selectedFilters]);
   return (
     <div className="timeline-featured-servants">
       {showFilterControls ? (
@@ -235,4 +238,4 @@ export function FeaturedServantList({
       ))}
     </div>
   );
-}
+});

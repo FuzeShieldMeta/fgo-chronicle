@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   emptyServantRosterFilters,
   hasServantRosterFilters,
@@ -66,7 +66,7 @@ function CampaignFacts({
   );
 }
 
-export function BannerCampaignDetails({
+export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   entry,
   timeZone,
   searchQuery,
@@ -163,104 +163,167 @@ export function BannerCampaignDetails({
     [featured, pickupsByServant, timeZone],
   );
   type Target = { servantId?: number; pickupKey?: string };
-  const [hovered, setHovered] = useState<Target | null>(null);
-  const [focused, setFocused] = useState<Target | null>(null);
   const [pinned, setPinned] = useState<Target | null>(null);
-  const active = pinned ?? focused ?? hovered;
-  const previewPickups = useMemo(
-    () =>
-      active
-        ? active.pickupKey
-          ? pickups.filter((pickup) => pickup.key === active.pickupKey)
-          : (pickupsByServant.get(active.servantId!) ?? [])
-        : [],
-    [active, pickups, pickupsByServant],
+  const pinnedRef = useRef<Target | null>(null);
+  const focusedRef = useRef<Target | null>(null);
+  const hoveredRef = useRef<Target | null>(null);
+  const lastPreviewSignatureRef = useRef("");
+  const emitPreview = useCallback(
+    (
+      nextPinned: Target | null,
+      nextFocused: Target | null,
+      nextHovered: Target | null,
+    ) => {
+      const nextActive = nextPinned ?? nextFocused ?? nextHovered;
+      const pickupKeys = nextActive
+        ? nextActive.pickupKey
+          ? pickups
+              .filter((pickup) => pickup.key === nextActive.pickupKey)
+              .map((pickup) => pickup.key)
+          : (pickupsByServant.get(nextActive.servantId!) ?? []).map(
+              (pickup) => pickup.key,
+            )
+        : [];
+      const signature = nextActive
+        ? `${entry.key}:${pickupKeys.join(",")}`
+        : "";
+      if (signature === lastPreviewSignatureRef.current) return;
+      lastPreviewSignatureRef.current = signature;
+      onPreview?.(nextActive ? { campaignKey: entry.key, pickupKeys } : null);
+    },
+    [entry.key, onPreview, pickups, pickupsByServant],
   );
-  function clearPreview() {
+  const clearPreview = useCallback(() => {
+    pinnedRef.current = null;
+    focusedRef.current = null;
+    hoveredRef.current = null;
     setPinned(null);
-    setFocused(null);
-    setHovered(null);
-  }
-  function changePreview(target: Target, action: AvailabilityAction) {
-    if (action === "hover") setHovered(target);
-    else if (action === "leave") setHovered(null);
-    else if (action === "focus") setFocused(target);
-    else if (action === "blur") setFocused(null);
-    else if (
-      pinned?.servantId === target.servantId &&
-      pinned?.pickupKey === target.pickupKey
-    )
+    emitPreview(null, null, null);
+  }, [emitPreview]);
+  const changePreview = useCallback(
+    (target: Target, action: AvailabilityAction) => {
+      if (action === "hover") {
+        hoveredRef.current = target;
+      } else if (action === "leave") {
+        hoveredRef.current = null;
+      } else if (action === "focus") {
+        focusedRef.current = target;
+      } else if (action === "blur") {
+        focusedRef.current = null;
+      } else if (
+        pinnedRef.current?.servantId === target.servantId &&
+        pinnedRef.current?.pickupKey === target.pickupKey
+      ) {
+        clearPreview();
+        return;
+      } else {
+        pinnedRef.current = target;
+        focusedRef.current = null;
+        hoveredRef.current = null;
+        setPinned(target);
+      }
+      emitPreview(pinnedRef.current, focusedRef.current, hoveredRef.current);
+    },
+    [clearPreview, emitPreview],
+  );
+  useEffect(
+    () => () => {
+      lastPreviewSignatureRef.current = "";
+      onPreview?.(null);
+    },
+    [onPreview],
+  );
+  const canPlan = useCallback(
+    (pickup: CampaignPickup) =>
+      pickupPlanningDay(pickup, today, endDay, timeZone) !== null,
+    [today, endDay, timeZone],
+  );
+  const openPlan = useCallback(
+    async (pickup: CampaignPickup, id?: number) => {
+      if (opening) return;
+      setOpening(true);
+      setPlanError(false);
+      try {
+        if (!(await onPlan(pickup, id))) setPlanError(true);
+      } catch {
+        setPlanError(true);
+      } finally {
+        setOpening(false);
+      }
+    },
+    [onPlan, opening],
+  );
+  const matchingPickups = useMemo(
+    () =>
+      hasServantRosterFilters(rosterFilters)
+        ? pickups.filter((pickup) =>
+            pickup.featuredServants?.some((servant) =>
+              servantMatchesRosterFilters(servant, rosterFilters),
+            ),
+          )
+        : pickups,
+    [pickups, rosterFilters],
+  );
+  const shownPickups = useMemo(
+    () =>
+      servantId === null
+        ? matchingPickups
+        : matchingPickups.filter((pickup) =>
+            pickup.featuredServants?.some(
+              (servant) => servant.id === servantId,
+            ),
+          ),
+    [matchingPickups, servantId],
+  );
+  const changeRosterFilters = useCallback(
+    (filters: ServantRosterFilters) => {
+      setRosterFilters(filters);
+      setServantId(null);
       clearPreview();
-    else {
-      setPinned(target);
-      setFocused(null);
-      setHovered(null);
-    }
-  }
-  useEffect(() => {
-    onPreview?.(
-      active
-        ? {
-            campaignKey: entry.key,
-            pickupKeys: previewPickups.map((pickup) => pickup.key),
-          }
-        : null,
-    );
-  }, [active, entry.key, onPreview, previewPickups]);
-  useEffect(() => () => onPreview?.(null), [onPreview]);
-  function canPlan(pickup: CampaignPickup) {
-    return pickupPlanningDay(pickup, today, endDay, timeZone) !== null;
-  }
-  async function openPlan(pickup: CampaignPickup, id?: number) {
-    if (opening) return;
-    setOpening(true);
-    setPlanError(false);
-    try {
-      if (!(await onPlan(pickup, id))) setPlanError(true);
-    } catch {
-      setPlanError(true);
-    } finally {
-      setOpening(false);
-    }
-  }
-  const matchingPickups = hasServantRosterFilters(rosterFilters)
-    ? pickups.filter((pickup) =>
-        pickup.featuredServants?.some((servant) =>
-          servantMatchesRosterFilters(servant, rosterFilters),
-        ),
-      )
-    : pickups;
-  const shownPickups =
-    servantId === null
-      ? matchingPickups
-      : matchingPickups.filter((pickup) =>
-          pickup.featuredServants?.some((servant) => servant.id === servantId),
-        );
-  function changeRosterFilters(filters: ServantRosterFilters) {
-    setRosterFilters(filters);
-    setServantId(null);
-    clearPreview();
-  }
-  const filterControl = { value: rosterFilters, onChange: changeRosterFilters };
+    },
+    [clearPreview],
+  );
+  const filterControl = useMemo(
+    () => ({ value: rosterFilters, onChange: changeRosterFilters }),
+    [rosterFilters, changeRosterFilters],
+  );
   const selectedServant = entry.featuredServants?.find(
     (servant) => servant.id === servantId,
   );
-  function planServant(id: number) {
-    const choices = (pickupsByServant.get(id) ?? []).filter(canPlan);
-    if (choices.length === 1) {
-      void openPlan(choices[0]!, id);
-      return;
-    }
-    setServantId(id);
-    requestAnimationFrame(() => scheduleRef.current?.focus());
-  }
+  const planServant = useCallback(
+    (id: number) => {
+      const choices = (pickupsByServant.get(id) ?? []).filter(canPlan);
+      if (choices.length === 1) {
+        void openPlan(choices[0]!, id);
+        return;
+      }
+      setServantId(id);
+      requestAnimationFrame(() => scheduleRef.current?.focus());
+    },
+    [canPlan, openPlan, pickupsByServant],
+  );
+  const canPlanServant = useCallback(
+    (id: number) => !opening && (pickupsByServant.get(id) ?? []).some(canPlan),
+    [canPlan, opening, pickupsByServant],
+  );
+  const handleServantAvailabilityChange = useMemo(
+    () =>
+      onPreview
+        ? (id: number, action: AvailabilityAction) =>
+            changePreview({ servantId: id }, action)
+        : undefined,
+    [changePreview, onPreview],
+  );
   return (
     <aside
       className="timeline-details"
       data-empty="false"
       aria-labelledby="timeline-details-heading"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && active) {
+        if (
+          event.key === "Escape" &&
+          (pinnedRef.current ?? focusedRef.current ?? hoveredRef.current)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           clearPreview();
@@ -288,24 +351,12 @@ export function BannerCampaignDetails({
         <FeaturedServantList
           featured={featured}
           filterControl={filterControl}
-          canPlanServant={(id) =>
-            !opening && (pickupsByServant.get(id) ?? []).some(canPlan)
-          }
+          canPlanServant={canPlanServant}
           searchQuery={searchQuery}
           onPlanSummons={planServant}
           pinnedServantId={pinned?.servantId}
           detailsByServant={detailsByServant}
-          onAvailabilityChange={
-            onPreview
-              ? (id, action) =>
-                  changePreview(
-                    {
-                      servantId: id,
-                    },
-                    action,
-                  )
-              : undefined
-          }
+          onAvailabilityChange={handleServantAvailabilityChange}
         />
       </section>
       <section className="timeline-detail-section">
@@ -354,7 +405,11 @@ export function BannerCampaignDetails({
                       }
                     : undefined
                 }
-                onPointerLeave={onPreview ? () => setHovered(null) : undefined}
+                onPointerLeave={
+                  onPreview
+                    ? () => changePreview({ pickupKey: pickup.key }, "leave")
+                    : undefined
+                }
                 onFocus={
                   onPreview
                     ? () => changePreview({ pickupKey: pickup.key }, "focus")
@@ -364,7 +419,7 @@ export function BannerCampaignDetails({
                   onPreview
                     ? (event) => {
                         if (!event.currentTarget.contains(event.relatedTarget))
-                          setFocused(null);
+                          changePreview({ pickupKey: pickup.key }, "blur");
                       }
                     : undefined
                 }
@@ -435,4 +490,4 @@ export function BannerCampaignDetails({
       </section>
     </aside>
   );
-}
+});

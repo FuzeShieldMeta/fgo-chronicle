@@ -23,7 +23,9 @@ import {
 import { RailServantThumbnails } from "./rail-servant-thumbnails";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import {
+  memo,
   startTransition,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -200,7 +202,7 @@ function intervalLabel(entry: CampaignEntry, timeZone: string) {
   return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
 
-function Rail({
+const Rail = memo(function Rail({
   entry,
   selected,
   marker,
@@ -360,7 +362,7 @@ function Rail({
       <span className="timeline-rail-end" aria-hidden="true" />
     </div>
   );
-}
+});
 
 function campaignMarker(
   entry: TimelineEntry,
@@ -377,7 +379,7 @@ function campaignMarker(
     : undefined;
 }
 
-function CategoryRow({
+const CategoryRow = memo(function CategoryRow({
   layout,
   selectedKey,
   markers,
@@ -418,7 +420,9 @@ function CategoryRow({
             selected={campaignContainsEntry(entry, selectedKey)}
             marker={campaignMarker(entry, markers)}
             timeZone={timeZone}
-            availability={availability}
+            availability={
+              availability?.campaignKey === entry.key ? availability : undefined
+            }
             onSelect={onSelect}
             onShowTooltip={onShowTooltip}
             onHideTooltip={onHideTooltip}
@@ -427,7 +431,82 @@ function CategoryRow({
       </div>
     </section>
   );
-}
+});
+
+const DateAxisTrack = memo(function DateAxisTrack({
+  days,
+  dayLabels,
+  summonSessionsByDay,
+  dayMarkers,
+  selectedDay,
+  isChoosingSummonDate,
+  onSelectDay,
+}: {
+  days: readonly string[];
+  dayLabels: ReadonlyMap<
+    string,
+    {
+      day: string | undefined;
+      month: string | undefined;
+      weekday: string | undefined;
+    }
+  >;
+  summonSessionsByDay: ReadonlyMap<string, SummonSession[]>;
+  dayMarkers: ReadonlyMap<string, PersonalChangeMarker>;
+  selectedDay: string | null;
+  isChoosingSummonDate: boolean;
+  onSelectDay: (day: string) => void;
+}) {
+  return (
+    <header className="timeline-date-axis">
+      <div
+        className="timeline-date-track"
+        aria-label="Calendar dates"
+        data-choosing-date={isChoosingSummonDate}
+      >
+        {days.map((day) => {
+          const label = dayLabels.get(day);
+          if (!label) return null;
+          const isMonthStart = day.endsWith("-01");
+          const daySessions = summonSessionsByDay.get(day) ?? [];
+          const hasSessions = daySessions.length > 0;
+          const sessionLabel = hasSessions ? " Has a summon plan." : "";
+          const marker = dayMarkers.get(day);
+          return (
+            <button
+              key={day}
+              id={`timeline-day-${day}`}
+              type="button"
+              className="timeline-day"
+              data-month-start={isMonthStart ? "true" : "false"}
+              data-selected={selectedDay === day ? "true" : undefined}
+              data-has-sessions={hasSessions ? "true" : undefined}
+              data-personal-change={
+                marker?.reward
+                  ? hasSessions
+                    ? "mixed"
+                    : "reward"
+                  : hasSessions
+                    ? "summon"
+                    : undefined
+              }
+              title={`Plan summons for ${label.weekday}, ${label.month} ${label.day}`}
+              aria-label={`${label.weekday}, ${label.month} ${label.day}.${sessionLabel}${marker?.reward ? " Has saved reward choices. See Saved plans for details." : ""} Select this date to plan summons.`}
+              aria-pressed={selectedDay === day}
+              onClick={() => onSelectDay(day)}
+            >
+              <time dateTime={day}>
+                <span>{label.month}</span>
+                <strong>{label.day}</strong>
+                <small>{label.weekday}</small>
+              </time>
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+});
 
 export function TimelineSchedule(props: {
   initialWindow: TimelineWindow;
@@ -916,38 +995,46 @@ function TimelineScheduleContent({
     ? (view.incomeCells.get(selectedIncomeKey) ?? null)
     : null;
 
-  async function openPickupPlan(pickup: CampaignPickup, servantId?: number) {
-    const day = pickupPlanningDay(
-      pickup,
-      calendar.today,
-      scheduleEndDay,
-      calendar.timeZone,
-    );
-    if (!day) return false;
-    if (day > loadedTimeline.throughDay) {
-      entryNavigationRef.current?.abort();
-      const controller = new AbortController();
-      entryNavigationRef.current = controller;
-      try {
-        const { fetched } = await loadThroughDay(day, controller);
-        if (controller.signal.aborted) return false;
-        setLoadedWindows((current) => {
-          const next = new Map(current);
-          for (const window of fetched) next.set(window.index, window);
-          return next;
-        });
-      } catch {
-        if (!controller.signal.aborted) setTimelineLoadError(true);
-        return false;
+  const openPickupPlan = useCallback(
+    async (pickup: CampaignPickup, servantId?: number) => {
+      const day = pickupPlanningDay(
+        pickup,
+        calendar.today,
+        scheduleEndDay,
+        calendar.timeZone,
+      );
+      if (!day) return false;
+      if (day > loadedTimeline.throughDay) {
+        entryNavigationRef.current?.abort();
+        const controller = new AbortController();
+        entryNavigationRef.current = controller;
+        try {
+          const { fetched } = await loadThroughDayRef.current(day, controller);
+          if (controller.signal.aborted) return false;
+          setLoadedWindows((current) => {
+            const next = new Map(current);
+            for (const window of fetched) next.set(window.index, window);
+            return next;
+          });
+        } catch {
+          if (!controller.signal.aborted) setTimelineLoadError(true);
+          return false;
+        }
       }
-    }
-    setSelectedDayBannerId(pickup.id);
-    setSelectedDaySessionId(null);
-    setSelectedDayServantId(servantId ?? null);
-    setSelectedKey(null);
-    setSelectedDay(day);
-    return true;
-  }
+      setSelectedDayBannerId(pickup.id);
+      setSelectedDaySessionId(null);
+      setSelectedDayServantId(servantId ?? null);
+      setSelectedKey(null);
+      setSelectedDay(day);
+      return true;
+    },
+    [
+      calendar.timeZone,
+      calendar.today,
+      loadedTimeline.throughDay,
+      scheduleEndDay,
+    ],
+  );
 
   function saveProfile(profile: PlayerForecastProfile) {
     setPlayerProfile(profile);
@@ -1025,7 +1112,7 @@ function TimelineScheduleContent({
     persistSummonSessions(deleteSummonSession(summonSessions, sessionId));
   }
 
-  function closeSelectedDay() {
+  const closeSelectedDay = useCallback(() => {
     const day = selectedDay;
     setSelectedDay(null);
     setSelectedDaySessionId(null);
@@ -1041,7 +1128,7 @@ function TimelineScheduleContent({
         });
       });
     }
-  }
+  }, [selectedDay]);
 
   function returnToToday() {
     const reduceMotion = window.matchMedia(
@@ -1083,6 +1170,8 @@ function TimelineScheduleContent({
     for (const window of fetched) combined.set(window.index, window);
     return { combined, fetched };
   }
+  const loadThroughDayRef = useRef(loadThroughDay);
+  loadThroughDayRef.current = loadThroughDay;
 
   async function navigateToSession(session: SummonSession) {
     if (session.day < calendar.today || session.day > scheduleEndDay) {
@@ -1193,41 +1282,76 @@ function TimelineScheduleContent({
     setIsChoosingSummonDate(true);
   }
 
-  function showRailTooltip(
-    entry: TimelineEntry,
-    target: HTMLButtonElement,
-    pointerX?: number,
-    pointerY?: number,
-  ) {
-    const bounds = target.getBoundingClientRect();
-    const scrollLeft = scrollRef.current?.getBoundingClientRect().left ?? 0;
-    const visibleLeft = Math.max(bounds.left, scrollLeft);
-    const visibleRight = Math.min(bounds.right, window.innerWidth);
-    const position = positionViewportTooltip({
-      anchorX:
-        pointerX ??
-        (visibleRight > visibleLeft
-          ? (visibleLeft + visibleRight) / 2
-          : bounds.left + bounds.width / 2),
-      anchorY: pointerY ?? bounds.top + 24,
-      safeTop:
-        document
-          .querySelector<HTMLElement>(".timeline-app-bar")
-          ?.getBoundingClientRect().bottom ?? 0,
-      viewportHeight: window.innerHeight,
-      viewportWidth: window.innerWidth,
-    });
+  const showRailTooltip = useCallback(
+    (
+      entry: TimelineEntry,
+      target: HTMLButtonElement,
+      pointerX?: number,
+      pointerY?: number,
+    ) => {
+      const bounds = target.getBoundingClientRect();
+      const scrollLeft = scrollRef.current?.getBoundingClientRect().left ?? 0;
+      const visibleLeft = Math.max(bounds.left, scrollLeft);
+      const visibleRight = Math.min(bounds.right, window.innerWidth);
+      const position = positionViewportTooltip({
+        anchorX:
+          pointerX ??
+          (visibleRight > visibleLeft
+            ? (visibleLeft + visibleRight) / 2
+            : bounds.left + bounds.width / 2),
+        anchorY: pointerY ?? bounds.top + 24,
+        safeTop:
+          document
+            .querySelector<HTMLElement>(".timeline-app-bar")
+            ?.getBoundingClientRect().bottom ?? 0,
+        viewportHeight: window.innerHeight,
+        viewportWidth: window.innerWidth,
+      });
 
-    setRailTooltip({
-      key: entry.key,
-      name: entry.name,
-      ...position,
-    });
-  }
+      setRailTooltip({
+        key: entry.key,
+        name: entry.name,
+        ...position,
+      });
+    },
+    [],
+  );
 
-  function hideRailTooltip(key: string) {
+  const hideRailTooltip = useCallback((key: string) => {
     setRailTooltip((current) => (current?.key === key ? null : current));
-  }
+  }, []);
+
+  const selectDayCell = useCallback((day: string) => {
+    setIsChoosingSummonDate(false);
+    setProfilePanelOpen(false);
+    setSelectedKey(null);
+    setSelectedIncomeKey(null);
+    setSelectedDayBannerId(null);
+    setSelectedDaySessionId(null);
+    setSelectedDayServantId(null);
+    setSelectedDay(day);
+  }, []);
+
+  const selectIncomeCell = useCallback((cell: IncomeLedgerCell) => {
+    setIsChoosingSummonDate(false);
+    setProfilePanelOpen(false);
+    setSelectedKey(null);
+    setSelectedDay(null);
+    setSelectedIncomeKey(cell.key);
+  }, []);
+
+  const selectScheduleEntry = useCallback((entry: TimelineEntry) => {
+    setIsChoosingSummonDate(false);
+    setProfilePanelOpen(false);
+    setSelectedIncomeKey(null);
+    setSelectedDay(null);
+    setSelectedKey(entry.key);
+  }, []);
+
+  const returnToSearchFromEntry = useCallback(() => {
+    setSelectedKey(null);
+    setSearchPanelOpen(true);
+  }, []);
 
   const timelineStyle = {
     "--day-count": view.days.length,
@@ -1367,7 +1491,7 @@ function TimelineScheduleContent({
     </div>
   );
 
-  function closeActiveDetails() {
+  const closeActiveDetails = useCallback(() => {
     entryNavigationRef.current?.abort();
     if (settingsPanel) {
       setSettingsPanel(null);
@@ -1391,7 +1515,14 @@ function TimelineScheduleContent({
     setProfilePanelOpen(false);
     setSelectedIncomeKey(null);
     setSelectedKey(null);
-  }
+  }, [
+    changesPanelOpen,
+    closeSelectedDay,
+    searchPanelOpen,
+    selectedDay,
+    setSettingsPanel,
+    settingsPanel,
+  ]);
 
   function returnToSettings(targetId: string) {
     settingsReturnFocusRef.current = targetId;
@@ -1668,64 +1799,15 @@ function TimelineScheduleContent({
                   aria-hidden="true"
                 />
               ) : null}
-              <header className="timeline-date-axis">
-                <div
-                  className="timeline-date-track"
-                  aria-label="Calendar dates"
-                  data-choosing-date={isChoosingSummonDate}
-                >
-                  {view.days.map((day) => {
-                    const label = dayLabels.get(day);
-                    if (!label) return null;
-                    const isMonthStart = day.endsWith("-01");
-                    const daySessions = summonSessionsByDay.get(day) ?? [];
-                    const hasSessions = daySessions.length > 0;
-                    const sessionLabel = hasSessions
-                      ? " Has a summon plan."
-                      : "";
-                    const marker = changeMarkers.days.get(day);
-                    return (
-                      <button
-                        key={day}
-                        id={`timeline-day-${day}`}
-                        type="button"
-                        className="timeline-day"
-                        data-month-start={isMonthStart ? "true" : "false"}
-                        data-selected={selectedDay === day ? "true" : undefined}
-                        data-has-sessions={hasSessions ? "true" : undefined}
-                        data-personal-change={
-                          marker?.reward
-                            ? hasSessions
-                              ? "mixed"
-                              : "reward"
-                            : hasSessions
-                              ? "summon"
-                              : undefined
-                        }
-                        title={`Plan summons for ${label.weekday}, ${label.month} ${label.day}`}
-                        aria-label={`${label.weekday}, ${label.month} ${label.day}.${sessionLabel}${marker?.reward ? " Has saved reward choices. See Saved plans for details." : ""} Select this date to plan summons.`}
-                        aria-pressed={selectedDay === day}
-                        onClick={() => {
-                          setIsChoosingSummonDate(false);
-                          setProfilePanelOpen(false);
-                          setSelectedKey(null);
-                          setSelectedIncomeKey(null);
-                          setSelectedDayBannerId(null);
-                          setSelectedDaySessionId(null);
-                          setSelectedDayServantId(null);
-                          setSelectedDay(day);
-                        }}
-                      >
-                        <time dateTime={day}>
-                          <span>{label.month}</span>
-                          <strong>{label.day}</strong>
-                          <small>{label.weekday}</small>
-                        </time>
-                      </button>
-                    );
-                  })}
-                </div>
-              </header>
+              <DateAxisTrack
+                days={view.days}
+                dayLabels={dayLabels}
+                summonSessionsByDay={summonSessionsByDay}
+                dayMarkers={changeMarkers.days}
+                selectedDay={selectedDay}
+                isChoosingSummonDate={isChoosingSummonDate}
+                onSelectDay={selectDayCell}
+              />
 
               {view.layouts.map((layout) =>
                 layout.category === "INCOME_SOURCE" ? (
@@ -1735,13 +1817,7 @@ function TimelineScheduleContent({
                     cells={view.incomeCells}
                     selectedKey={selectedIncomeKey}
                     markers={changeMarkers.cells}
-                    onSelect={(cell) => {
-                      setIsChoosingSummonDate(false);
-                      setProfilePanelOpen(false);
-                      setSelectedKey(null);
-                      setSelectedDay(null);
-                      setSelectedIncomeKey(cell.key);
-                    }}
+                    onSelect={selectIncomeCell}
                   />
                 ) : (
                   <CategoryRow
@@ -1749,15 +1825,13 @@ function TimelineScheduleContent({
                     layout={layout}
                     selectedKey={selectedKey}
                     markers={changeMarkers.entries}
-                    availability={availability}
+                    availability={
+                      layout.category === "SUMMONING_CAMPAIGN"
+                        ? availability
+                        : undefined
+                    }
                     timeZone={calendar.timeZone}
-                    onSelect={(entry) => {
-                      setIsChoosingSummonDate(false);
-                      setProfilePanelOpen(false);
-                      setSelectedIncomeKey(null);
-                      setSelectedDay(null);
-                      setSelectedKey(entry.key);
-                    }}
+                    onSelect={selectScheduleEntry}
                     onShowTooltip={showRailTooltip}
                     onHideTooltip={hideRailTooltip}
                   />
@@ -1958,10 +2032,7 @@ function TimelineScheduleContent({
               selectedKey={selectedKey}
               onBack={
                 searchResultKey === selectedKey
-                  ? () => {
-                      setSelectedKey(null);
-                      setSearchPanelOpen(true);
-                    }
+                  ? returnToSearchFromEntry
                   : undefined
               }
             />
