@@ -75,7 +75,7 @@ export const SERVANT_CATALOGUE_LIMITS = {
 export const STANDARD_BANNER_ROSTER_LIMITS = {
   requiredSsrCount: 1,
   maxSrCount: 3,
-  maxRCount: 2,
+  maxRCount: 3,
 } as const;
 
 export const SERVANT_RARITY_BY_LABEL: Readonly<Record<string, number>> = {
