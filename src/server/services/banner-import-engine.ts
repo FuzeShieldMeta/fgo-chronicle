@@ -115,6 +115,10 @@ export type BannerImportPickup = {
   acknowledgeRemovedTargets?: boolean;
   counterpartSourceKey?: string;
   noticeProjection?: JpNoticeProjection;
+  reviewedProjection?: {
+    sourceStartsAt: string;
+    sourceEndsAt: string;
+  };
   lineupWindows?: readonly BannerImportLineupWindow[];
   timing?: {
     familyId: string;
@@ -380,6 +384,12 @@ export function planBannerPickupImport(
           source.noticeProjection.sourceStartsAt &&
         owner.sourceEndsAt?.toISOString() ===
           source.noticeProjection.sourceEndsAt)) &&
+    (!source.reviewedProjection ||
+      (owner.timingAnchorFamilyId === null &&
+        owner.sourceStartsAt?.toISOString() ===
+          source.reviewedProjection.sourceStartsAt &&
+        owner.sourceEndsAt?.toISOString() ===
+          source.reviewedProjection.sourceEndsAt)) &&
     (!source.timing ||
       (owner.timingAnchorFamilyId === source.timing.familyId &&
         owner.timingAnchorRevision === source.timing.revision &&

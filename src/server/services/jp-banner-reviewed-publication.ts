@@ -40,6 +40,22 @@ const MAX_REVIEWED_PICKUPS = 100;
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const id = z.string().min(1).max(LIMITS.maxIdentifierCharacters);
 
+const reviewedProjectionSchema = z
+  .object({
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime(),
+    startsAtPrecision: z.enum(["EXACT", "DATE_ONLY"]).optional(),
+    endsAtPrecision: z.enum(["EXACT", "DATE_ONLY"]).optional(),
+  })
+  .strict()
+  .refine(
+    (projection) =>
+      Date.parse(projection.endsAt) > Date.parse(projection.startsAt),
+    {
+      message: "Reviewed JP projection end time must be after its start time.",
+    },
+  );
+
 export const reviewedJpPickupSchema = z
   .object({
     sourceKey: z
@@ -50,6 +66,7 @@ export const reviewedJpPickupSchema = z
     scheduleImageUrl: z.url().optional(),
     startsAt: z.iso.datetime(),
     endsAt: z.iso.datetime(),
+    reviewedProjection: reviewedProjectionSchema.optional(),
     servantIds: z
       .array(z.number().int().positive())
       .min(1)
@@ -119,6 +136,27 @@ export type ReviewedJpFamilyAnchorContext = {
   proposed?: ReturnType<typeof deriveBannerFamilyTimingAnchor> | undefined;
 };
 
+export type ReviewedJpUnanchoredFamilyContext = {
+  familyId: string;
+  eventId?: string;
+  existingCampaign?: { sourceKey: string; name: string } | undefined;
+};
+
+export type ReviewedJpFamilyContext =
+  | ReviewedJpFamilyAnchorContext
+  | ReviewedJpUnanchoredFamilyContext;
+
+function hasFamilyAnchor(
+  context: ReviewedJpFamilyContext | null,
+): context is ReviewedJpFamilyAnchorContext {
+  return Boolean(
+    context &&
+      "jpResetDay" in context &&
+      "naResetDay" in context &&
+      "referenceStartsAt" in context,
+  );
+}
+
 async function requireCuratorAuthorization(
   database: PrismaClient | Prisma.TransactionClient,
   authorization: string | GlobalSourceAuthority,
@@ -138,7 +176,8 @@ async function requireCuratorAuthorization(
 async function loadFamilyAnchorContext(
   database: PrismaClient | Prisma.TransactionClient,
   familyId: string,
-): Promise<ReviewedJpFamilyAnchorContext> {
+  allowUnanchored = false,
+): Promise<ReviewedJpFamilyContext> {
   const family = await database.eventFamily.findUnique({
     where: { id: familyId },
     include: {
@@ -206,21 +245,43 @@ async function loadFamilyAnchorContext(
     const anchor = deriveBannerFamilyTimingAnchor(event);
     return anchor ? [{ event, anchor }] : [];
   });
-  if (candidates.length !== 1)
+  if (candidates.length === 1) {
+    const { event, anchor } = candidates[0]!;
+    return {
+      familyId,
+      eventId: event.id,
+      revision: 1,
+      jpResetDay: new Date(anchor.jpResetDay),
+      naResetDay: new Date(anchor.naResetDay),
+      referenceStartsAt: new Date(anchor.referenceStartsAt),
+      sourceStartsAt: event.sourceStartsAt!,
+      effectiveStartsAt: effectiveEvent(event).startsAt,
+      ...(event.bannerCampaign
+        ? {
+            existingCampaign: {
+              sourceKey: event.bannerCampaign.sourceKey,
+              name: event.bannerCampaign.name,
+            },
+          }
+        : {}),
+      proposed: anchor,
+    };
+  }
+  if (!allowUnanchored)
     throw new TRPCError({
       code: "CONFLICT",
       message: `EventFamily ${familyId} does not have a unique exact timing anchor.`,
     });
-  const { event, anchor } = candidates[0]!;
+  const visibleEvents = family.events.filter((event) => !eventIsHidden(event));
+  if (visibleEvents.length !== 1)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: `EventFamily ${familyId} does not have a unique visible JP event.`,
+    });
+  const event = visibleEvents[0]!;
   return {
     familyId,
     eventId: event.id,
-    revision: 1,
-    jpResetDay: new Date(anchor.jpResetDay),
-    naResetDay: new Date(anchor.naResetDay),
-    referenceStartsAt: new Date(anchor.referenceStartsAt),
-    sourceStartsAt: event.sourceStartsAt!,
-    effectiveStartsAt: effectiveEvent(event).startsAt,
     ...(event.bannerCampaign
       ? {
           existingCampaign: {
@@ -229,7 +290,6 @@ async function loadFamilyAnchorContext(
           },
         }
       : {}),
-    proposed: anchor,
   };
 }
 
@@ -238,9 +298,10 @@ export function buildReviewedJpBannerCampaign(
   article: JpArticle,
   rawReview: unknown,
   catalogue: readonly ServantCatalogueEntry[],
-  familyAnchor: ReviewedJpFamilyAnchorContext | null,
+  familyContext: ReviewedJpFamilyContext | null,
 ): BannerImportCampaign {
   const review = reviewedJpBannerSchema.parse(rawReview);
+  const familyAnchor = hasFamilyAnchor(familyContext) ? familyContext : null;
   if (article.url !== review.sourceUrl)
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -256,7 +317,12 @@ export function buildReviewedJpBannerCampaign(
       code: "BAD_REQUEST",
       message: "Reviewed JP banner article is not an eligible SUMMON_CONTENT notice.",
     });
-  if (review.familyId !== null && !familyAnchor)
+  if (
+    review.familyId !== null &&
+    (!familyContext ||
+      (!familyAnchor &&
+        review.reviewedPickups.some((pickup) => !pickup.reviewedProjection)))
+  )
     throw new TRPCError({
       code: "CONFLICT",
       message: "Family-anchored reviewed JP banner requires an exact family anchor.",
@@ -319,8 +385,9 @@ export function buildReviewedJpBannerCampaign(
       startsAt: pickup.startsAt,
       endsAt: pickup.endsAt,
     };
+    const override = pickup.reviewedProjection;
     const noticeProjection =
-      review.familyId === null
+      !override && review.familyId === null
         ? {
             sourceStartsAt: pickup.startsAt,
             sourceEndsAt: pickup.endsAt,
@@ -329,17 +396,22 @@ export function buildReviewedJpBannerCampaign(
           }
         : undefined;
 
-    const projected = familyAnchor
-      ? bannerWindowFromEventStart(
-          {
-            sourceStartsAt: new Date(pickup.startsAt),
-            sourceEndsAt: new Date(pickup.endsAt),
-          },
-          familyAnchor,
-          familyAnchor.sourceStartsAt,
-          familyAnchor.effectiveStartsAt,
-        )
-      : projectJpNoticeWindow(noticeProjection!);
+    const projected = override
+      ? {
+          startsAt: new Date(override.startsAt),
+          endsAt: new Date(override.endsAt),
+        }
+      : familyAnchor
+        ? bannerWindowFromEventStart(
+            {
+              sourceStartsAt: new Date(pickup.startsAt),
+              sourceEndsAt: new Date(pickup.endsAt),
+            },
+            familyAnchor,
+            familyAnchor.sourceStartsAt,
+            familyAnchor.effectiveStartsAt,
+          )
+        : projectJpNoticeWindow(noticeProjection!);
 
     if (!projected?.endsAt)
       throw new TRPCError({
@@ -355,6 +427,7 @@ export function buildReviewedJpBannerCampaign(
       startsAt: pickup.startsAt,
       endsAt: pickup.endsAt,
       scheduleImageUrl: pickup.scheduleImageUrl ?? null,
+      ...(override ? { reviewedProjection: override } : {}),
     });
 
     return {
@@ -371,8 +444,12 @@ export function buildReviewedJpBannerCampaign(
         sourceUrl: article.url,
         startsAt: projected.startsAt.toISOString(),
         endsAt: projected.endsAt.toISOString(),
-        startsAtPrecision: "EXACT",
-        endsAtPrecision: "EXACT",
+        startsAtPrecision: override
+          ? (override.startsAtPrecision ?? "DATE_ONLY")
+          : "EXACT",
+        endsAtPrecision: override
+          ? (override.endsAtPrecision ?? "DATE_ONLY")
+          : "EXACT",
         status: "PROJECTED",
         sourceRegion: "JP_PROJECTED",
         familyId: review.familyId,
@@ -382,8 +459,16 @@ export function buildReviewedJpBannerCampaign(
       },
       roster: members,
       issues: [],
+      ...(override
+        ? {
+            reviewedProjection: {
+              sourceStartsAt: pickup.startsAt,
+              sourceEndsAt: pickup.endsAt,
+            },
+          }
+        : {}),
       ...(noticeProjection ? { noticeProjection } : {}),
-      ...(familyAnchor
+      ...(!override && familyAnchor
         ? {
             timing: {
               familyId: familyAnchor.familyId,
@@ -398,11 +483,11 @@ export function buildReviewedJpBannerCampaign(
   });
 
   return {
-    sourceKey: familyAnchor?.existingCampaign?.sourceKey ?? review.campaignKey,
-    ...(familyAnchor ? { eventId: familyAnchor.eventId } : {}),
+    sourceKey: familyContext?.existingCampaign?.sourceKey ?? review.campaignKey,
+    ...(familyContext?.eventId ? { eventId: familyContext.eventId } : {}),
     sourceRegion: "JP",
     name:
-      familyAnchor?.existingCampaign?.name ??
+      familyContext?.existingCampaign?.name ??
       review.campaignName ??
       article.title ??
       review.campaignKey,
@@ -422,9 +507,16 @@ export async function publishReviewedJpBannerCampaign(
 ) {
   await requireCuratorAuthorization(database, authorization);
   const review = reviewedJpBannerSchema.parse(rawReview);
+  const allowUnanchored = review.reviewedPickups.every((pickup) =>
+    Boolean(pickup.reviewedProjection),
+  );
   const familyAnchor =
     review.familyId !== null
-      ? await loadFamilyAnchorContext(database, review.familyId)
+      ? await loadFamilyAnchorContext(
+          database,
+          review.familyId,
+          allowUnanchored,
+        )
       : null;
   const campaign = buildReviewedJpBannerCampaign(
     article,

@@ -326,7 +326,24 @@ async function readPlan(
             (campaign.sourceRegion === "NA" ? "OFFICIAL" : "PROJECTED"))
       )
         issues.push("SOURCE_REGION_CONFLICT");
-      if (
+      if (pickup.reviewedProjection) {
+        if (
+          policy.mode !== "REVIEWED" ||
+          campaign.sourceRegion !== "JP" ||
+          !pickup.fields.includes("TIMING") ||
+          Boolean(pickup.timing) ||
+          Boolean(pickup.noticeProjection) ||
+          !z.iso
+            .datetime()
+            .safeParse(pickup.reviewedProjection.sourceStartsAt).success ||
+          !z.iso
+            .datetime()
+            .safeParse(pickup.reviewedProjection.sourceEndsAt).success ||
+          Date.parse(pickup.reviewedProjection.sourceEndsAt) <=
+            Date.parse(pickup.reviewedProjection.sourceStartsAt)
+        )
+          issues.push("REVIEWED_PROJECTION_REQUIRED");
+      } else if (
         standalone &&
         campaign.sourceRegion === "JP" &&
         pickup.fields.includes("TIMING")
@@ -1035,10 +1052,12 @@ export async function writeBannerImportRecords(
     sourceStartsAt:
       row.source.timing?.sourceStartsAt ??
       row.source.noticeProjection?.sourceStartsAt ??
+      row.source.reviewedProjection?.sourceStartsAt ??
       null,
     sourceEndsAt:
       row.source.timing?.sourceEndsAt ??
       row.source.noticeProjection?.sourceEndsAt ??
+      row.source.reviewedProjection?.sourceEndsAt ??
       null,
     appliedAnchorStartsAt: row.source.timing?.appliedAnchorStartsAt ?? null,
   }));
@@ -1078,6 +1097,9 @@ export async function writeBannerImportRecords(
               : {}),
             ...(row.source.noticeProjection
               ? { noticeProjection: row.source.noticeProjection }
+              : {}),
+            ...(row.source.reviewedProjection
+              ? { reviewedProjection: row.source.reviewedProjection }
               : {}),
             ...(typeof authorization !== "string"
               ? {

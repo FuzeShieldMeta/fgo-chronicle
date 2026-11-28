@@ -62,7 +62,7 @@ export const GLOBAL_BANNER_PUBLICATION_LIMITS = {
   automaticPolicyRevision: 2,
   maxDiscoveryPasses: 4,
   maxBindings: 100,
-  maxTargets: 1_000,
+  maxTargets: 5_000,
   maxIdentifierCharacters: 100,
   maxReviewBytes: 1_024 * 1_024,
   maxCatalogueBytes: 8 * 1_024 * 1_024,
