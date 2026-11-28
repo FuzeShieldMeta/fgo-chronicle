@@ -33,6 +33,7 @@ import {
   preferEnglishCampaignName,
   publisherCampaignTitleMatchesPickup,
   pickupIntroducesPublisherEvent,
+  pickupMatchesPublisherCampaign,
   weeklyJpCampaignLabel,
 } from "./banner-campaign";
 import {
@@ -528,7 +529,15 @@ export async function planJpSourceCampaigns(
         : undefined;
     const verifiedParent =
       parentNotice?.title &&
-      pickupIntroducesPublisherEvent(parentNotice.title, article.evidenceBlocks)
+      (pickupIntroducesPublisherEvent(
+        parentNotice.title,
+        article.evidenceBlocks,
+      ) ||
+        pickupMatchesPublisherCampaign(
+          parentNotice.title,
+          article.title,
+          article.evidenceBlocks,
+        ))
         ? parentNotice
         : undefined;
     if (

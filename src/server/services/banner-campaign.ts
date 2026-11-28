@@ -63,6 +63,48 @@ export function pickupIntroducesPublisherEvent(
   );
 }
 
+export function pickupMatchesPublisherCampaign(
+  campaignTitle: string,
+  pickupTitle: string | null | undefined,
+  blocks: readonly string[],
+) {
+  if (!campaignTitle.normalize("NFKC").includes("キャンペーン")) return false;
+  const campaignStem = publisherTitleStem(campaignTitle).replace(
+    /(?:開催|開幕)$/u,
+    "",
+  );
+  if (!campaignStem) return false;
+  if (pickupTitle && publisherCampaignTitleMatchesPickup(campaignTitle, pickupTitle))
+    return true;
+  for (const block of blocks) {
+    const normalizedBlock = block.normalize("NFKC").trim();
+    const match =
+      /^(?:期間限定\s*)?(?:『([^』]+)』|「([^「」]+)」)の(?:開催|開幕)を記念して/u.exec(
+        normalizedBlock,
+      );
+    const claim = match?.[1] ?? match?.[2];
+    if (!claim) continue;
+    const claimStem = publisherTitleStem(claim);
+    if (
+      claimStem.length >= 6 &&
+      (claimStem === campaignStem || campaignStem.includes(claimStem))
+    )
+      return true;
+  }
+  if (pickupTitle) {
+    const normalizedTitle = pickupTitle.normalize("NFKC");
+    for (const [, quoted] of normalizedTitle.matchAll(/「([^「」]+)」/gu)) {
+      const quotedStem = publisherTitleStem(quoted!);
+      if (quotedStem.length >= 6 && campaignStem.includes(quotedStem))
+        return true;
+    }
+    const anniversary = /(\d+)thanniversary/u.exec(campaignStem);
+    if (anniversary && normalizedTitle.includes(`${anniversary[1]}周年`))
+      return true;
+  }
+  return false;
+}
+
 export function weeklyJpCampaignLabel(title: string | undefined) {
   if (!title) return title;
   const match =

@@ -197,7 +197,9 @@ function jpAscensionAliases(evidence?: JpServantArticleEvidence) {
         !repeated ||
         (normalize(alias.name) !== normalize(repeated.name) &&
           normalize(alias.name) !==
-            normalize(`${repeated.name}(${base.name})`)) ||
+            normalize(`${repeated.name}(${base.name})`) &&
+          normalize(alias.name) !==
+            normalize(`${base.name}(${repeated.name})`)) ||
         references.some(
           ({ reference }) =>
             reference.rarity !== alias.rarity || !rarityLabelAgrees(reference),
@@ -205,6 +207,22 @@ function jpAscensionAliases(evidence?: JpServantArticleEvidence) {
       )
         continue;
       addAlias(alias.name, base);
+    }
+    for (const [claim, , baseName] of normalized.matchAll(
+      /「([^「」]+)」は[、,]?[^。「」]*「([^「」]+)」で排出されます。/gu,
+    )) {
+      const references = quotedJpServantReferences(claim, evidence.sourceUrl);
+      const [compound] = references.map(({ reference }) => reference);
+      if (
+        !compound ||
+        references.length !== 1 ||
+        !baseName ||
+        !rarityLabelAgrees(compound) ||
+        !normalize(compound.name).startsWith(`${normalize(baseName)}(`) ||
+        !normalize(compound.name).endsWith(")")
+      )
+        continue;
+      addAlias(compound.name, { ...compound, name: baseName });
     }
   }
   return aliases;
@@ -217,8 +235,12 @@ function compoundAscensionAlias(
 ) {
   const outerName = /^([^()]+)\([^()]+\)$/u.exec(name)?.[1];
   const candidates = aliases.get(name);
-  return outerName && !names.has(outerName) && candidates?.size === 1
-    ? candidates.values().next().value
+  const candidate =
+    outerName && candidates?.size === 1
+      ? candidates.values().next().value
+      : undefined;
+  return candidate && (!names.has(outerName!) || normalize(candidate.name) === outerName)
+    ? candidate
     : undefined;
 }
 

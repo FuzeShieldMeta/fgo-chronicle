@@ -68,9 +68,14 @@ export const JP_BANNER_INVENTORY_LIMITS = {
 const LIMITS = JP_BANNER_INVENTORY_LIMITS;
 function restrictedSummonTerms(title: string) {
   const normalized = title.normalize("NFKC");
-  return ["有償", "福袋", "デスティニーオーダー", "フレンドポイント"].filter(
-    (term) => normalized.includes(term),
-  );
+  return [
+    "有償",
+    "福袋",
+    "デスティニーオーダー",
+    "フレンドポイント",
+    "ビーストオーダー",
+    "確定召喚",
+  ].filter((term) => normalized.includes(term));
 }
 type IndexEntry = {
   sourceRecordId: string;
