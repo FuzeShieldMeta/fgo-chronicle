@@ -749,12 +749,11 @@ function pickupDeclarationAgrees(
     return false;
   const declaredKeys = new Set(declared.map(memberKey));
   const rosterKeys = new Set(members.map(memberKey));
-  const agrees =
+  return (
     declaredKeys.size === declared.length &&
     rosterKeys.size === members.length &&
-    [...declaredKeys].every((key) => rosterKeys.has(key));
-  return (
-    agrees && (declaredKeys.size === rosterKeys.size ? "COMPLETE" : "PARTIAL")
+    [...declaredKeys].every((key) => rosterKeys.has(key)) &&
+    "COMPLETE"
   );
 }
 
@@ -1353,7 +1352,9 @@ function summonFormatEvidence(
   const parsedNonOtherRanges = [
     ...new Set(
       periods
-        .filter((period) => period.issues.length === 0 && period.kind !== "OTHER")
+        .filter(
+          (period) => period.issues.length === 0 && period.kind !== "OTHER",
+        )
         .map((period) => normalize(period.rawPeriod)),
     ),
   ].sort((a, b) => b.length - a.length);
@@ -1364,7 +1365,7 @@ function summonFormatEvidence(
     return remaining;
   };
   const editorialStamp =
-    /^\((?:Added|Updated) on (?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?\)$/iu;
+    /^(?:\((?:Added|Updated|Fixed) on (?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?\)|\[(?:Added|Updated) on \d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(?:PST|PDT)(?:\s*\(GMT\s*-[78]\))?\])$/iu;
   const publisherUrlPattern =
     /https:\/\/webview\.fate-go\.us\/\d{4}\/[a-zA-Z0-9_-]+\/?/gu;
   const hasNamedOrIsoDate = (value: string) =>
@@ -1404,6 +1405,13 @@ function summonFormatEvidence(
   );
   const warningHeading =
     warningHeadings.length === 1 ? warningHeadings[0] : undefined;
+  const hasWarningHeading = nodes.some(
+    (node) =>
+      "parentNode" in node &&
+      node.parentNode === article &&
+      (hasClass(node, "summonInfo_title") ||
+        attribute(node, "id") === "summonInfo"),
+  );
   const warningBoxes = new Set(
     nodes.filter((node) => {
       if (!("parentNode" in node) || node.parentNode !== article) return false;
@@ -1412,6 +1420,17 @@ function summonFormatEvidence(
         order.get(node)! > order.get(warningHeading)! &&
         SUMMON_WARNING_BOX_CLASSES.some((className) =>
           hasClass(node, className),
+        )
+      )
+        return true;
+      if (
+        !hasWarningHeading &&
+        (hasClass(node, "attention_red") ||
+          SUMMON_WARNING_BOX_CLASSES.some((className) =>
+            hasClass(node, className),
+          )) &&
+        /^(?:About the Once a Day 1x Paid Saint Quartz Summon\s*:|Important:\s+About the "Guaranteed Summon" (?:Function|Feature)\s*:)/iu.test(
+          plainText(node).join(" "),
         )
       )
         return true;
@@ -1469,14 +1488,155 @@ function summonFormatEvidence(
     claimKeys.add(key);
     claims.push({ scope, kind, contentHash, nodeIndex });
   };
+  const ignoreScheduleClause = (
+    scope: SummonClaimScope,
+    kind: string,
+    clause: string,
+    node: Node,
+  ) => {
+    if (counterClauseCount >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims)
+      claimLimitExceeded = true;
+    else {
+      ignoredCounterClauses.set(
+        clause,
+        (ignoredCounterClauses.get(clause) ?? 0) + 1,
+      );
+      counterClauseCount++;
+    }
+    record(scope, kind, clause, node);
+  };
+  const dateNotice =
+    /^((?:Release Date|Date of Addition|Unlockable for Free From):) (.+)$/iu;
+  const ancillaryClock = (value: string) => {
+    const clock = RELEASE.exec(value);
+    return (
+      !!clock &&
+      clock[0] === value &&
+      !boundary(
+        clock.groups!.start!,
+        clock.groups!.startTime,
+        clock.groups!.startZone,
+      ).issue
+    );
+  };
+  const nonPickupDateClause = (
+    sentence: string,
+    scope: SummonClaimScope,
+    previous: string | undefined,
+  ) => {
+    const match = RELEASE.exec(sentence);
+    if (!match || !ancillaryClock(match[0])) return false;
+    const before = sentence.slice(0, match.index).replace(/^[-*]\s*/u, "");
+    const after = sentence.slice(match.index + match[0].length);
+    if (unresolvedCalendar(before + after)) return false;
+    return (
+      (before === "As of " &&
+        /^, Servants whose True Names are hidden will be referred to by their True Name\b[^.!?]*[.!]$/iu.test(
+          after,
+        )) ||
+      (/^The following Servant\(s\) will be added to Story Summon(?: and Friend Point Summon)? (?:on|at) $/iu.test(
+        before,
+      ) &&
+        /^(?: after the Pickup Summon ends)?[.!]$/iu.test(after)) ||
+      (/^The following Craft Essence\(s\) will (?:be removed from Story Summon(?: and added to Friend Point Summon)?|become available through Tutorial Summon) on $/iu.test(
+        before,
+      ) &&
+        /^[.!]$/u.test(after)) ||
+      (/^The following Craft Essence will be added to Story Summon when "[^"]+ Pickup Summon" ends on $/iu.test(
+        before,
+      ) &&
+        /^[.!]$/u.test(after)) ||
+      (before ===
+        "However, they will be available through this Summon until " &&
+        /^[.!]$/u.test(after) &&
+        /\bThe following Craft Essence\(s\) will be removed from Story Summon\b/iu.test(
+          previous ?? "",
+        ) &&
+        sections.length === 1 &&
+        boundary(
+          match.groups!.start!,
+          match.groups!.startTime,
+          match.groups!.startZone,
+        ).value === sections[0]?.endsAt) ||
+      (scope === "GENERAL_WARNING" &&
+        before === "Beginning on " &&
+        /^, once a day only you can expend one Paid Saint Quartz to perform a "1x Summon"\.$/iu.test(
+          after,
+        )) ||
+      (/^(?:Stage 3 and further Ascension will become possible|They will become eligible for Special Ascension) upon clearing .+ or after $/iu.test(
+        before,
+      ) &&
+        !/\b(?:pickup|summon|lineup)\b/iu.test(before) &&
+        /^[.!]$/u.test(after)) ||
+      (/^The Spirit Origin Release Quest for .+ can be unlocked .+, to be unlocked at $/iu.test(
+        before,
+      ) &&
+        !/\b(?:pickup|summon|lineup)\b/iu.test(before) &&
+        /^[.!]$/u.test(after)) ||
+      (before === "After " &&
+        /^, the conditions to unlock the Spirit Origin Release Quest for [^.!?]+ will change to raising [^.!?]+ to Stage 3 Ascension only\.$/iu.test(
+          after,
+        ))
+    );
+  };
   const declaredCounts: { servants: number; pickups: number }[] = [];
   let standardElevenSummon = false,
     freeQuartzAndTickets = false,
     contradictoryFormat = false;
   for (const node of nodes) {
-    if (!/^(?:p|h[1-6])$/u.test(node.nodeName)) continue;
+    const paragraph = /^(?:p|h[1-6])$/u.test(node.nodeName);
+    const bareCell =
+      node.nodeName === "td" &&
+      !walk(node).some(
+        (child) => child.nodeName === "p" || child.nodeName === "table",
+      );
+    if (!paragraph && !bareCell) continue;
     const scope = scopeFor(node);
     const nodeLines = plainText(node);
+    const nodeText = normalize(nodeLines.join(" "));
+    const releaseText = normalize(nodeLines.slice(0, 2).join(" "));
+    const datedNotice = dateNotice.exec(releaseText);
+    if (
+      datedNotice &&
+      ancillaryClock(datedNotice[2]!) &&
+      node.nodeName === "p" &&
+      scope === "ARTICLE" &&
+      "parentNode" in node &&
+      node.parentNode
+    ) {
+      const siblings = contentChildren(node.parentNode);
+      const previous = siblings[siblings.indexOf(node) - 1];
+      if (
+        previous?.nodeName === "p" &&
+        /\b(?:Rank Up Quests?|Trial Quests?|Interludes?)\b/iu.test(
+          plainText(previous).join(" "),
+        ) &&
+        !/\b(?:Pickup Summon|Pickup Lineup)\b/iu.test(
+          plainText(previous).join(" "),
+        )
+      )
+        ignoreScheduleClause(scope, "QUEST_RELEASE_CLOCK", releaseText, node);
+    }
+    const sentences = nodeText.split(/(?<=[.!?])\s+/u);
+    const linesAndSentences = [
+      nodeLines,
+      sentences,
+      ...nodeLines.map((line) => line.split(/(?<=[.!?])\s+/u)),
+    ];
+    const ancillaryClauses = new Set<string>();
+    for (const clauses of linesAndSentences)
+      for (const clause of clauses)
+        if (nonPickupDateClause(clause, scope, undefined))
+          ancillaryClauses.add(clause);
+    for (const clause of ancillaryClauses)
+      ignoreScheduleClause(scope, "NON_PICKUP_CLOCK", clause, node);
+    for (const [index, clause] of sentences.entries())
+      if (
+        !ancillaryClauses.has(clause) &&
+        nonPickupDateClause(clause, scope, sentences[index - 1])
+      )
+        ignoreScheduleClause(scope, "NON_PICKUP_CLOCK", clause, node);
+    if (!paragraph) continue;
     const stampLines = nodeLines.filter((line) => editorialStamp.test(line));
     if (stampLines.length) {
       const remainder = normalize(
@@ -1486,31 +1646,58 @@ function summonFormatEvidence(
       );
       const harmlessStampParagraph =
         remainder.length === 0 ||
-        ((/^(?:Maintenance scheduled for\b.*\bwill overlap with the Summon Period\b|There will be a scheduled maintenance\b)/iu.test(
+        ((/^(?:(?:The )?Maintenance scheduled for\b.*\bwill overlap with the Summon Period\b|There will be a scheduled maintenance\b)/iu.test(
           remainder,
         ) ||
+          (/^(?:A )?Servant Rank Up Quests?\b/iu.test(remainder) &&
+            !/\b(?:Pickup Summon|Pickup Lineup)\b/iu.test(remainder)) ||
           /\b(?:will also be ongoing|Please see the articles linked below|For (?:further )?information about)\b/iu.test(
             remainder,
           )) &&
           !unresolvedCalendar(remainder));
-      if (harmlessStampParagraph) {
-        for (const stamp of stampLines) {
-          if (counterClauseCount >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims)
-            claimLimitExceeded = true;
-          else {
-            ignoredCounterClauses.set(
-              stamp,
-              (ignoredCounterClauses.get(stamp) ?? 0) + 1,
-            );
-            counterClauseCount++;
-          }
-          record(scope, "EDITORIAL_STAMP", stamp, node);
-        }
+      for (const stamp of stampLines) {
+        const previousLine = nodeLines[nodeLines.indexOf(stamp) - 1] ?? "";
+        if (
+          harmlessStampParagraph ||
+          (/^[-*]\s*The "Spirit Origin Release Quest" for .+ can be unlocked\b/iu.test(
+            previousLine,
+          ) &&
+            !/\b(?:Pickup|Summon|Lineup)\b/iu.test(previousLine) &&
+            !unresolvedCalendar(remainder))
+        )
+          ignoreScheduleClause(scope, "EDITORIAL_STAMP", stamp, node);
       }
     }
-    for (const sentence of normalize(nodeLines.join(" ")).split(
-      /(?<=[.!?])\s+/u,
-    )) {
+    const ascensionUnlockStamp =
+      /^\[(?:Until|After)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(?:PST|PDT)\s*\(GMT\s*-[78]\)\]$/iu;
+    const ascensionStampLines = nodeLines.filter((line) =>
+      ascensionUnlockStamp.test(normalize(line)),
+    );
+    if (ascensionStampLines.length) {
+      const remainder = normalize(
+        withoutParsedPeriods(
+          nodeLines
+            .filter((line) => !ascensionUnlockStamp.test(normalize(line)))
+            .join(" "),
+        ).replace(publisherUrlPattern, ""),
+      );
+      if (
+        /\b(?:Spirit Origin Release Quest|Sealed Saint Graphs?|Stage 3 and Further Ascension)\b/iu.test(
+          nodeText,
+        ) &&
+        !/\b(?:Pickup|Summon Period|Lineup|Daily)\b/iu.test(nodeText) &&
+        !unresolvedCalendar(remainder)
+      ) {
+        for (const stampLine of ascensionStampLines)
+          ignoreScheduleClause(
+            scope,
+            "ASCENSION_UNLOCK_STAMP",
+            normalize(stampLine),
+            node,
+          );
+      }
+    }
+    for (const sentence of sentences) {
       if (sentence.length > LIMITS.maxContextCharacters) {
         if (
           /\b(?:summon|pickup|servants?|quartz|tickets?)\b|\d{1,2}:\d{2}/iu.test(
@@ -1563,26 +1750,13 @@ function summonFormatEvidence(
         !hasCalendarDate(sentence) &&
         !hasScheduleClaim(sentence) &&
         !negative.test(sentence);
-      if (
-        scope === "GENERAL_WARNING" &&
-        (counterClock || generalCounterPolicy)
-      ) {
-        if (counterClauseCount >= GLOBAL_SUMMON_SECTION_LIMITS.maxFormatClaims)
-          claimLimitExceeded = true;
-        else {
-          ignoredCounterClauses.set(
-            sentence,
-            (ignoredCounterClauses.get(sentence) ?? 0) + 1,
-          );
-          counterClauseCount++;
-        }
-        record(
+      if (scope === "GENERAL_WARNING" && (counterClock || generalCounterPolicy))
+        ignoreScheduleClause(
           scope,
           counterClock ? "COUNTER_CLOCK" : "COUNTER_POLICY",
           sentence,
           node,
         );
-      }
       if (scope === "PICKUP" || scope === "UNRESOLVED") continue;
       if (
         !negative.test(sentence) &&
