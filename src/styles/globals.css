@@ -3755,8 +3755,6 @@ button {
   bottom: 0;
   pointer-events: none;
   background: color-mix(in srgb, var(--md-primary) 9%, transparent);
-  border-inline: 1px dashed
-    color-mix(in srgb, var(--md-primary) 48%, transparent);
 }
 
 .timeline-availability-rail-segment {
