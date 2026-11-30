@@ -126,6 +126,34 @@ export function nonRosterPeriodReason(
     return "CORROBORATED_PICKUP_EXTENSION" as const;
   if (isJpSummonMaintenanceNotice(text))
     return "MAINTENANCE_OVERLAP_NOTICE" as const;
+  if (inspection?.schedule.recurringSchedule?.scope === "CLASS_ROTATION") {
+    if (
+      /^召喚画面では現在の日程にあわせて黄色い文字で「[^」]+」と確定召喚の期間が表示されますが、この期間に召喚をおこなった回数は、全\d+回開催される同名ピックアップ召喚に引き継がれます。そのため、全\d+回の開催期間中の召喚回数の合算が330回になった際に確定召喚がおこなわれます。$/u.test(
+        text,
+      )
+    )
+      return "RECURRING_COUNTER_EXAMPLE" as const;
+    const otherSummon =
+      /^本召喚でピックアップされる以下のサーヴァントは、\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}[~〜]\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}までの期間で開催している『([^』]+ピックアップ召喚)』の排出対象となります。/u.exec(
+        text,
+      );
+    if (
+      otherSummon &&
+      !normalizeClaim(inspection.title ?? "").includes(otherSummon[1]!) &&
+      !pickupDateChange.test(text) &&
+      !/\d+(?:年|月|日|:\d)/u.test(text.slice(otherSummon[0].length))
+    )
+      return "OTHER_SUMMON_POOL_NOTICE" as const;
+    const friendPointPool =
+      /※下記のサーヴァントは通常のフレンドポイント召喚および\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}[~〜]\d{1,2}月\d{1,2}日\([月火水木金土日]\)\d{1,2}:\d{2}まで開催中の期間限定フレンドポイント召喚からは排出されませんのでご注意ください。/u;
+    if (
+      text.startsWith("◆サーヴァントに関するご注意◆") &&
+      friendPointPool.test(text) &&
+      !pickupDateChange.test(text) &&
+      !/\d+(?:年|月|日|:\d)/u.test(text.replace(friendPointPool, ""))
+    )
+      return "FRIEND_POINT_POOL_NOTICE" as const;
+  }
   if (
     /\d+種類の召喚が期間毎に切り替わり/u.test(text) &&
     !/\d+(?:年|月|日|[:：])/u.test(text)
@@ -192,13 +220,13 @@ export function completeJpHtmlPickupWindows(inspection: Inspection) {
     ) &&
     Boolean(
       envelope &&
-        !envelope.issues.length &&
-        envelope.startsAt &&
-        envelope.endsAt &&
-        sectionStarts.length === sections.length &&
-        sectionEnds.length === sections.length &&
-        sectionStarts[0] === envelope.startsAt &&
-        sectionEnds.at(-1) === envelope.endsAt,
+      !envelope.issues.length &&
+      envelope.startsAt &&
+      envelope.endsAt &&
+      sectionStarts.length === sections.length &&
+      sectionEnds.length === sections.length &&
+      sectionStarts[0] === envelope.startsAt &&
+      sectionEnds.at(-1) === envelope.endsAt,
     );
   if (
     (!hasMatchingCount && !spansSingleEnvelope) ||
@@ -252,6 +280,53 @@ export function completeJpRecurringPickupSections(inspection: Inspection) {
     )
     ? sections
     : null;
+}
+
+export function jpClassRotationEvidenceHash(inspection: Inspection) {
+  const schedule = inspection.schedule.recurringSchedule;
+  const { sections, issues } = inspection.htmlPickupSections;
+  if (
+    schedule?.scope !== "CLASS_ROTATION" ||
+    inspection.kind !== "SUMMON_CONTENT" ||
+    !sections.length ||
+    issues.length ||
+    sections.some(
+      (section) =>
+        section.period !== null ||
+        section.issues.length !== 1 ||
+        section.issues[0] !== "CLASS_ROTATION_PICKUP_DATES_UNBOUND" ||
+        !section.names.length ||
+        section.names.some(
+          ({ identityStatus }) => identityStatus !== "MATCHED",
+        ),
+    ) ||
+    inspection.schedule.scheduleImageCandidates.length ||
+    inspection.schedule.unparsedPeriods.some(
+      ({ context }) => !nonRosterPeriodReason(context, inspection),
+    ) ||
+    inspection.schedule.periods.some(
+      (period) =>
+        period.scope !== "OTHER_PERIOD" &&
+        !nonRosterPeriodReason(period.context, inspection) &&
+        !schedule.windows.some(
+          (window) =>
+            period.startsAt === window.startsAt &&
+            period.endsAt === window.endsAt,
+        ),
+    )
+  )
+    return null;
+  return sha256Json({
+    articleContentHash: inspection.contentHash,
+    schedule,
+    sections: sections.map(({ evidenceHash, names }) => ({
+      evidenceHash,
+      members: names.map(({ catalogueIdentity }) => ({
+        servantId: catalogueIdentity?.servantId,
+        catalogueContentHash: catalogueIdentity?.contentHash,
+      })),
+    })),
+  });
 }
 
 export function jpHtmlPickupServantCountMismatch(
@@ -566,6 +641,7 @@ export const jpBannerCampaignReviewSchema = z
             articleContentHash: evidenceHash,
             periodEvidenceHash: evidenceHash,
             sectionId: identifier.optional(),
+            classRotationEvidenceHash: evidenceHash.optional(),
             targetId: identifier.optional(),
             fields: bannerImportFieldSelectionSchema.optional(),
             completeRoster: z.boolean(),
@@ -621,7 +697,27 @@ export function prepareJpBannerCampaign(
         issues.push("SOURCE_COLLECTION_INCOMPLETE");
       if (article?.contentHash !== selection.articleContentHash)
         issues.push("ARTICLE_EVIDENCE_CHANGED");
-      issues.push(...jpBannerRosterSourceIssues(article));
+      const reviewedClassRotation = Boolean(
+        article &&
+        section &&
+        projectsTiming &&
+        fields.includes("ROSTER") &&
+        selection.classRotationEvidenceHash &&
+        selection.classRotationEvidenceHash ===
+          jpClassRotationEvidenceHash(article),
+      );
+      if (selection.classRotationEvidenceHash && !reviewedClassRotation)
+        issues.push("CLASS_ROTATION_EVIDENCE_CHANGED");
+      const rotationHolds = [
+        "ROTATING_PICKUP_SCHEDULE_UNSUPPORTED",
+        "ROTATING_SUMMON_COUNTER_CARRYOVER_UNSUPPORTED",
+        "CLASS_ROTATION_PICKUP_DATES_UNBOUND",
+      ];
+      const unresolvedRotationHold = (issue: string) =>
+        !reviewedClassRotation || !rotationHolds.includes(issue);
+      issues.push(
+        ...jpBannerRosterSourceIssues(article).filter(unresolvedRotationHold),
+      );
       const period = selection.sectionId
         ? section?.period
         : article?.schedule.periods.find(
@@ -645,14 +741,16 @@ export function prepareJpBannerCampaign(
         fields.includes("ROSTER") &&
         article &&
         section &&
-        completeJpRecurringPickupSections(article)?.includes(section)
+        (reviewedClassRotation ||
+          completeJpRecurringPickupSections(article)?.includes(section))
           ? article.schedule.recurringSchedule
           : null;
       if (fields.includes("ROSTER"))
         issues.push(
           ...rosterIssues.filter(
             (issue) =>
-              !recurring || issue !== "RECURRING_PICKUP_REQUIRES_LINEUPS",
+              unresolvedRotationHold(issue) &&
+              (!recurring || issue !== "RECURRING_PICKUP_REQUIRES_LINEUPS"),
           ),
         );
       if (

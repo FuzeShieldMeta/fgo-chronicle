@@ -555,7 +555,7 @@ export function planBannerPickupImport(
         !sameFamily &&
         !sameRoster &&
         !target.summonLineups.length &&
-        !source.lineupWindows &&
+        (!windows || policy.mode === "REVIEWED") &&
         !source.counterpartSourceKey &&
         source.campaignKey &&
         owner?.campaignKey &&
@@ -587,8 +587,11 @@ export function planBannerPickupImport(
         (effective.startsAt.getTime() > Date.parse(values.endsAt) ||
           effective.endsAt.getTime() < Date.parse(values.startsAt) ||
           (distinctCampaign &&
-            effective.startsAt.toISOString() !== values.startsAt &&
-            effective.endsAt.toISOString() !== values.endsAt))
+            (windows ?? [values]).every(
+              (window) =>
+                effective.startsAt.toISOString() !== window.startsAt &&
+                effective.endsAt?.toISOString() !== window.endsAt,
+            )))
       )
         return false;
       const overlaps =
