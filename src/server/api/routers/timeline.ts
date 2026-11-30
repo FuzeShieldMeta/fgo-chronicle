@@ -203,7 +203,13 @@ const bannerSelect = {
   },
   _count: { select: { summonLineups: true } },
   summonLineups: {
-    select: { id: true, sourceKey: true, startsAt: true, endsAt: true },
+    select: {
+      id: true,
+      sourceKey: true,
+      startsAt: true,
+      endsAt: true,
+      featured: { select: { servantId: true } },
+    },
     orderBy: { startsAt: "asc" },
   },
   dateOverlay: publicBannerDateOverlaySelect,
@@ -758,6 +764,9 @@ async function queryTimelineList(
             : null;
         return {
           ...effectiveBanner(banner),
+          lineupOffset:
+            (banner.dateOverlay?.startsAt ?? banner.startsAt).getTime() -
+            banner.startsAt.getTime(),
           campaignName: visible?.name ?? null,
           campaignKey: visible?.key ?? null,
           usesPublisherLineups: Boolean(
@@ -788,6 +797,7 @@ async function queryTimelineList(
           sourceIdentities: _identities,
           _count: _counts,
           summonLineups,
+          lineupOffset,
           usesPublisherLineups,
           campaignKey,
           ...banner
@@ -796,6 +806,14 @@ async function queryTimelineList(
             withServantThumbnail(servant),
           );
           const name = publicBannerLabel(banner, featuredServants);
+          const planLineups = summonLineups?.map((lineup) => ({
+            sourceKey: lineup.sourceKey,
+            startsAt: new Date(lineup.startsAt.getTime() + lineupOffset),
+            endsAt: lineup.endsAt
+              ? new Date(lineup.endsAt.getTime() + lineupOffset)
+              : null,
+            servantIds: lineup.featured.map(({ servantId }) => servantId),
+          }));
           const base = {
             ...banner,
             name,
@@ -813,9 +831,10 @@ async function queryTimelineList(
             kind: "BANNER" as const,
             category: "SUMMONING_CAMPAIGN" as const,
             confidence: null,
+            ...(planLineups?.length ? { planLineups } : {}),
           };
           if (!usesPublisherLineups) return [base];
-          return summonLineups.flatMap((lineup) => {
+          return summonLineups.flatMap((lineup, index) => {
             if (
               !lineup.endsAt ||
               (!campaignKey && !overlapsRange(lineup, input.from, input.to))
@@ -824,6 +843,7 @@ async function queryTimelineList(
             return [
               {
                 ...base,
+                planLineups: [planLineups[index]!],
                 lineupId: lineup.id,
                 key: `banner:${banner.id}:${lineup.id}`,
                 campaignKey: campaignKey
@@ -947,7 +967,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v10"],
+  ["timeline-list-v11"],
   publicTimelineCacheOptions,
 );
 
@@ -961,7 +981,7 @@ const cachedIncomePayload = unstable_cache(
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineWindow(db, input)),
-  ["timeline-window-v12"],
+  ["timeline-window-v13"],
   publicTimelineCacheOptions,
 );
 

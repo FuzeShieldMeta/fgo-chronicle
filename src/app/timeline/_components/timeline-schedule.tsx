@@ -2,6 +2,8 @@
 import {
   campaignContainsEntry,
   campaignEntryKeys,
+  isSummonPickupAvailable,
+  unavailablePlannedSessionIds,
   pickupDayRange,
 } from "../_lib/banner-campaign";
 import {
@@ -70,7 +72,10 @@ import {
 } from "./timeline-settings";
 import { PlannerSyncConflictDialog } from "~/app/timeline/_components/planner-sync-conflict-dialog";
 import { usePlannerStateSync } from "~/app/timeline/_components/use-planner-state-sync";
-import { useForecastHistory } from "./use-forecast-history";
+import {
+  useForecastHistory,
+  useHistoricalPickupAvailability,
+} from "./use-forecast-history";
 import { useServantDetails } from "./use-servant-details";
 import {
   buildIncomeLedger,
@@ -611,15 +616,6 @@ function TimelineScheduleContent({
       }),
     [playerProfile, rewardPreferences, summonSessions],
   );
-  const summonSessionsByDay = useMemo(() => {
-    const sessionsByDay = new Map<string, SummonSession[]>();
-    for (const session of summonSessions) {
-      const daySessions = sessionsByDay.get(session.day);
-      if (daySessions) daySessions.push(session);
-      else sessionsByDay.set(session.day, [session]);
-    }
-    return sessionsByDay;
-  }, [summonSessions]);
   const plannerSync = usePlannerStateSync({
     userId: user?.id ?? null,
     localReady: localPlannerReady,
@@ -647,13 +643,55 @@ function TimelineScheduleContent({
     ? (pendingWindowIndexes[0] ?? null)
     : null;
   const entries = loadedTimeline.entries;
+  const pickups = useMemo(
+    () => entries.filter((entry) => entry.kind === "BANNER"),
+    [entries],
+  );
+  const pickupHistory = useHistoricalPickupAvailability(
+    summonSessions,
+    playerProfile?.snapshot.effectiveDate,
+    scheduleStartDay,
+    calendar.timeZone,
+  );
+  const unavailableSessionIds = useMemo(
+    () =>
+      new Set([
+        ...pickupHistory.unavailableIds,
+        ...unavailablePlannedSessionIds(summonSessions, pickups, {
+          fromDay: scheduleStartDay,
+          throughDay: loadedTimeline.throughDay,
+          timeZone: calendar.timeZone,
+        }),
+      ]),
+    [
+      calendar.timeZone,
+      loadedTimeline.throughDay,
+      pickupHistory.unavailableIds,
+      pickups,
+      scheduleStartDay,
+      summonSessions,
+    ],
+  );
+  const forecastSessions = useMemo(
+    () => summonSessions.filter(({ id }) => !unavailableSessionIds.has(id)),
+    [summonSessions, unavailableSessionIds],
+  );
+  const forecastSessionsByDay = useMemo(() => {
+    const sessionsByDay = new Map<string, SummonSession[]>();
+    for (const session of forecastSessions) {
+      const daySessions = sessionsByDay.get(session.day);
+      if (daySessions) daySessions.push(session);
+      else sessionsByDay.set(session.day, [session]);
+    }
+    return sessionsByDay;
+  }, [forecastSessions]);
   const forecastHistory = useForecastHistory(
     playerProfile?.snapshot.effectiveDate,
     calendar.today,
     loadedTimeline.incomeContributions,
   );
   const incomeContributions = forecastHistory.income;
-  const forecastReady = forecastHistory.ready;
+  const forecastReady = forecastHistory.ready && pickupHistory.ready;
   const rewardChoices = useRewardChoiceDetails(
     Object.keys(rewardPreferences.includedByRewardId),
   );
@@ -911,7 +949,7 @@ function TimelineScheduleContent({
           calendar.timeZone,
           rewardPreferences,
           catalogue,
-          summonSessions,
+          forecastSessions,
         )
       : new Map<string, IncomeLedgerCell>();
 
@@ -923,7 +961,7 @@ function TimelineScheduleContent({
     incomeContributions,
     playerProfile,
     rewardPreferences,
-    summonSessions,
+    forecastSessions,
     loadedTimeline.throughDay,
     forecastReady,
   ]);
@@ -933,14 +971,14 @@ function TimelineScheduleContent({
       buildPlannerChangeMarkers({
         ledgerCells: view.incomeCells,
         preferences: rewardPreferences,
-        sessions: summonSessions,
+        sessions: forecastSessions,
         timeZone: calendar.timeZone,
         rewardDetails: rewardChoices.items,
       }),
     [
       view.incomeCells,
       rewardPreferences,
-      summonSessions,
+      forecastSessions,
       calendar.timeZone,
       rewardChoices.items,
     ],
@@ -1101,10 +1139,24 @@ function TimelineScheduleContent({
   }
 
   function copySummonSession(sessionId: string) {
+    const session = summonSessions.find(({ id }) => id === sessionId);
+    if (
+      !session ||
+      !isSummonPickupAvailable(session, pickups, calendar.timeZone)
+    )
+      return "This plan can only be duplicated while its pickup and target are available on this date.";
     persistSummonSessions(duplicateSummonSession(summonSessions, sessionId));
   }
 
   function changeSummonSessionDay(sessionId: string, day: string) {
+    const session = summonSessions.find(({ id }) => id === sessionId);
+    if (day < view.days[0]! || day > loadedTimeline.throughDay)
+      return "Choose a date in the loaded timeline.";
+    if (
+      !session ||
+      !isSummonPickupAvailable({ ...session, day }, pickups, calendar.timeZone)
+    )
+      return "The pickup or target is unavailable on that date.";
     persistSummonSessions(moveSummonSession(summonSessions, sessionId, day));
   }
 
@@ -1375,7 +1427,7 @@ function TimelineScheduleContent({
       })
     : [];
   const selectedDaySessions = selectedDay
-    ? (summonSessionsByDay.get(selectedDay) ?? [])
+    ? summonSessions.filter(({ day }) => day === selectedDay)
     : [];
   const selectedDayBalances =
     selectedDay && forecastReady
@@ -1391,7 +1443,7 @@ function TimelineScheduleContent({
       selectedDay && forecastReady
         ? summonSessionBalances({
             cells: view.incomeCells,
-            sessions: summonSessions,
+            sessions: forecastSessions,
             profile: playerProfile,
             fromDay: calendar.today,
             throughDay: selectedDay,
@@ -1401,7 +1453,7 @@ function TimelineScheduleContent({
       selectedDay,
       forecastReady,
       view.incomeCells,
-      summonSessions,
+      forecastSessions,
       playerProfile,
       calendar.today,
     ],
@@ -1417,7 +1469,7 @@ function TimelineScheduleContent({
             selectedDay,
             spending,
             excludedSessionId
-              ? summonSessions.find(
+              ? forecastSessions.find(
                   (session) => session.id === excludedSessionId,
                 )
               : undefined,
@@ -1473,19 +1525,26 @@ function TimelineScheduleContent({
                 ? "timeline-account-heading"
                 : "timeline-details-heading";
 
+  const historyFailed = forecastHistory.failed || pickupHistory.failed;
   const forecastHistoryMessage = (
     <div
       className="timeline-preference-notice"
-      role={forecastHistory.failed ? "alert" : "status"}
+      role={historyFailed ? "alert" : "status"}
     >
       <span>
-        {forecastHistory.failed
-          ? "Earlier income could not load. Forecast balances are unavailable. Retry or update your balances."
-          : "Loading income since your saved balance date…"}
+        {historyFailed
+          ? "Earlier forecast data could not load. Retry or update your balances."
+          : "Loading forecast data since your saved balance date…"}
       </span>
-      {forecastHistory.failed ? (
-        <button type="button" onClick={forecastHistory.retry}>
-          Retry income
+      {historyFailed ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (forecastHistory.failed) forecastHistory.retry();
+            if (pickupHistory.failed) pickupHistory.retry();
+          }}
+        >
+          Retry
         </button>
       ) : null}
     </div>
@@ -1802,7 +1861,7 @@ function TimelineScheduleContent({
               <DateAxisTrack
                 days={view.days}
                 dayLabels={dayLabels}
-                summonSessionsByDay={summonSessionsByDay}
+                summonSessionsByDay={forecastSessionsByDay}
                 dayMarkers={changeMarkers.days}
                 selectedDay={selectedDay}
                 isChoosingSummonDate={isChoosingSummonDate}
@@ -1902,6 +1961,7 @@ function TimelineScheduleContent({
           ) : changesPanelOpen ? (
             <PlannerChangesDetails
               sessions={summonSessions}
+              unavailableSessionIds={unavailableSessionIds}
               preferences={rewardPreferences}
               rewards={rewardChoices.items}
               servants={planServants.items}
@@ -1975,6 +2035,7 @@ function TimelineScheduleContent({
               banners={selectedDayBanners}
               balances={selectedDayBalances}
               sessions={selectedDaySessions}
+              unavailableSessionIds={unavailableSessionIds}
               initialBannerId={selectedDayBannerId}
               initialServantId={selectedDayServantId}
               initialSessionId={selectedDaySessionId}

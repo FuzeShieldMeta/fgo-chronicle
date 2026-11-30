@@ -53,6 +53,8 @@ export function SummonPlanPanel({
   onSave,
   earliestAffordableDay,
   editingSession = null,
+  availabilityError = null,
+  originalCostIncluded = true,
 }: {
   day: string;
   banner: SummonPlanBanner | null;
@@ -63,10 +65,12 @@ export function SummonPlanPanel({
   onSave: (session: SummonSession) => void;
   earliestAffordableDay?: string | null;
   editingSession?: SummonSession | null;
+  availabilityError?: string | null;
+  originalCostIncluded?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
   const previewBalances = useMemo(() => {
-    if (!editingSession) return balances;
+    if (!editingSession || !originalCostIncluded) return balances;
     const originalCost = calculateSummonCost({
       ...editingSession.spending,
       startingBonusCount: editingSession.startingBonusCount,
@@ -81,7 +85,7 @@ export function SummonPlanPanel({
       SAINT_QUARTZ_FRAGMENT:
         balances.SAINT_QUARTZ_FRAGMENT + originalCost.fragmentsConverted,
     };
-  }, [balances, editingSession]);
+  }, [balances, editingSession, originalCostIncluded]);
   const cost = useMemo(() => {
     try {
       const withoutFragments = calculateSummonCost({
@@ -124,6 +128,7 @@ export function SummonPlanPanel({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (availabilityError) return;
     if (!banner || !target) {
       setError("Select a summoning campaign and target Servant.");
       return;
@@ -363,14 +368,14 @@ export function SummonPlanPanel({
         </p>
       )}
 
-      {error ? (
+      {(availabilityError ?? error) ? (
         <p className="timeline-form-error" role="alert">
-          {error}
+          {availabilityError ?? error}
         </p>
       ) : null}
 
       <div className="timeline-form-actions">
-        <button type="submit">
+        <button type="submit" disabled={Boolean(availabilityError)}>
           {editingSession ? "Update plan" : "Save plan"}
         </button>
       </div>

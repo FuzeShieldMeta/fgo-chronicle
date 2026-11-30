@@ -1,6 +1,7 @@
 import type { RouterOutputs } from "~/trpc/react";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import { calendarDayKey } from "./schedule-layout";
+import type { SummonSession } from "./summon-session";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 export type CampaignPickup = Extract<TimelineEntry, { kind: "BANNER" }>;
@@ -38,6 +39,69 @@ export function pickupPlanningDay(
   const earliest = start > today ? start : today;
   const latest = end < endDay ? end : endDay;
   return earliest <= latest ? earliest : null;
+}
+
+export function pickupIncludesDay(
+  pickup: Parameters<typeof pickupDayRange>[0],
+  day: string,
+  timeZone: string,
+) {
+  const { start, end } = pickupDayRange(pickup, timeZone);
+  return day >= start && day <= end;
+}
+
+export function isSummonPickupAvailable(
+  session: Pick<SummonSession, "banner" | "target" | "day">,
+  pickups: readonly CampaignPickup[],
+  timeZone: string,
+) {
+  const target = session.target.servantId;
+  const usesBannerKey =
+    session.banner.lineupKey === `banner:${session.banner.id}`;
+  return pickups.some((pickup) => {
+    if (pickup.id !== session.banner.id || pickup.campaignAggregate)
+      return false;
+    if (pickup.planLineups?.length) {
+      return pickup.planLineups.some(
+        (lineup) =>
+          (usesBannerKey || lineup.sourceKey === session.banner.lineupKey) &&
+          pickupIncludesDay(
+            { ...lineup, startsAtPrecision: "EXACT", endsAtPrecision: "EXACT" },
+            session.day,
+            timeZone,
+          ) &&
+          (target === null || lineup.servantIds.includes(target)),
+      );
+    }
+    return (
+      usesBannerKey &&
+      pickupIncludesDay(pickup, session.day, timeZone) &&
+      (target === null ||
+        pickup.featuredServants?.some(({ id }) => id === target))
+    );
+  });
+}
+
+export function unavailablePlannedSessionIds(
+  sessions: readonly SummonSession[],
+  pickups: readonly CampaignPickup[],
+  {
+    fromDay,
+    throughDay,
+    timeZone,
+  }: { fromDay: string; throughDay: string; timeZone: string },
+) {
+  const unavailable = new Set<string>();
+  for (const session of sessions) {
+    if (
+      session.status === "PLANNED" &&
+      session.day >= fromDay &&
+      session.day <= throughDay &&
+      !isSummonPickupAvailable(session, pickups, timeZone)
+    )
+      unavailable.add(session.id);
+  }
+  return unavailable;
 }
 
 export type AvailabilityAction = "hover" | "leave" | "focus" | "blur" | "pin";

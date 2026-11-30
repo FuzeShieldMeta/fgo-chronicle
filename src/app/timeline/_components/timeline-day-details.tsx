@@ -19,7 +19,7 @@ import {
   standardSummonRateEvidenceUrl,
 } from "~/app/timeline/_lib/summon-rate";
 import type { SummonSession } from "~/app/timeline/_lib/summon-session";
-import { calendarDayKey } from "~/app/timeline/_lib/schedule-layout";
+import { pickupIncludesDay } from "../_lib/banner-campaign";
 import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
 import { api } from "~/trpc/react";
 
@@ -58,6 +58,7 @@ export function TimelineDayDetails({
   initialServantId,
   initialSessionId,
   sessionBalances,
+  unavailableSessionIds,
   onSave,
   onUpdate,
   onDuplicate,
@@ -79,8 +80,9 @@ export function TimelineDayDetails({
   sessionBalances?: ReturnType<typeof summonSessionBalances>;
   onSave: (session: SummonSession) => void;
   onUpdate: (session: SummonSession) => void;
-  onDuplicate: (sessionId: string) => void;
-  onMove: (sessionId: string, day: string) => void;
+  unavailableSessionIds?: ReadonlySet<string>;
+  onDuplicate: (sessionId: string) => string | void;
+  onMove: (sessionId: string, day: string) => string | void;
   onDelete: (sessionId: string) => void;
   findAffordableDay?: (
     spending: SummonPlanSpending,
@@ -137,6 +139,9 @@ export function TimelineDayDetails({
     initialSession ? spendingForSession(initialSession) : initialSpending,
   );
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [sessionActionError, setSessionActionError] = useState<string | null>(
+    null,
+  );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(
     initialSessionId ?? null,
@@ -162,27 +167,35 @@ export function TimelineDayDetails({
     Boolean(selectedBannerId) && !data && !details.isError;
   const bannerFeatured = data?.featured ?? [];
   const lineups = data?.summonLineups ?? [];
-  const activeLineups = lineups.filter((lineup) => {
-    const starts = calendarDayKey(lineup.startsAt, "EXACT", timeZone);
-    const ends = lineup.endsAt
-      ? calendarDayKey(lineup.endsAt, "EXACT", timeZone)
-      : starts;
-    return day >= starts && day <= ends;
-  });
+  const activeLineups = lineups.filter((lineup) =>
+    pickupIncludesDay(
+      { ...lineup, startsAtPrecision: "EXACT", endsAtPrecision: "EXACT" },
+      day,
+      timeZone,
+    ),
+  );
+  const savedLineupKey =
+    editingSession?.banner.id === selectedBannerId
+      ? editingSession.banner.lineupKey
+      : undefined;
+  const hasSavedLineup = Boolean(
+    savedLineupKey && savedLineupKey !== `banner:${selectedBannerId}`,
+  );
+  const savedLineupMissing =
+    hasSavedLineup &&
+    !activeLineups.some(({ sourceKey }) => sourceKey === savedLineupKey);
   const selectedLineup =
     activeLineups.find((lineup) => lineup.id === selectedLineupId) ??
-    activeLineups.find(
-      (lineup) => lineup.sourceKey === editingSession?.banner.lineupKey,
-    ) ??
-    activeLineups.find((lineup) =>
-      lineup.featured.some(
-        ({ servant }) => String(servant.id) === selectedServantId,
-      ),
-    ) ??
-    activeLineups[0];
-  const featured = selectedLineup?.featured.length
-    ? selectedLineup.featured
-    : bannerFeatured;
+    (savedLineupMissing
+      ? undefined
+      : (activeLineups.find(({ sourceKey }) => sourceKey === savedLineupKey) ??
+        activeLineups.find((lineup) =>
+          lineup.featured.some(
+            ({ servant }) => String(servant.id) === selectedServantId,
+          ),
+        ) ??
+        activeLineups[0]));
+  const featured = selectedLineup?.featured ?? bannerFeatured;
   const matchedFeatured = featured.find(
     ({ servant }) => String(servant.id) === selectedServantId,
   );
@@ -197,19 +210,25 @@ export function TimelineDayDetails({
     !selectedBanner &&
     editingSession.banner.id === selectedBannerId,
   );
-  const effectiveBanner =
-    selectedBanner ??
-    (savedBannerIsOutsideSchedule ? editingSession?.banner : undefined);
-  const effectiveLineupKey = savedBannerIsOutsideSchedule
-    ? editingSession?.banner.lineupKey
-    : (selectedLineup?.sourceKey ??
-      (effectiveBanner ? `banner:${effectiveBanner.id}` : undefined));
   const targetName = selectedServant?.name ?? customTargetName.trim();
   const targetServantId =
     selectedServant?.id ??
     (selectedServantId && Number.isSafeInteger(Number(selectedServantId))
       ? Number(selectedServantId)
       : null);
+  const availabilityError =
+    !selectedBanner && selectedBannerId
+      ? "This pickup is no longer available on this date."
+      : waitingForBanner ||
+          (!data && (hasSavedLineup || targetServantId !== null))
+        ? "The pickup details must load before this plan can be saved."
+        : (lineups.length || savedLineupMissing) && !selectedLineup
+          ? "Choose a lineup that is available on this date."
+          : targetServantId !== null && !selectedFeatured
+            ? "Choose a target available in this pickup."
+            : null;
+  const originalCostIncluded =
+    !editingSession || !unavailableSessionIds?.has(editingSession.id);
   const sharedCount = selectedFeatured?.soloRateUp
     ? 1
     : Math.max(
@@ -279,8 +298,12 @@ export function TimelineDayDetails({
     [sessions],
   );
   const earliestAffordableDay = useMemo(
-    () => findAffordableDay?.(spending, editingSession?.id),
-    [editingSession?.id, findAffordableDay, spending],
+    () =>
+      findAffordableDay?.(
+        spending,
+        originalCostIncluded ? editingSession?.id : undefined,
+      ),
+    [editingSession?.id, findAffordableDay, originalCostIncluded, spending],
   );
 
   function editSession(session: SummonSession) {
@@ -418,6 +441,11 @@ export function TimelineDayDetails({
                 {lineup.name}
               </option>
             ))}
+            {selectedLineup ? null : (
+              <option value="" disabled>
+                Choose a lineup
+              </option>
+            )}
           </select>
         </label>
       ) : null}
@@ -630,11 +658,12 @@ export function TimelineDayDetails({
           <SummonPlanPanel
             day={day}
             banner={
-              effectiveBanner &&
-              (editingSession || !lineups.length || activeLineups.length)
+              selectedBanner
                 ? {
-                    ...effectiveBanner,
-                    lineupKey: effectiveLineupKey!,
+                    ...selectedBanner,
+                    lineupKey:
+                      selectedLineup?.sourceKey ??
+                      `banner:${selectedBanner.id}`,
                   }
                 : null
             }
@@ -656,6 +685,8 @@ export function TimelineDayDetails({
             }}
             earliestAffordableDay={earliestAffordableDay}
             editingSession={editingSession}
+            availabilityError={availabilityError}
+            originalCostIncluded={originalCostIncluded}
           />
         </div>
       ) : (
@@ -708,7 +739,12 @@ export function TimelineDayDetails({
                   <button type="button" onClick={() => editSession(session)}>
                     Edit
                   </button>
-                  <button type="button" onClick={() => onDuplicate(session.id)}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSessionActionError(onDuplicate(session.id) ?? null)
+                    }
+                  >
                     Duplicate
                   </button>
                   {pendingDeleteId === session.id ? (
@@ -746,7 +782,9 @@ export function TimelineDayDetails({
                     const data = new FormData(event.currentTarget);
                     const nextDay = data.get("day");
                     if (typeof nextDay === "string") {
-                      onMove(session.id, nextDay);
+                      setSessionActionError(
+                        onMove(session.id, nextDay) ?? null,
+                      );
                     }
                   }}
                 >
@@ -766,6 +804,11 @@ export function TimelineDayDetails({
               </li>
             ))}
           </ul>
+          {sessionActionError ? (
+            <p role="alert" className="timeline-form-error">
+              {sessionActionError}
+            </p>
+          ) : null}
         </section>
       ) : null}
     </aside>

@@ -26,6 +26,7 @@ import { timelineLayout } from "../_lib/timeline-layout-config";
 
 export function PlannerChangesDetails({
   sessions,
+  unavailableSessionIds,
   preferences,
   rewards,
   ledgerCells,
@@ -45,6 +46,7 @@ export function PlannerChangesDetails({
   onClose,
 }: {
   sessions: readonly SummonSession[];
+  unavailableSessionIds?: ReadonlySet<string>;
   preferences: RewardPreferences;
   rewards: readonly RewardChoiceDetails[];
   ledgerCells: ReadonlyMap<string, IncomeLedgerCell>;
@@ -82,7 +84,9 @@ export function PlannerChangesDetails({
       forecast?.ready
         ? summonSessionBalances({
             cells: ledgerCells,
-            sessions,
+            sessions: sessions.filter(
+              ({ id }) => !unavailableSessionIds?.has(id),
+            ),
             profile: forecast.profile,
             fromDay,
             throughDay: forecast.throughDay,
@@ -91,6 +95,7 @@ export function PlannerChangesDetails({
     [
       ledgerCells,
       sessions,
+      unavailableSessionIds,
       forecast?.ready,
       forecast?.profile,
       forecast?.throughDay,
@@ -188,6 +193,7 @@ export function PlannerChangesDetails({
               });
               const outsideTimeline =
                 session.day < fromDay || session.day > throughDay;
+              const unavailable = unavailableSessionIds?.has(session.id);
               const balances = sessionBalances.get(session.id);
               const banner = events.get(`banner:${session.banner.id}`);
               const servant =
@@ -331,6 +337,11 @@ export function PlannerChangesDetails({
                           </div>
                         ))}
                       </dl>
+                    ) : unavailable ? (
+                      <p className="summon-helper-text">
+                        Pickup or target unavailable on this date. Excluded from
+                        the forecast.
+                      </p>
                     ) : (
                       <p className="summon-helper-text">
                         {session.day < fromDay ||
