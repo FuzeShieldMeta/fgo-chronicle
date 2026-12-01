@@ -121,6 +121,238 @@ export function unavailablePlannedSessionIds(
   return unavailable;
 }
 
+const defaultMaxRelinkDateShiftDays = 21;
+
+function calendarDayDistance(left: string, right: string) {
+  return Math.round(
+    Math.abs(
+      Date.parse(`${left}T00:00:00.000Z`) - Date.parse(`${right}T00:00:00.000Z`),
+    ) / 86_400_000,
+  );
+}
+
+function clampDayToRange(day: string, start: string, end: string) {
+  if (day < start) return start;
+  if (day > end) return end;
+  return day;
+}
+
+type RelinkCandidate = {
+  pickup: CampaignPickup;
+  lineupKey: string;
+  day: string;
+};
+
+function pickupTargetWindows(
+  pickup: CampaignPickup,
+  targetServantId: number,
+  timeZone: string,
+) {
+  if (pickup.planLineups?.length) {
+    return pickup.planLineups
+      .filter((lineup) => lineup.servantIds.includes(targetServantId))
+      .map((lineup) => ({
+        pickup,
+        lineupKey: lineup.sourceKey,
+        ...pickupDayRange(
+          {
+            startsAt: lineup.startsAt,
+            endsAt: lineup.endsAt,
+            startsAtPrecision: "EXACT",
+            endsAtPrecision: "EXACT",
+          },
+          timeZone,
+        ),
+      }));
+  }
+  if (!pickup.featuredServants?.some(({ id }) => id === targetServantId)) {
+    return [];
+  }
+  return [
+    {
+      pickup,
+      lineupKey: `banner:${pickup.id}`,
+      ...pickupDayRange(pickup, timeZone),
+    },
+  ];
+}
+
+function findRelinkCandidate(
+  session: SummonSession,
+  pickups: readonly CampaignPickup[],
+  {
+    fromDay,
+    throughDay,
+    timeZone,
+    legacyFamilyByBannerId,
+    maxDateShiftDays = defaultMaxRelinkDateShiftDays,
+  }: {
+    fromDay: string;
+    throughDay: string;
+    timeZone: string;
+    legacyFamilyByBannerId?: Readonly<Record<string, string>>;
+    maxDateShiftDays?: number;
+  },
+): RelinkCandidate | null {
+  const targetServantId = session.target.servantId;
+  if (targetServantId === null) return null;
+
+  const nonAggregatePickups = pickups.filter(
+    (pickup) => !pickup.campaignAggregate,
+  );
+  const sameBanner = nonAggregatePickups.find(
+    (pickup) => pickup.id === session.banner.id,
+  );
+
+  // Case 1: The same Banner.id still exists (e.g. Global takeover updated a
+  // lineup key or shifted dates slightly).
+  if (sameBanner) {
+    const windows = pickupTargetWindows(sameBanner, targetServantId, timeZone);
+    const sameDay = windows.filter(
+      (window) => session.day >= window.start && session.day <= window.end,
+    );
+    if (sameDay.length === 1) {
+      return {
+        pickup: sameBanner,
+        lineupKey: sameDay[0]!.lineupKey,
+        day: session.day,
+      };
+    }
+    if (sameDay.length === 0) {
+      const shifted = windows
+        .map((window) => ({
+          pickup: sameBanner,
+          lineupKey: window.lineupKey,
+          day: clampDayToRange(session.day, window.start, window.end),
+        }))
+        .filter(
+          (candidate) =>
+            candidate.day >= fromDay &&
+            candidate.day <= throughDay &&
+            calendarDayDistance(session.day, candidate.day) <= maxDateShiftDays,
+        );
+      if (shifted.length === 1) return shifted[0]!;
+    }
+    return null;
+  }
+
+  // Case 2: The saved Banner.id no longer exists (e.g. pre-importer banner
+  // replacement or a Global takeover that created a new banner record).
+  const knownFamilyId =
+    session.banner.familyId ??
+    legacyFamilyByBannerId?.[session.banner.id] ??
+    null;
+
+  let sameDayCandidates: RelinkCandidate[] = [];
+  for (const pickup of nonAggregatePickups) {
+    for (const window of pickupTargetWindows(
+      pickup,
+      targetServantId,
+      timeZone,
+    )) {
+      if (session.day >= window.start && session.day <= window.end) {
+        sameDayCandidates.push({
+          pickup,
+          lineupKey: window.lineupKey,
+          day: session.day,
+        });
+      }
+    }
+  }
+
+  if (sameDayCandidates.length > 1 && knownFamilyId) {
+    const byFamily = sameDayCandidates.filter(
+      (candidate) => candidate.pickup.family?.id === knownFamilyId,
+    );
+    if (byFamily.length > 0) sameDayCandidates = byFamily;
+  }
+  if (sameDayCandidates.length > 1 && session.banner.campaignKey) {
+    const byCampaign = sameDayCandidates.filter(
+      (candidate) =>
+        candidate.pickup.campaignKey === session.banner.campaignKey,
+    );
+    if (byCampaign.length > 0) sameDayCandidates = byCampaign;
+  }
+  if (sameDayCandidates.length === 1) return sameDayCandidates[0]!;
+  if (sameDayCandidates.length > 1 || !knownFamilyId) return null;
+
+  // Fallback for shifted dates within the exact same EventFamily.
+  const familyShifted: RelinkCandidate[] = [];
+  for (const pickup of nonAggregatePickups) {
+    if (pickup.family?.id !== knownFamilyId) continue;
+    for (const window of pickupTargetWindows(
+      pickup,
+      targetServantId,
+      timeZone,
+    )) {
+      const nearestDay = clampDayToRange(session.day, window.start, window.end);
+      if (
+        nearestDay >= fromDay &&
+        nearestDay <= throughDay &&
+        calendarDayDistance(session.day, nearestDay) <= maxDateShiftDays
+      ) {
+        familyShifted.push({
+          pickup,
+          lineupKey: window.lineupKey,
+          day: nearestDay,
+        });
+      }
+    }
+  }
+  return familyShifted.length === 1 ? familyShifted[0]! : null;
+}
+
+export function relinkPlannedSessions(
+  sessions: readonly SummonSession[],
+  pickups: readonly CampaignPickup[],
+  options: {
+    fromDay: string;
+    throughDay: string;
+    timeZone: string;
+    legacyFamilyByBannerId?: Readonly<Record<string, string>>;
+    maxDateShiftDays?: number;
+    now?: string;
+  },
+): { sessions: SummonSession[]; relinkedIds: string[] } {
+  const relinkedIds: string[] = [];
+  let changed = false;
+  const now = options.now ?? new Date().toISOString();
+
+  const next = sessions.map((session) => {
+    if (
+      session.status !== "PLANNED" ||
+      session.day < options.fromDay ||
+      session.day > options.throughDay ||
+      isSummonPickupAvailable(session, pickups, options.timeZone)
+    ) {
+      return session;
+    }
+
+    const candidate = findRelinkCandidate(session, pickups, options);
+    if (!candidate) return session;
+
+    changed = true;
+    relinkedIds.push(session.id);
+    return {
+      ...session,
+      day: candidate.day,
+      banner: {
+        id: candidate.pickup.id,
+        name: candidate.pickup.name,
+        lineupKey: candidate.lineupKey,
+        familyId: candidate.pickup.family?.id ?? null,
+        campaignKey: candidate.pickup.campaignKey ?? null,
+      },
+      updatedAt: now,
+    };
+  });
+
+  return {
+    sessions: changed ? next : (sessions as SummonSession[]),
+    relinkedIds,
+  };
+}
+
 export type AvailabilityAction = "hover" | "leave" | "focus" | "blur" | "pin";
 
 export type CampaignAvailabilityPreview = {

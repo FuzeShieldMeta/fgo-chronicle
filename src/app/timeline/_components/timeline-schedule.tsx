@@ -3,9 +3,11 @@ import {
   campaignContainsEntry,
   campaignEntryKeys,
   isSummonPickupAvailable,
+  relinkPlannedSessions,
   unavailablePlannedSessionIds,
   pickupDayRange,
 } from "../_lib/banner-campaign";
+import { legacyBannerFamilyById } from "../_lib/legacy-banner-families";
 import {
   StoryCatalogueContext,
   useStoryCatalogue,
@@ -758,6 +760,44 @@ function TimelineScheduleContent({
     () => entries.filter((entry) => entry.kind === "BANNER"),
     [entries],
   );
+  useEffect(() => {
+    if (
+      !localPlannerReady ||
+      plannerSync.status === "LOADING" ||
+      plannerSync.status === "CONFLICT" ||
+      !pickups.length ||
+      !summonSessions.length
+    ) {
+      return;
+    }
+    const { sessions: relinked, relinkedIds } = relinkPlannedSessions(
+      summonSessions,
+      pickups,
+      {
+        fromDay: scheduleStartDay,
+        throughDay: loadedTimeline.throughDay,
+        timeZone: calendar.timeZone,
+        legacyFamilyByBannerId: legacyBannerFamilyById,
+      },
+    );
+    if (!relinkedIds.length) return;
+    setSummonSessions(relinked);
+    try {
+      saveSummonSessions(window.localStorage, relinked);
+      setSummonStorageWarning(null);
+      setRewardStorageError(false);
+    } catch {
+      setRewardStorageError(true);
+    }
+  }, [
+    calendar.timeZone,
+    loadedTimeline.throughDay,
+    localPlannerReady,
+    pickups,
+    plannerSync.status,
+    scheduleStartDay,
+    summonSessions,
+  ]);
   const pickupHistory = useHistoricalPickupAvailability(
     summonSessions,
     playerProfile?.snapshot.effectiveDate,
@@ -1785,7 +1825,14 @@ function TimelineScheduleContent({
             if (entry.kind !== "BANNER" || entry.campaignAggregate) return [];
             const { start, end } = pickupDayRange(entry, calendar.timeZone);
             return selectedDay >= start && selectedDay <= end
-              ? [{ id: entry.id, name: entry.name }]
+              ? [
+                  {
+                    id: entry.id,
+                    name: entry.name,
+                    familyId: entry.family?.id ?? null,
+                    campaignKey: entry.campaignKey ?? null,
+                  },
+                ]
               : [];
           })
         : [],

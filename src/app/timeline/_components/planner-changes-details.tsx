@@ -264,6 +264,11 @@ export function PlannerChangesDetails({
                     ) : null}
                     {outsideTimeline ? (
                       <small>Outside the current timeline</small>
+                    ) : unavailable ? (
+                      <small>
+                        Pickup unavailable on this date — edit plan to choose a
+                        current pickup or date.
+                      </small>
                     ) : null}
                   </div>
                   <div className="timeline-change-summon-resources">

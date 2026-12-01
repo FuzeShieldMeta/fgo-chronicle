@@ -42,6 +42,8 @@ export type SummonPlanBanner = {
   id: string;
   name: string;
   lineupKey: string;
+  familyId?: string | null;
+  campaignKey?: string | null;
 };
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;

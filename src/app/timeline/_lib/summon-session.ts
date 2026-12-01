@@ -29,6 +29,8 @@ const summonSessionDraftSchema = z.object({
     id: z.string().trim().min(1),
     name: z.string().trim().min(1),
     lineupKey: z.string().trim().min(1),
+    familyId: z.string().trim().min(1).nullable().optional(),
+    campaignKey: z.string().trim().min(1).nullable().optional(),
   }),
   target: z.object({
     servantId: z.number().int().positive().nullable(),

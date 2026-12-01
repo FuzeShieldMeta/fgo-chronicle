@@ -27,6 +27,8 @@ import { api } from "~/trpc/react";
 export type TimelineDayBanner = {
   id: string;
   name: string;
+  familyId?: string | null;
+  campaignKey?: string | null;
 };
 
 const initialSpending: SummonPlanSpending = {
