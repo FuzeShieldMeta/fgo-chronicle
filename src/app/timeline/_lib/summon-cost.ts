@@ -1,13 +1,47 @@
 import { z } from "zod";
+import { standardSoloSsrRate } from "./summon-rate";
 
 const safeCount = z.number().int().nonnegative().safe();
+const quartzPerSingle = 3;
+const fragmentsPerQuartz = 7;
+const paidSummonsPerMulti = 10;
+const quartzPerMulti = quartzPerSingle * paidSummonsPerMulti;
+export const summonPityThreshold = 330;
+
+export function forecastPullBudget(
+  quartz: number,
+  tickets: number,
+  fragments: number,
+) {
+  const convertedQuartz = Math.floor(
+    Math.max(0, fragments) / fragmentsPerQuartz,
+  );
+  const base =
+    Math.floor(Math.max(0, quartz + convertedQuartz) / quartzPerSingle) +
+    Math.max(0, tickets);
+  const multis = Math.floor(base / paidSummonsPerMulti);
+  return {
+    total: base + multis,
+    multis,
+    singles: base % paidSummonsPerMulti,
+  };
+}
+
+export function standardSsrOdds(
+  pulls: number,
+  rate = standardSoloSsrRate,
+  guaranteedAt = summonPityThreshold,
+) {
+  if (pulls <= 0) return 0;
+  return pulls >= guaranteedAt ? 1 : -Math.expm1(pulls * Math.log1p(-rate));
+}
 
 export const summonSpendInputSchema = z.object({
   multis: safeCount,
   quartzSingles: safeCount,
   tickets: safeCount,
   fragmentsConverted: safeCount.refine(
-    (value) => value % 7 === 0,
+    (value) => value % fragmentsPerQuartz === 0,
     "Convert Saint Quartz Fragments in groups of seven.",
   ),
   startingBonusCount: z.number().int().min(0).max(9),
@@ -41,9 +75,12 @@ export function automaticFragmentConversion({
   const missingQuartz = Math.max(0, cost - availableQuartz);
   const quartzFromFragments = Math.min(
     missingQuartz,
-    Math.floor(availableFragments / 7),
+    Math.floor(availableFragments / fragmentsPerQuartz),
   );
-  return safeResult(quartzFromFragments * 7, "Fragment conversion");
+  return safeResult(
+    quartzFromFragments * fragmentsPerQuartz,
+    "Fragment conversion",
+  );
 }
 
 export function parseSummonSpendInput(value: unknown): SummonSpendInput | null {
@@ -58,6 +95,40 @@ function safeResult(value: number, label: string) {
   return value;
 }
 
+export function calculateAvailablePulls({
+  quartz,
+  fragments = 0,
+  tickets = 0,
+  startingBonusCount,
+}: {
+  quartz: number;
+  fragments?: number;
+  tickets?: number;
+  startingBonusCount: number;
+}) {
+  const quartzFromFragments = Math.floor(
+    Math.max(0, fragments) / fragmentsPerQuartz,
+  );
+  const availableQuartz = Math.max(0, quartz + quartzFromFragments);
+  const multis = Math.floor(availableQuartz / quartzPerMulti);
+  const quartzSingles = Math.floor(
+    (availableQuartz % quartzPerMulti) / quartzPerSingle,
+  );
+  const availableTickets = Math.max(0, tickets);
+  const cost = calculateSummonCost({
+    multis,
+    quartzSingles,
+    tickets: availableTickets,
+    fragmentsConverted: 0,
+    startingBonusCount,
+  });
+  return {
+    multis,
+    singles: quartzSingles + availableTickets,
+    total: cost.totalResults,
+  };
+}
+
 export function calculateSummonCost(value: SummonSpendInput): SummonCost {
   const input = summonSpendInputSchema.parse(value);
   const singleSummons = safeResult(
@@ -68,27 +139,30 @@ export function calculateSummonCost(value: SummonSpendInput): SummonCost {
     input.startingBonusCount + singleSummons,
     "Bonus summon progress",
   );
-  const multiPaidSummons = safeResult(input.multis * 10, "Multi summon count");
+  const multiPaidSummons = safeResult(
+    input.multis * paidSummonsPerMulti,
+    "Multi summon count",
+  );
   const paidSummons = safeResult(
     multiPaidSummons + singleSummons,
     "Paid summon count",
   );
   const bonusSummons = safeResult(
-    input.multis + Math.floor(bonusProgress / 10),
+    input.multis + Math.floor(bonusProgress / paidSummonsPerMulti),
     "Bonus summon count",
   );
 
   return {
     quartzSpent: safeResult(
-      input.multis * 30 + input.quartzSingles * 3,
+      input.multis * quartzPerMulti + input.quartzSingles * quartzPerSingle,
       "Saint Quartz cost",
     ),
     ticketsSpent: input.tickets,
     fragmentsConverted: input.fragmentsConverted,
-    quartzFromFragments: input.fragmentsConverted / 7,
+    quartzFromFragments: input.fragmentsConverted / fragmentsPerQuartz,
     paidSummons,
     bonusSummons,
     totalResults: safeResult(paidSummons + bonusSummons, "Summon result count"),
-    endingBonusCount: bonusProgress % 10,
+    endingBonusCount: bonusProgress % paidSummonsPerMulti,
   };
 }

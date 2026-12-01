@@ -1,8 +1,10 @@
+export const standardSoloSsrRate = 0.008;
+
 export const standardSummonRates = [
   {
     id: "SOLO_SSR",
     label: "Solo SSR · 0.8%",
-    rate: 0.008,
+    rate: standardSoloSsrRate,
     guaranteedEligible: true,
   },
   {
@@ -59,7 +61,7 @@ export function resolveAutomaticSummonRate({
   const count = soloRateUp ? 1 : Math.max(2, Math.floor(sharedCount));
 
   if (rarity === 5) {
-    const rate = 0.008 / count;
+    const rate = standardSoloSsrRate / count;
     return {
       label: rateLabel(count === 1 ? "Solo SSR" : "Shared SSR", rate),
       rate,

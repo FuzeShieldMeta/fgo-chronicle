@@ -107,7 +107,7 @@ export type SummonSessionResourceChange = {
 
 const recurringRuleReviewedAt = new Date(recurringIncomeRuleSet.verifiedAt);
 
-function cellKey(day: string, itemType: ForecastResourceType) {
+export function cellKey(day: string, itemType: ForecastResourceType) {
   return `${day}:${itemType}`;
 }
 
@@ -126,6 +126,7 @@ function resolveContribution(
 function summonSessionResourceChanges(
   session: SummonSession,
 ): SummonSessionResourceChange[] {
+  if (session.status === "PLANNED" && session.muted) return [];
   const cost = calculateSummonCost({
     ...session.spending,
     startingBonusCount: session.startingBonusCount,

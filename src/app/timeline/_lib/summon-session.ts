@@ -24,6 +24,7 @@ const summonSpendingSchema = summonSpendInputSchema
 const summonSessionDraftSchema = z.object({
   day: calendarDaySchema,
   status: z.enum(["PLANNED", "SPENT"]),
+  muted: z.boolean().optional(),
   banner: z.object({
     id: z.string().trim().min(1),
     name: z.string().trim().min(1),

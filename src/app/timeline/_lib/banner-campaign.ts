@@ -30,11 +30,28 @@ export function pickupDayRange(
 }
 
 export function pickupPlanningDay(
-  pickup: Parameters<typeof pickupDayRange>[0],
+  pickup: Parameters<typeof pickupDayRange>[0] &
+    Pick<Partial<CampaignPickup>, "planLineups">,
   today: string,
   endDay: string,
   timeZone: string,
-) {
+  servantId?: number,
+): string | null {
+  if (pickup.planLineups?.length) {
+    let first: string | null = null;
+    for (const lineup of pickup.planLineups) {
+      if (servantId !== undefined && !lineup.servantIds.includes(servantId))
+        continue;
+      const day = pickupPlanningDay(
+        { ...lineup, startsAtPrecision: "EXACT", endsAtPrecision: "EXACT" },
+        today,
+        endDay,
+        timeZone,
+      );
+      if (day && (first === null || day < first)) first = day;
+    }
+    return first;
+  }
   const { start, end } = pickupDayRange(pickup, timeZone);
   const earliest = start > today ? start : today;
   const latest = end < endDay ? end : endDay;

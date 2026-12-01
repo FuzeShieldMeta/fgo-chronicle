@@ -8,7 +8,18 @@ export const scheduleStatusNames = {
   PROJECTED: "Projected",
 } as const;
 
+const dateOnlyFormatOptions = {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+} as const;
+const calendarDayFormat = new Intl.DateTimeFormat("en", dateOnlyFormatOptions);
+
 export function formatCalendarDay(day: string, locale = "en") {
+  if (locale === "en") {
+    return calendarDayFormat.format(new Date(`${day}T00:00:00Z`));
+  }
   return formatScheduleDate(
     new Date(`${day}T00:00:00Z`),
     "DATE_ONLY",
@@ -102,12 +113,7 @@ export function formatScheduleDate(
   if (!value) return missingLabel;
 
   if (precision === "DATE_ONLY") {
-    return new Intl.DateTimeFormat(locale, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(value);
+    return new Intl.DateTimeFormat(locale, dateOnlyFormatOptions).format(value);
   }
 
   return new Intl.DateTimeFormat(locale, {

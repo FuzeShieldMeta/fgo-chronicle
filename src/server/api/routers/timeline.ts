@@ -2,6 +2,8 @@ import storyChapters from "~/data/story-chapters.json";
 import { plannerChangesLimits } from "~/shared/planner-changes";
 import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 import {
   numberedBannerOccurrences,
   numberedBannerSeries,
@@ -748,6 +750,7 @@ async function queryTimelineList(
       )
       .map((event) => ({
         ...event,
+        name: projectedScheduleTitle(event.name, event),
         family: event.family ? effectiveFamily(event.family) : null,
         key: `event:${event.id}`,
         kind: "EVENT" as const,
@@ -817,6 +820,9 @@ async function queryTimelineList(
           const base = {
             ...banner,
             name,
+            campaignName: banner.campaignName
+              ? projectedScheduleTitle(banner.campaignName, banner)
+              : null,
             ...(name === banner.name
               ? {}
               : { originalBannerName: banner.name }),
@@ -980,8 +986,10 @@ const cachedIncomePayload = unstable_cache(
 
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
-    superjson.stringify(await queryTimelineWindow(db, input)),
-  ["timeline-window-v13"],
+    gzipSync(superjson.stringify(await queryTimelineWindow(db, input)), {
+      level: 4,
+    }).toString("base64"),
+  ["timeline-window-v14-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -1021,8 +1029,12 @@ export async function getCachedTimelineIncome(input: TimelineListInput) {
 }
 
 export async function getCachedTimelineWindow(input: TimelineWindowInput) {
+  const encoded = await cachedTimelineWindowPayload(
+    input,
+    await getCuratorRevision(),
+  );
   return superjson.parse<Awaited<ReturnType<typeof queryTimelineWindow>>>(
-    await cachedTimelineWindowPayload(input, await getCuratorRevision()),
+    gunzipSync(Buffer.from(encoded, "base64")).toString("utf8"),
   );
 }
 
@@ -1144,7 +1156,7 @@ const cachedSearchIndex = unstable_cache(
     }));
     return superjson.stringify(index);
   },
-  ["timeline-search-v6"],
+  ["timeline-search-v7"],
   publicTimelineCacheOptions,
 );
 
@@ -1381,6 +1393,7 @@ export const timelineRouter = createTRPCRouter({
 
       return {
         ...schedule,
+        name: projectedScheduleTitle(schedule.name, schedule),
         key: `event:${event.id}`,
         kind: "EVENT" as const,
         category: eventCategory(event.type),

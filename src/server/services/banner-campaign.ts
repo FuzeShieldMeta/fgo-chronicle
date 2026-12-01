@@ -7,6 +7,7 @@ import { normaliseBannerTitle } from "./banner-family-association";
 import { jpServantClass } from "./servant-name-lookup";
 import { servantClassLabel } from "~/shared/servant-class.mjs";
 import { isJpBannerPickupUrl } from "./jp-banner-source-url";
+import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 
 const japaneseScript =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
@@ -127,6 +128,8 @@ export function publicBannerLabel(
     status: string;
     sourceRegion: string;
     sourceUrl: string | null;
+    startsAt?: Date;
+    sourceStartsAt?: Date | null;
   },
   servants: readonly { name: string; rarity: number | null }[],
 ) {
@@ -139,7 +142,7 @@ export function publicBannerLabel(
     !servants.length ||
     !servants.every(({ name }) => usesEnglishLabel(name))
   )
-    return banner.name;
+    return projectedScheduleTitle(banner.name, banner);
   return [...servants]
     .sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0))
     .map(({ name }) => name)

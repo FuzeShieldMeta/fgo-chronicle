@@ -48,6 +48,9 @@ export const playerForecastProfileSchema = z.object({
   consecutiveLoginDay: z.number().int().min(1).max(7).nullable(),
   includeMonthlyManaPrismTickets: z.boolean(),
   includeWeeklyMasterMissions: z.boolean(),
+  autoConvertFragments: z.boolean().optional(),
+  reservePulls: z.number().int().nonnegative().optional(),
+  pullDisplay: z.enum(["hybrid", "total", "multis"]).optional(),
 });
 
 export type PlayerForecastProfile = z.infer<typeof playerForecastProfileSchema>;
@@ -63,6 +66,8 @@ export const emptyForecastBalances: ForecastBalances = {
   CRYSTALLIZED_LORE: 0,
 };
 
+export const defaultTotalLoginCount = 100;
+
 export function createDefaultPlayerForecastProfile(
   currentDay: string,
 ): PlayerForecastProfile {
@@ -72,7 +77,7 @@ export function createDefaultPlayerForecastProfile(
       effectiveDate: currentDay,
       balances: { ...emptyForecastBalances },
     },
-    cumulativeLoginCount: 100,
+    cumulativeLoginCount: defaultTotalLoginCount,
     consecutiveLoginDay: null,
     includeMonthlyManaPrismTickets: true,
     includeWeeklyMasterMissions: true,
