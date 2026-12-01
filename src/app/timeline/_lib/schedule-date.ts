@@ -93,7 +93,7 @@ export function formatSearchAvailability(
     const days = calendarDayDistance(today, startDay);
     if (days === 0) return projected ? "Expected today" : "Starts today";
     if (days === 1) return projected ? "Expected tomorrow" : "Starts tomorrow";
-    return `${projected ? "Expected" : "Starts"} in ${days.toLocaleString("en")} days`;
+    return `${projected ? "Expected" : "Starts"} in ${days.toLocaleString("en-NZ")} days`;
   }
   // A missing end date cannot establish that a past campaign is still active.
   if (!entry.endsAt)

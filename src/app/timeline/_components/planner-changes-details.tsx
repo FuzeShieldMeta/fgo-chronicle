@@ -232,7 +232,7 @@ export function PlannerChangesDetails({
                         <time dateTime={session.day}>
                           {formatCalendarDay(session.day)}
                         </time>{" "}
-                        · {cost.totalResults.toLocaleString("en")} summons
+                        · {cost.totalResults.toLocaleString("en-NZ")} summons
                       </span>
                       <button
                         type="button"

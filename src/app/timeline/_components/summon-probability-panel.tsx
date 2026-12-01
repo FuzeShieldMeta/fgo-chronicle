@@ -226,7 +226,7 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
           </div>
           {currentPlan ? (
             <div className="summon-cost-summary">
-              <h4>{currentPlan.summonResults.toLocaleString("en")} summons</h4>
+              <h4>{currentPlan.summonResults.toLocaleString("en-NZ")} summons</h4>
               <dl>
                 {npTargets.map((target) => (
                   <div key={target}>

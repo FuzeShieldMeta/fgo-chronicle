@@ -4486,12 +4486,14 @@ button {
   --timeline-details-padding: 16px;
   --timeline-section-gap: 16px;
   --timeline-field-height: 36px;
+  --md-surface-high: var(--md-surface-low);
+  --md-surface-highest: var(--md-surface-low);
 }
 
 .timeline-details input:is([type="number"],[type="text"],[type="search"],[type="date"]),
 .timeline-details select {
   min-height: var(--timeline-field-height);
-  border-radius: 8px;
+  border-radius: var(--md-control-radius);
 }
 
 .timeline-tonal-button,
@@ -4550,21 +4552,6 @@ button {
 
 .timeline-detail-section {
   padding-block-start: 12px;
-}
-
-.summon-mode-switch,
-.timeline-reward-decision-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.summon-mode-switch button,
-.timeline-reward-decision-actions button {
-  min-height: 36px;
-  border-radius: 8px;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .timeline-overview-section > p + button {
@@ -4685,11 +4672,6 @@ button {
 :root[data-theme="dark"] {
   --md-brand-action: #315987;
   --md-income-grail: #e0b58b;
-}
-
-.timeline-details {
-  --md-surface-high: var(--md-surface-low);
-  --md-surface-highest: var(--md-surface-low);
 }
 
 .timeline-legend i {
@@ -5121,14 +5103,15 @@ button {
   background: var(--md-conditional);
 }
 
-.timeline-overview-status,
-.timeline-overview-pity {
+.timeline-overview-status {
   margin: 6px 0 0;
   font-size: var(--timeline-type-label);
 }
 
 .timeline-overview-pity {
+  margin: 6px 0 0;
   color: var(--md-positive);
+  font-size: var(--timeline-type-label);
   font-weight: 600;
 }
 
@@ -5149,7 +5132,7 @@ button {
   min-height: 36px;
   padding-inline: 8px;
   border: 1px solid var(--md-outline-variant);
-  border-radius: 8px;
+  border-radius: var(--md-control-radius);
   background: var(--md-surface-low);
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-label);

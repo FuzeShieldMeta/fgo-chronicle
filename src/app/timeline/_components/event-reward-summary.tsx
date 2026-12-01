@@ -89,8 +89,8 @@ export function EventRewardSummary({
                       <th scope="row">
                         <ResourceLabel resource={type} />
                       </th>
-                      <td>{total.included.toLocaleString("en")}</td>
-                      <td>{total.notIncluded.toLocaleString("en")}</td>
+                      <td>{total.included.toLocaleString("en-NZ")}</td>
+                      <td>{total.notIncluded.toLocaleString("en-NZ")}</td>
                     </tr>
                   ) : null;
                 })}

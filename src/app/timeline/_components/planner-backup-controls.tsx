@@ -7,6 +7,8 @@ import {
   type PlannerStatePayload,
 } from "../_lib/planner-state";
 
+const maxBackupFileBytes = 2 * 1024 * 1024;
+
 export function PlannerBackupControls({
   payload,
   onRestore,
@@ -36,6 +38,11 @@ export function PlannerBackupControls({
     setPending(null);
     setNotice("");
     setError(false);
+    if (file.size > maxBackupFileBytes) {
+      setError(true);
+      setNotice("This backup file is too large (maximum 2 MB).");
+      return;
+    }
     try {
       const raw: unknown = JSON.parse(await file.text());
       if (request !== importRequest.current) return;

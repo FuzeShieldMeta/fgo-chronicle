@@ -56,7 +56,7 @@ const pullBudgets = [
 ] as const;
 
 function summonBreakdown(multis: number, singles: number) {
-  return `(${multis.toLocaleString("en")} ${multis === 1 ? "multi" : "multis"} + ${singles.toLocaleString("en")} ${singles === 1 ? "single" : "singles"})`;
+  return `(${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"} + ${singles.toLocaleString("en-NZ")} ${singles === 1 ? "single" : "singles"})`;
 }
 
 export function SummonPlanPanel({
@@ -226,7 +226,7 @@ export function SummonPlanPanel({
                     </small>
                   </dt>
                   <dd>
-                    <strong>{total.toLocaleString("en")}</strong>
+                    <strong>{total.toLocaleString("en-NZ")}</strong>
                   </dd>
                 </div>
               ))}
@@ -382,22 +382,22 @@ export function SummonPlanPanel({
                 </small>
               </dt>
               <dd>
-                <strong>{cost.totalResults.toLocaleString("en")}</strong>
+                <strong>{cost.totalResults.toLocaleString("en-NZ")}</strong>
               </dd>
             </div>
             <div>
               <dt>Cost</dt>
               <dd>
-                {cost.quartzSpent.toLocaleString("en")} SQ ·{" "}
-                {cost.ticketsSpent.toLocaleString("en")} tickets
+                {cost.quartzSpent.toLocaleString("en-NZ")} SQ ·{" "}
+                {cost.ticketsSpent.toLocaleString("en-NZ")} tickets
               </dd>
             </div>
             {cost.fragmentsConverted > 0 ? (
               <div>
                 <dt>Converted</dt>
                 <dd>
-                  {cost.fragmentsConverted.toLocaleString("en")} fragments →{" "}
-                  {cost.quartzFromFragments.toLocaleString("en")} SQ
+                  {cost.fragmentsConverted.toLocaleString("en-NZ")} fragments →{" "}
+                  {cost.quartzFromFragments.toLocaleString("en-NZ")} SQ
                 </dd>
               </div>
             ) : null}
@@ -424,13 +424,13 @@ export function SummonPlanPanel({
                 <dt>
                   <ResourceLabel resource="SAINT_QUARTZ" compact />
                 </dt>
-                <dd>{remaining.quartz.toLocaleString("en")}</dd>
+                <dd>{remaining.quartz.toLocaleString("en-NZ")}</dd>
               </div>
               <div data-shortfall={remaining.tickets < 0 ? "true" : undefined}>
                 <dt>
                   <ResourceLabel resource="SUMMON_TICKET" compact />
                 </dt>
-                <dd>{remaining.tickets.toLocaleString("en")}</dd>
+                <dd>{remaining.tickets.toLocaleString("en-NZ")}</dd>
               </div>
               <div
                 data-shortfall={remaining.fragments < 0 ? "true" : undefined}
@@ -438,7 +438,7 @@ export function SummonPlanPanel({
                 <dt>
                   <ResourceLabel resource="SAINT_QUARTZ_FRAGMENT" compact />
                 </dt>
-                <dd>{remaining.fragments.toLocaleString("en")}</dd>
+                <dd>{remaining.fragments.toLocaleString("en-NZ")}</dd>
               </div>
             </dl>
           </div>
