@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 
 export function TimelinePanelHeader({
   title,
@@ -29,7 +30,7 @@ export function TimelinePanelHeader({
     const update = () =>
       scroller.style.setProperty(
         property,
-        `${header.getBoundingClientRect().height + 12}px`,
+        `${header.getBoundingClientRect().height}px`,
       );
     update();
     const observer = new ResizeObserver(update);
@@ -52,8 +53,10 @@ export function TimelinePanelHeader({
             type="button"
             className="timeline-search-back"
             onClick={back.onClick}
+            aria-label={back.label}
+            title={back.label}
           >
-            {back.label}
+            <span aria-hidden="true">←</span>
           </button>
         ) : null}
         <button
@@ -61,8 +64,9 @@ export function TimelinePanelHeader({
           className="timeline-close-button"
           onClick={onClose}
           aria-label={closeLabel}
+          title={closeLabel}
         >
-          Close
+          <span aria-hidden="true">×</span>
         </button>
       </div>
       <div className="timeline-panel-title">
@@ -71,6 +75,14 @@ export function TimelinePanelHeader({
         ) : null}
         <h2 id={headingId} tabIndex={-1}>
           {title}
+          {hasJapaneseScheduleTitle(title) ? (
+            <>
+              {" "}
+              <span className="timeline-jp-title" title="Japanese title">
+                JP
+              </span>
+            </>
+          ) : null}
         </h2>
       </div>
     </header>

@@ -72,8 +72,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function useAppearance() {
+  return useContext(AppearanceContext);
+}
+
 export function AppearanceControl() {
-  const { preference, setAppearance } = useContext(AppearanceContext);
+  const { preference, setAppearance } = useAppearance();
 
   return (
     <label className="appearance-setting">

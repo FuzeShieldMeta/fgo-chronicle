@@ -1,9 +1,7 @@
-import {
-  TimelineSettingsProvider,
-  TimelineSettingsButton,
-} from "~/app/timeline/_components/timeline-settings";
+import { TimelineSettingsProvider } from "~/app/timeline/_components/timeline-settings";
 
 import { TimelineSchedule } from "~/app/timeline/_components/timeline-schedule";
+import { TimelineAppBar } from "./_components/timeline-app-bar";
 import { timelineWindows } from "~/app/timeline/_lib/progressive-timeline";
 import { auth } from "~/server/auth";
 import {
@@ -33,14 +31,7 @@ export default async function TimelinePage({
   return (
     <TimelineSettingsProvider authError={authError}>
       <main id="main-content" className="timeline-page">
-        <header className="timeline-app-bar">
-          <span className="timeline-brand-mark" aria-hidden="true" />
-          <div className="timeline-app-title">
-            <h1>FGO Chronicle</h1>
-            <p>Global schedule planner</p>
-          </div>
-          <TimelineSettingsButton />
-        </header>
+        <TimelineAppBar />
 
         <TimelineSchedule
           stories={stories}

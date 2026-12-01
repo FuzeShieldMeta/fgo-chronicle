@@ -7,9 +7,8 @@ export function MethodologyContent({
   return (
     <>
       <p className="content-lead">
-        The next two years of the Global schedule are estimates based on
-        Japanese releases. The Global release may change the dates, event order
-        or rewards.
+        We use the Japanese schedule to estimate the next two years of FGO
+        Global. Global dates, event order and rewards can differ.
       </p>
 
       <section>
@@ -33,8 +32,7 @@ export function MethodologyContent({
           </li>
         </ul>
         <p>
-          Curators manually review the schedule and rewards, then adjust them
-          for the Global version of the game.
+          Curators check dates and rewards against the Global release.
         </p>
       </section>
 
@@ -46,9 +44,9 @@ export function MethodologyContent({
           incomplete, so some rewards may be missing or need review.
         </p>
         <p>
-          Your story progress and reward selections determine what counts
-          towards your balance. Select a resource tile to check the rewards,
-          their sources and whether they are included.
+          Story progress and reward overrides affect what counts towards your
+          balance. Select a resource tile to see what it includes and where the
+          rewards come from.
         </p>
       </section>
 
