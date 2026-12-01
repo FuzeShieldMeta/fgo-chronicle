@@ -23,8 +23,9 @@ import {
   type CampaignPickup,
 } from "../_lib/banner-campaign";
 import { RailServantThumbnails } from "./rail-servant-thumbnails";
-import { useAppearance } from "~/app/_components/appearance-control";
-import { parseAppearance } from "~/app/_lib/appearance";
+import { TimelineQuickSetup } from "./timeline-quick-setup";
+import { TimelineToolbar } from "./timeline-toolbar";
+import { TimelineTooltipHost } from "./timeline-tooltip-host";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
@@ -38,7 +39,6 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { createPortal } from "react-dom";
 
 import {
   TimelineIncomeDetails,
@@ -48,7 +48,6 @@ import {
 import { TimelineIncomeLedger } from "~/app/timeline/_components/timeline-income-ledger";
 import {
   TimelinePullForecast,
-  ForecastCountInput,
   StartingBalanceInput,
   pullForecastHelp,
   pullForecastLabel,
@@ -56,7 +55,7 @@ import {
   type PullDisplay,
 } from "./timeline-pull-forecast";
 import { forecastPullBudget } from "../_lib/summon-cost";
-import { MainStoryOptions, PlayerForecastPanel } from "./player-forecast-panel";
+import { PlayerForecastPanel } from "./player-forecast-panel";
 import { TimelineDayDetails } from "~/app/timeline/_components/timeline-day-details";
 import {
   TimelineSearchDetails,
@@ -161,7 +160,6 @@ import {
   artworkUrlAfterFailure,
   railArtworkUrl,
 } from "~/app/timeline/_lib/timeline-rail-artwork";
-import { positionViewportTooltip } from "~/app/timeline/_lib/viewport-tooltip";
 import type { RouterOutputs } from "~/trpc/react";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
@@ -200,26 +198,6 @@ const pullResources = [
   "SUMMON_TICKET",
   "SAINT_QUARTZ_FRAGMENT",
 ] as const;
-const timelineTooltipSelector = "[data-timeline-tooltip]";
-
-function timelineTooltipTarget(target: EventTarget | null) {
-  return target instanceof Element
-    ? target.closest<HTMLElement>(timelineTooltipSelector)
-    : null;
-}
-
-function renderTooltipLine(line: string) {
-  if (!line.includes("**")) return line;
-  return line.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
-    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <b key={index} className="timeline-tooltip-em">
-        {part.slice(2, -2)}
-      </b>
-    ) : (
-      part
-    ),
-  );
-}
 
 const shortResourceLabels = {
   SAINT_QUARTZ: "SQ",
@@ -269,13 +247,6 @@ type SidebarTab = (typeof sidebarTabs)[number]["value"];
 type LocalCalendar = {
   today: string;
   timeZone: string;
-};
-
-type TimelineTooltip = {
-  lines: string[];
-  x: number;
-  y: number;
-  placement: "above" | "below";
 };
 
 function readLocalCalendar(): LocalCalendar {
@@ -730,8 +701,6 @@ function TimelineScheduleContent({
   const [isChoosingSummonDate, setIsChoosingSummonDate] = useState(false);
   const [availabilityPreview, setAvailabilityPreview] =
     useState<CampaignAvailabilityPreview | null>(null);
-  const [timelineTooltip, setTimelineTooltip] =
-    useState<TimelineTooltip | null>(null);
   const [dayViewport, setDayViewport] = useState({
     first: 0,
     count: 16,
@@ -1759,34 +1728,6 @@ function TimelineScheduleContent({
     setIsChoosingSummonDate(true);
   }
 
-  const showTimelineTooltip = useCallback(
-    (target: HTMLElement, pointerX?: number, pointerY?: number) => {
-      const content = target.dataset.timelineTooltip;
-      if (!content) return;
-      const bounds = target.getBoundingClientRect();
-      const scrollLeft = scrollRef.current?.getBoundingClientRect().left ?? 0;
-      const visibleLeft = Math.max(bounds.left, scrollLeft);
-      const visibleRight = Math.min(bounds.right, window.innerWidth);
-      const position = positionViewportTooltip({
-        anchorX:
-          pointerX ??
-          (visibleRight > visibleLeft
-            ? (visibleLeft + visibleRight) / 2
-            : bounds.left + bounds.width / 2),
-        anchorY: pointerY ?? bounds.top + 24,
-        safeTop:
-          document
-            .querySelector<HTMLElement>(".timeline-app-bar")
-            ?.getBoundingClientRect().bottom ?? 0,
-        viewportHeight: window.innerHeight,
-        viewportWidth: window.innerWidth,
-      });
-
-      setTimelineTooltip({ lines: content.split("\n"), ...position });
-    },
-    [],
-  );
-
   const selectDayCell = useCallback((day: string) => {
     lastSidebar.current = sidebarContext.current;
     setIsChoosingSummonDate(false);
@@ -1965,17 +1906,6 @@ function TimelineScheduleContent({
       ).length,
     [summonSessions, unavailableSessionIds],
   );
-  const monthJumpRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const active = monthJumpRef.current?.querySelector<HTMLButtonElement>(
-      'button[aria-current="date"]',
-    );
-    active?.scrollIntoView({
-      behavior: "smooth",
-      inline: "nearest",
-      block: "nearest",
-    });
-  }, [visibleMonth]);
   const hasDetailsSelection = Boolean(
     selectedEntry !== null ||
     selectedIncomeCell !== null ||
@@ -2193,7 +2123,6 @@ function TimelineScheduleContent({
     saveProfile({ ...profile, reservePulls });
   }
 
-  const { preference: appearancePreference, setAppearance } = useAppearance();
   const currentTotalLogins =
     playerProfile?.cumulativeLoginCount ?? defaultTotalLoginCount;
   const currentReservePulls = playerProfile?.reservePulls ?? 0;
@@ -2300,57 +2229,17 @@ function TimelineScheduleContent({
       style={timelineStyle}
     >
       <h2 className="sr-only">Two-year schedule</h2>
-      <div className="timeline-toolbar">
-        <div className="timeline-legend" aria-label="Schedule status legend">
-          {Object.entries(statusNames).map(([status, name]) => (
-            <span key={status} data-status={status}>
-              <i aria-hidden="true" />
-              {name}
-            </span>
-          ))}
-        </div>
-
-        <div className="timeline-month-nav">
-          <button
-            type="button"
-            className="timeline-tonal-button timeline-today-button"
-            aria-label="Jump to today"
-            onClick={() => {
-              setIsChoosingSummonDate(false);
-              setSearchPanelOpen(false);
-              returnToToday();
-            }}
-          >
-            Today
-          </button>
-
-          <nav
-            ref={monthJumpRef}
-            className="timeline-month-jump"
-            aria-label="Jump to month"
-          >
-            {monthJumps.map(({ day, month, year, startsYear }) => (
-              <span className="timeline-month-jump-item" key={day}>
-                {startsYear ? (
-                  <span className="timeline-month-year" aria-hidden="true">
-                    {year}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={`${month} ${year}`}
-                  aria-current={
-                    day.startsWith(visibleMonth) ? "date" : undefined
-                  }
-                  onClick={() => void jumpToMonth(day)}
-                >
-                  {month}
-                </button>
-              </span>
-            ))}
-          </nav>
-        </div>
-      </div>
+      <TimelineToolbar
+        statusLegend={Object.entries(statusNames)}
+        monthJumps={monthJumps}
+        visibleMonth={visibleMonth}
+        onToday={() => {
+          setIsChoosingSummonDate(false);
+          setSearchPanelOpen(false);
+          returnToToday();
+        }}
+        onJumpToMonth={(day) => void jumpToMonth(day)}
+      />
       {isChoosingSummonDate ? (
         <div className="timeline-preference-notice" role="status">
           <span>Click any date column on the timeline to plan summons.</span>
@@ -2445,47 +2334,7 @@ function TimelineScheduleContent({
             </button>
           ))}
         </nav>
-        <div
-          ref={scrollFrameRef}
-          className="timeline-scroll-frame"
-          onPointerOver={(event) => {
-            if (event.pointerType === "touch" || pan.current) return;
-            const target = timelineTooltipTarget(event.target);
-            if (
-              target &&
-              target !== timelineTooltipTarget(event.relatedTarget)
-            ) {
-              showTimelineTooltip(target, event.clientX, event.clientY);
-            }
-          }}
-          onPointerOut={(event) => {
-            const target = timelineTooltipTarget(event.target);
-            if (
-              target &&
-              target !== timelineTooltipTarget(event.relatedTarget)
-            ) {
-              setTimelineTooltip(null);
-            }
-          }}
-          onFocus={(event) => {
-            const target = timelineTooltipTarget(event.target);
-            if (target?.matches(":focus-visible")) showTimelineTooltip(target);
-          }}
-          onBlur={() => setTimelineTooltip(null)}
-          onKeyDownCapture={(event) => {
-            if (event.key !== "Escape" || !timelineTooltip) return;
-            event.preventDefault();
-            setTimelineTooltip(null);
-          }}
-          onClickCapture={(event) => {
-            if (
-              event.target instanceof Element &&
-              event.target.closest(".timeline-pull-info")
-            )
-              return;
-            setTimelineTooltip(null);
-          }}
-        >
+        <TimelineTooltipHost frameRef={scrollFrameRef} scrollRef={scrollRef}>
           <div
             ref={scrollRef}
             className="timeline-scroll"
@@ -2494,7 +2343,6 @@ function TimelineScheduleContent({
             aria-busy={loadingWindowIndex !== null}
             tabIndex={0}
             onScroll={() => {
-              setTimelineTooltip(null);
               updateDayViewport();
             }}
             onPointerDown={(event) => {
@@ -2550,127 +2398,30 @@ function TimelineScheduleContent({
             }}
           >
             <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
-              <section
-                className="timeline-start-cell timeline-start-story"
-                aria-label="Quick forecast setup"
-              >
-                <div className="timeline-start-inline-setup">
-                  <p className="timeline-start-eyebrow">Quick setup</p>
-                  <label className="timeline-start-field">
-                    <span>Main story</span>
-                    <select
-                      value={playerProfile?.storyProgress?.mainWarId ?? ""}
-                      onChange={(event) =>
-                        changeMainStory(Number(event.target.value) || null)
-                      }
-                    >
-                      <MainStoryOptions />
-                    </select>
-                  </label>
-                  <div className="timeline-start-pair">
-                    <label className="timeline-start-field">
-                      <span>Total logins</span>
-                      <ForecastCountInput
-                        amount={currentTotalLogins}
-                        onSave={changeTotalLogins}
-                      />
-                    </label>
-                    <label className="timeline-start-field">
-                      <span>Reserve pulls</span>
-                      <ForecastCountInput
-                        amount={currentReservePulls}
-                        onSave={changeReservePulls}
-                      />
-                    </label>
-                  </div>
-                  <label className="timeline-start-field">
-                    <span>Appearance</span>
-                    <select
-                      value={appearancePreference}
-                      onChange={(event) =>
-                        setAppearance(parseAppearance(event.target.value))
-                      }
-                    >
-                      <option value="system">System</option>
-                      <option value="light">Light</option>
-                      <option value="dark">Dark</option>
-                    </select>
-                  </label>
-                  <div className="timeline-start-checks">
-                    <label className="timeline-start-check">
-                      <input
-                        type="checkbox"
-                        checked={pullFragments}
-                        onChange={(event) =>
-                          changeFragmentPreference(event.target.checked)
-                        }
-                      />
-                      <span>Auto-convert fragments</span>
-                    </label>
-                    <label className="timeline-start-check">
-                      <input
-                        type="checkbox"
-                        checked={currentMonthlyTickets}
-                        onChange={(event) =>
-                          changeMonthlyTickets(event.target.checked)
-                        }
-                      />
-                      <span>MP tickets (5/mo)</span>
-                    </label>
-                    <label className="timeline-start-check">
-                      <input
-                        type="checkbox"
-                        checked={currentWeeklyMissions}
-                        onChange={(event) =>
-                          changeWeeklyMissions(event.target.checked)
-                        }
-                      />
-                      <span>Weekly missions</span>
-                    </label>
-                  </div>
-                  <div className="timeline-start-actions">
-                    <button
-                      type="button"
-                      className="timeline-tonal-button"
-                      onClick={() => {
-                        setHelpFromStart(false);
-                        settingsReturnFocusRef.current =
-                          "timeline-forecast-profile-heading";
-                        setSettingsPanel("settings");
-                      }}
-                    >
-                      All settings
-                    </button>
-                    <button
-                      id="timeline-start-help"
-                      type="button"
-                      className="timeline-tonal-button"
-                      onClick={() => {
-                        setHelpFromStart(true);
-                        setSettingsPanel("help");
-                      }}
-                    >
-                      How it works
-                    </button>
-                  </div>
-                </div>
-
-                <div className="timeline-start-mobile-setup">
-                  <button
-                    id="timeline-start-setup"
-                    type="button"
-                    className="timeline-tonal-button timeline-start-mobile-trigger"
-                    onClick={() => {
-                      setHelpFromStart(false);
-                      settingsReturnFocusRef.current =
-                        "timeline-forecast-profile-heading";
-                      setSettingsPanel("settings");
-                    }}
-                  >
-                    Quick setup
-                  </button>
-                </div>
-              </section>
+              <TimelineQuickSetup
+                mainStoryWarId={playerProfile?.storyProgress?.mainWarId ?? null}
+                totalLogins={currentTotalLogins}
+                reservePulls={currentReservePulls}
+                autoConvertFragments={pullFragments}
+                includeMonthlyTickets={currentMonthlyTickets}
+                includeWeeklyMissions={currentWeeklyMissions}
+                onMainStoryChange={changeMainStory}
+                onTotalLoginsChange={changeTotalLogins}
+                onReservePullsChange={changeReservePulls}
+                onAutoConvertFragmentsChange={changeFragmentPreference}
+                onMonthlyTicketsChange={changeMonthlyTickets}
+                onWeeklyMissionsChange={changeWeeklyMissions}
+                onOpenSettings={() => {
+                  setHelpFromStart(false);
+                  settingsReturnFocusRef.current =
+                    "timeline-forecast-profile-heading";
+                  setSettingsPanel("settings");
+                }}
+                onOpenHelp={() => {
+                  setHelpFromStart(true);
+                  setSettingsPanel("help");
+                }}
+              />
               {availability?.ranges.map((range) => {
                 const first =
                   range.start > view.days[0]! ? range.start : view.days[0]!;
@@ -2816,13 +2567,7 @@ function TimelineScheduleContent({
                           className="timeline-pull-info"
                           aria-label="About total pulls"
                           data-timeline-tooltip={`Total pulls\n${pullForecastHelp}`}
-                          onClick={(event) => {
-                            if (timelineTooltip?.lines[0] === "Total pulls") {
-                              setTimelineTooltip(null);
-                            } else {
-                              showTimelineTooltip(event.currentTarget);
-                            }
-                          }}
+                          data-timeline-tooltip-toggle="true"
                         >
                           <svg
                             width="14"
@@ -2912,7 +2657,7 @@ function TimelineScheduleContent({
               ))}
             </div>
           </div>
-        </div>
+        </TimelineTooltipHost>
 
         <TimelineDetailsLayer
           active={hasDetailsSelection}
@@ -3218,22 +2963,6 @@ function TimelineScheduleContent({
         </TimelineDetailsLayer>
       </div>
 
-      {timelineTooltip
-        ? createPortal(
-            <div
-              className="timeline-tooltip"
-              data-placement={timelineTooltip.placement}
-              style={{ left: timelineTooltip.x, top: timelineTooltip.y }}
-              aria-hidden="true"
-            >
-              <strong>{timelineTooltip.lines[0]}</strong>
-              {timelineTooltip.lines.slice(1).map((line, index) => (
-                <span key={index}>{renderTooltipLine(line)}</span>
-              ))}
-            </div>,
-            document.body,
-          )
-        : null}
       {plannerSync.conflict?.open ? (
         <PlannerSyncConflictDialog
           localPayload={plannerPayload}
