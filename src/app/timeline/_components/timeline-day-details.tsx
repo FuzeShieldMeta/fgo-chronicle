@@ -1,4 +1,5 @@
 "use client";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { formatCalendarDay } from "../_lib/schedule-date";
 
@@ -69,6 +70,9 @@ export function TimelineDayDetails({
   scheduleEndDay,
   timeZone,
   onClose,
+  onBack,
+  autoConvertFragments = false,
+  onAutoConvertFragmentsChange,
 }: {
   day: string;
   banners: TimelineDayBanner[];
@@ -92,6 +96,9 @@ export function TimelineDayDetails({
   scheduleEndDay?: string;
   timeZone: string;
   onClose: () => void;
+  onBack?: () => void;
+  autoConvertFragments?: boolean;
+  onAutoConvertFragmentsChange?: (enabled: boolean) => void;
 }) {
   const initialSession = sessions.find(
     (session) => session.id === initialSessionId && session.day === day,
@@ -136,7 +143,9 @@ export function TimelineDayDetails({
     initialSession?.startingGuaranteedCount ?? 0,
   );
   const [spending, setSpending] = useState<SummonPlanSpending>(() =>
-    initialSession ? spendingForSession(initialSession) : initialSpending,
+    initialSession
+      ? spendingForSession(initialSession)
+      : { ...initialSpending, autoConvertFragments },
   );
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [sessionActionError, setSessionActionError] = useState<string | null>(
@@ -228,7 +237,9 @@ export function TimelineDayDetails({
             ? "Choose a target available in this pickup."
             : null;
   const originalCostIncluded =
-    !editingSession || !unavailableSessionIds?.has(editingSession.id);
+    !editingSession ||
+    (!unavailableSessionIds?.has(editingSession.id) &&
+      (editingSession.status !== "PLANNED" || !editingSession.muted));
   const sharedCount = selectedFeatured?.soloRateUp
     ? 1
     : Math.max(
@@ -260,12 +271,15 @@ export function TimelineDayDetails({
     savedRate?.guaranteedEligible ??
     selectedAutomaticRate?.guaranteedEligible ??
     customGuaranteedEligible;
-  const probabilitySettings: SummonProbabilitySettings = {
-    startingNp,
-    currentGuaranteedCount: guaranteedEligible ? currentGuaranteedCount : 0,
-    rate,
-    guaranteedEligible,
-  };
+  const probabilitySettings = useMemo<SummonProbabilitySettings>(
+    () => ({
+      startingNp,
+      currentGuaranteedCount: guaranteedEligible ? currentGuaranteedCount : 0,
+      rate,
+      guaranteedEligible,
+    }),
+    [startingNp, guaranteedEligible, currentGuaranteedCount, rate],
+  );
   const planTarget = targetName
     ? {
         servantId: targetServantId,
@@ -352,270 +366,287 @@ export function TimelineDayDetails({
 
   if (editingSessionId && !editingSession) {
     return (
-      <aside
-        className="timeline-details timeline-day-details"
-        data-empty="false"
+      <TimelinePanel
+        className="timeline-day-details"
         aria-labelledby="timeline-day-heading"
       >
         <TimelinePanelHeader
           title="Summon planning"
           headingId="timeline-day-heading"
           onClose={onClose}
+          back={
+            onBack
+              ? { label: "Back to previous view", onClick: onBack }
+              : undefined
+          }
         />
         <div className="timeline-details-message" role="alert">
           <p>
             This plan is no longer available on this date. It may have been
-            deleted or moved. Reopen Changes to select a saved plan.
+            deleted or moved. Open Saved plans to select another plan.
           </p>
         </div>
-      </aside>
+      </TimelinePanel>
     );
   }
 
   return (
-    <aside
-      className="timeline-details timeline-day-details"
-      data-empty="false"
+    <TimelinePanel
+      className="timeline-day-details"
       aria-labelledby="timeline-day-heading"
     >
-      <div className="timeline-details-handle" aria-hidden="true" />
       <TimelinePanelHeader
         title={formatCalendarDay(day)}
         headingId="timeline-day-heading"
         eyebrow="Summon planning"
         onClose={onClose}
         closeLabel="Close day details"
+        back={
+          onBack
+            ? { label: "Back to previous view", onClick: onBack }
+            : undefined
+        }
       />
 
-      <h3 className="summon-section-title">Campaign and target</h3>
-      {banners.length > 0 ? (
-        <label className="summon-field">
-          Summoning campaign
-          <select
-            value={selectedBannerId}
-            onChange={(event) => {
-              setSelectedBannerId(event.target.value);
-              setSelectedServantId("");
-              setCustomTargetName("");
-              setSelectedLineupId("");
-              setRateSelection(null);
-              setRateChanged(true);
-              setSavedMessage(null);
-            }}
-          >
-            {savedBannerIsOutsideSchedule && editingSession ? (
-              <option value={editingSession.banner.id}>
-                {editingSession.banner.name} · saved snapshot
-              </option>
+      <section
+        className="summon-campaign-fields"
+        aria-labelledby="summon-campaign-heading"
+      >
+        <h3 id="summon-campaign-heading" className="summon-section-title">
+          Campaign and target
+        </h3>
+        {banners.length > 0 ? (
+          <label className="summon-field">
+            Summoning campaign
+            <select
+              value={selectedBannerId}
+              onChange={(event) => {
+                setSelectedBannerId(event.target.value);
+                setSelectedServantId("");
+                setCustomTargetName("");
+                setSelectedLineupId("");
+                setRateSelection(null);
+                setRateChanged(true);
+                setSavedMessage(null);
+              }}
+            >
+              {savedBannerIsOutsideSchedule && editingSession ? (
+                <option value={editingSession.banner.id}>
+                  {editingSession.banner.name} · saved snapshot
+                </option>
+              ) : null}
+              {banners.map((banner) => (
+                <option key={banner.id} value={banner.id}>
+                  {banner.name}
+                </option>
+              ))}
+            </select>
+            {savedBannerIsOutsideSchedule ? (
+              <small>This saved campaign is not active on this date.</small>
             ) : null}
-            {banners.map((banner) => (
-              <option key={banner.id} value={banner.id}>
-                {banner.name}
-              </option>
-            ))}
-          </select>
-          {savedBannerIsOutsideSchedule ? (
-            <small>This saved campaign is not active on this date.</small>
-          ) : null}
-        </label>
-      ) : (
-        <p className="timeline-details-message">
-          No summoning campaign is active on this date.
-        </p>
-      )}
-
-      {activeLineups.length > 0 ? (
-        <label className="summon-field">
-          Summon lineup
-          <select
-            value={selectedLineup?.id ?? ""}
-            onChange={(event) => {
-              setSelectedLineupId(event.target.value);
-              setRateSelection(null);
-              setRateChanged(true);
-              setSavedMessage(null);
-            }}
-          >
-            {activeLineups.map((lineup) => (
-              <option key={lineup.id} value={lineup.id}>
-                {lineup.name}
-              </option>
-            ))}
-            {selectedLineup ? null : (
-              <option value="" disabled>
-                Choose a lineup
-              </option>
-            )}
-          </select>
-        </label>
-      ) : null}
-      {waitingForBanner ? (
-        <p
-          className="timeline-details-message"
-          data-state="loading"
-          role="status"
-        >
-          Loading featured servants…
-        </p>
-      ) : null}
-      {selectedBannerId && details.isError ? (
-        <div
-          className="timeline-details-message"
-          data-state="error"
-          role="alert"
-        >
-          <p>
-            {data
-              ? "Showing the last loaded lineup. The update failed."
-              : "Featured servants could not load. You can enter a target manually."}
+          </label>
+        ) : (
+          <p className="timeline-details-message">
+            No summoning campaign is active on this date.
           </p>
-          <button type="button" onClick={() => details.refetch()}>
-            Retry campaign details
-          </button>
-        </div>
-      ) : data && details.isFetching ? (
-        <p
-          className="timeline-details-message"
-          data-state="refreshing"
-          role="status"
-        >
-          Updating campaign details…
-        </p>
-      ) : null}
-      {data && featured.length === 0 ? (
-        <p>No featured servants are listed for this campaign.</p>
-      ) : null}
+        )}
 
-      {featured.length > 0 ? (
-        <label className="summon-field">
-          Target Servant
-          <select
-            value={selectedServantId || String(selectedServant?.id ?? "")}
-            onChange={(event) => {
-              setSelectedServantId(event.target.value);
-              setRateSelection(null);
-              setRateChanged(true);
-            }}
+        {activeLineups.length > 0 ? (
+          <label className="summon-field">
+            Summon lineup
+            <select
+              value={selectedLineup?.id ?? ""}
+              onChange={(event) => {
+                setSelectedLineupId(event.target.value);
+                setRateSelection(null);
+                setRateChanged(true);
+                setSavedMessage(null);
+              }}
+            >
+              {activeLineups.map((lineup) => (
+                <option key={lineup.id} value={lineup.id}>
+                  {lineup.name}
+                </option>
+              ))}
+              {selectedLineup ? null : (
+                <option value="" disabled>
+                  Choose a lineup
+                </option>
+              )}
+            </select>
+          </label>
+        ) : null}
+        {waitingForBanner ? (
+          <p
+            className="timeline-details-message"
+            data-state="loading"
+            role="status"
           >
+            Loading featured servants…
+          </p>
+        ) : null}
+        {selectedBannerId && details.isError ? (
+          <div
+            className="timeline-details-message"
+            data-state="error"
+            role="alert"
+          >
+            <p>
+              {data
+                ? "Showing the last loaded lineup. The update failed."
+                : "Featured servants could not load. You can enter a target manually."}
+            </p>
+            <button type="button" onClick={() => details.refetch()}>
+              Retry campaign details
+            </button>
+          </div>
+        ) : data && details.isFetching ? (
+          <p
+            className="timeline-details-message"
+            data-state="refreshing"
+            role="status"
+          >
+            Updating campaign details…
+          </p>
+        ) : null}
+        {data && featured.length === 0 ? (
+          <p>No featured servants are listed for this campaign.</p>
+        ) : null}
+
+        {featured.length > 0 ? (
+          <label className="summon-field">
+            Target Servant
+            <select
+              value={selectedServantId || String(selectedServant?.id ?? "")}
+              onChange={(event) => {
+                setSelectedServantId(event.target.value);
+                setRateSelection(null);
+                setRateChanged(true);
+              }}
+            >
+              {savedTargetIsOutsideLineup ? (
+                <option value={selectedServantId}>{customTargetName}</option>
+              ) : null}
+              {selectedServantId &&
+              !matchedFeatured &&
+              !savedTargetIsOutsideLineup ? (
+                <option value={selectedServantId} disabled>
+                  Selected servant unavailable in this lineup
+                </option>
+              ) : null}
+              {featured.map(({ servant, soloRateUp }) => (
+                <option key={servant.id} value={servant.id}>
+                  {servant.name} ·{" "}
+                  {servant.rarity ? `★${servant.rarity} · ` : ""}
+                  {soloRateUp ? "solo" : "shared"}
+                </option>
+              ))}
+            </select>
             {savedTargetIsOutsideLineup ? (
-              <option value={selectedServantId}>{customTargetName}</option>
+              <small>
+                This saved target is not in the current lineup data.
+              </small>
             ) : null}
-            {selectedServantId &&
-            !matchedFeatured &&
-            !savedTargetIsOutsideLineup ? (
-              <option value={selectedServantId} disabled>
-                Selected servant unavailable in this lineup
-              </option>
-            ) : null}
-            {featured.map(({ servant, soloRateUp }) => (
-              <option key={servant.id} value={servant.id}>
-                {servant.name} · {servant.rarity ? `★${servant.rarity} · ` : ""}
-                {soloRateUp ? "solo" : "shared"}
-              </option>
-            ))}
-          </select>
-          {savedTargetIsOutsideLineup ? (
-            <small>This saved target is not in the current lineup data.</small>
-          ) : null}
-        </label>
-      ) : selectedBannerId && !waitingForBanner ? (
-        <label className="summon-field">
-          Target Servant
-          <input
-            type="text"
-            value={customTargetName}
-            onChange={(event) => {
-              setCustomTargetName(event.target.value);
-              setSelectedServantId(manualTargetValue);
-              setRateChanged(true);
-            }}
-            placeholder="Enter a target name"
-          />
-        </label>
-      ) : null}
+          </label>
+        ) : selectedBannerId && !waitingForBanner ? (
+          <label className="summon-field">
+            Target Servant
+            <input
+              type="text"
+              value={customTargetName}
+              onChange={(event) => {
+                setCustomTargetName(event.target.value);
+                setSelectedServantId(manualTargetValue);
+                setRateChanged(true);
+              }}
+              placeholder="Enter a target name"
+            />
+          </label>
+        ) : null}
 
-      <div className="summon-field-grid summon-shared-settings">
-        <label className="summon-field">
-          Current NP level
-          <select
-            value={startingNp}
-            onChange={(event) => setStartingNp(Number(event.target.value))}
-          >
-            {[0, 1, 2, 3, 4, 5].map((value) => (
-              <option key={value} value={value}>
-                NP{value}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="summon-field">
-          Target rate
-          <select
-            value={effectiveRateSelection}
-            onChange={(event) => {
-              setRateSelection(event.target.value as "AUTOMATIC" | "ENTERED");
-              setRateChanged(true);
-            }}
-          >
-            {automaticRate ? (
-              <option value="AUTOMATIC">{automaticRate.label}</option>
-            ) : null}
-            <option value="ENTERED">Enter another rate</option>
-          </select>
-          {automaticRate ? null : (
-            <small>Rarity is unavailable. Enter the target rate.</small>
-          )}
-        </label>
-        {effectiveRateSelection === "ENTERED" ? (
+        <div className="summon-field-grid summon-shared-settings">
           <label className="summon-field">
-            Rate percentage
-            <input
-              type="number"
-              min="0.0001"
-              max="100"
-              step="0.0001"
-              value={customRatePercent}
+            Current NP level
+            <select
+              value={startingNp}
+              onChange={(event) => setStartingNp(Number(event.target.value))}
+            >
+              {[0, 1, 2, 3, 4, 5].map((value) => (
+                <option key={value} value={value}>
+                  NP{value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="summon-field">
+            Target rate
+            <select
+              value={effectiveRateSelection}
               onChange={(event) => {
-                setCustomRatePercent(
-                  Math.min(100, Math.max(0.0001, Number(event.target.value))),
-                );
+                setRateSelection(event.target.value as "AUTOMATIC" | "ENTERED");
                 setRateChanged(true);
               }}
-            />
+            >
+              {automaticRate ? (
+                <option value="AUTOMATIC">{automaticRate.label}</option>
+              ) : null}
+              <option value="ENTERED">Enter another rate</option>
+            </select>
+            {automaticRate ? null : (
+              <small>Rarity is unavailable. Enter the target rate.</small>
+            )}
           </label>
-        ) : null}
-        {effectiveRateSelection === "ENTERED" ? (
-          <label className="summon-checkbox-field">
-            <input
-              type="checkbox"
-              checked={customGuaranteedEligible}
-              onChange={(event) => {
-                setCustomGuaranteedEligible(event.target.checked);
-                setRateChanged(true);
-              }}
-            />
-            Apply the 330-summon guarantee
-          </label>
-        ) : null}
-        {guaranteedEligible ? (
-          <label className="summon-field">
-            Pity progress
-            <input
-              type="number"
-              min="0"
-              max="329"
-              step="1"
-              inputMode="numeric"
-              value={currentGuaranteedCount}
-              onChange={(event) =>
-                setCurrentGuaranteedCount(
-                  Math.min(329, Math.max(0, Number(event.target.value))),
-                )
-              }
-            />
-          </label>
-        ) : null}
-      </div>
+          {effectiveRateSelection === "ENTERED" ? (
+            <label className="summon-field">
+              Rate percentage
+              <input
+                type="number"
+                min="0.0001"
+                max="100"
+                step="0.0001"
+                value={customRatePercent}
+                onChange={(event) => {
+                  setCustomRatePercent(
+                    Math.min(100, Math.max(0.0001, Number(event.target.value))),
+                  );
+                  setRateChanged(true);
+                }}
+              />
+            </label>
+          ) : null}
+          {effectiveRateSelection === "ENTERED" ? (
+            <label className="summon-checkbox-field">
+              <input
+                type="checkbox"
+                checked={customGuaranteedEligible}
+                onChange={(event) => {
+                  setCustomGuaranteedEligible(event.target.checked);
+                  setRateChanged(true);
+                }}
+              />
+              Apply the 330-summon guarantee
+            </label>
+          ) : null}
+          {guaranteedEligible ? (
+            <label className="summon-field">
+              Pity progress
+              <input
+                type="number"
+                min="0"
+                max="329"
+                step="1"
+                inputMode="numeric"
+                value={currentGuaranteedCount}
+                onChange={(event) =>
+                  setCurrentGuaranteedCount(
+                    Math.min(329, Math.max(0, Number(event.target.value))),
+                  )
+                }
+              />
+            </label>
+          ) : null}
+        </div>
+      </section>
       <div className="summon-tabs" role="tablist" aria-label="Summon tools">
         <button
           ref={(element) => {
@@ -674,7 +705,17 @@ export function TimelineDayDetails({
                 : balances
             }
             spending={spending}
-            onSpendingChange={setSpending}
+            onSpendingChange={(next) => {
+              setSpending(next);
+              if (
+                Boolean(next.autoConvertFragments) !==
+                Boolean(spending.autoConvertFragments)
+              ) {
+                onAutoConvertFragmentsChange?.(
+                  Boolean(next.autoConvertFragments),
+                );
+              }
+            }}
             onSave={(session) => {
               if (editingSession) onUpdate(session);
               else onSave(session);
@@ -687,6 +728,7 @@ export function TimelineDayDetails({
             editingSession={editingSession}
             availabilityError={availabilityError}
             originalCostIncluded={originalCostIncluded}
+            onShowOdds={() => setTab("PROBABILITY")}
           />
         </div>
       ) : (
@@ -697,6 +739,9 @@ export function TimelineDayDetails({
         >
           <SummonProbabilityPanel
             settings={probabilitySettings}
+            plannedMultis={spending.multis}
+            plannedSingles={spending.quartzSingles + spending.tickets}
+            startingBonusCount={spending.startingBonusCount}
             onUsePlan={({ multis, singles }) => {
               setSpending((current) => ({
                 ...current,
@@ -811,6 +856,6 @@ export function TimelineDayDetails({
           ) : null}
         </section>
       ) : null}
-    </aside>
+    </TimelinePanel>
   );
 }

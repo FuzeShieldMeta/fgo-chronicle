@@ -10,12 +10,14 @@ import {
   type SetStateAction,
 } from "react";
 import { api } from "~/trpc/react";
+import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
   timelineSearchLimits,
   servantMatchesSearch,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
 import { ServantIdentity } from "./servant-thumbnail";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
@@ -65,11 +67,13 @@ export function TimelineSearchResult({
   expanded,
   onExpandedChange,
   onSelect,
+  pullEstimate,
 }: {
   entry: TimelineSearchEntry;
   query: string;
   timeZone: string;
   disabled: boolean;
+  pullEstimate?: string;
   opening?: boolean;
   failed?: boolean;
   now: Date;
@@ -98,7 +102,17 @@ export function TimelineSearchResult({
         aria-busy={opening || undefined}
         onClick={onSelect}
       >
-        <strong className="timeline-search-result-title">{entry.name}</strong>
+        <strong className="timeline-search-result-title">
+          {entry.name}
+          {hasJapaneseScheduleTitle(entry.name) ? (
+            <>
+              {" "}
+              <span className="timeline-jp-title" title="Japanese title">
+                JP
+              </span>
+            </>
+          ) : null}
+        </strong>
         <span className="timeline-search-availability">
           {formatSearchAvailability(entry, now, timeZone)}
         </span>
@@ -118,6 +132,9 @@ export function TimelineSearchResult({
             {statuses[entry.status]}
           </span>
         </span>
+        {pullEstimate ? (
+          <span className="timeline-pull-estimate">{pullEstimate}</span>
+        ) : null}
         {preview.length ? (
           <SearchServants servants={preview} matching={matching.length > 0} />
         ) : null}
@@ -160,6 +177,7 @@ export function TimelineSearchDetails({
   state,
   onStateChange,
   scrollPosition,
+  pullEstimateForEntry,
 }: {
   scheduleStartDay: string;
   timeZone: string;
@@ -168,6 +186,7 @@ export function TimelineSearchDetails({
   state: TimelineSearchState;
   onStateChange: Dispatch<SetStateAction<TimelineSearchState>>;
   scrollPosition: RefObject<number>;
+  pullEstimateForEntry?: (entry: TimelineSearchEntry) => string | undefined;
 }) {
   const query = state.query;
   const [debounced, setDebounced] = useState(query.trim());
@@ -230,12 +249,13 @@ export function TimelineSearchDetails({
     }
   }
   return (
-    <aside
-      className="timeline-details timeline-search-details"
-      data-empty="false"
+    <TimelinePanel
+      className="timeline-search-details"
+      showHandle={false}
       aria-label="Search timeline"
     >
       <div className="timeline-search-controls">
+        <div className="timeline-details-handle" aria-hidden="true" />
         <TimelinePanelHeader
           title="Search"
           headingId="timeline-search-heading"
@@ -326,6 +346,11 @@ export function TimelineSearchDetails({
                           opening={selecting === resultKey}
                           failed={selectionError === resultKey}
                           now={now}
+                          pullEstimate={
+                            entry.kind === "BANNER"
+                              ? pullEstimateForEntry?.(entry)
+                              : undefined
+                          }
                           expanded={state.expanded.includes(resultKey)}
                           onExpandedChange={(expanded) =>
                             onStateChange((current) => ({
@@ -347,6 +372,6 @@ export function TimelineSearchDetails({
             })
           : null}
       </div>
-    </aside>
+    </TimelinePanel>
   );
 }

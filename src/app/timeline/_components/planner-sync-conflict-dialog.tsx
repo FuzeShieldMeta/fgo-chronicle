@@ -41,7 +41,7 @@ function CopySummary({
       ) : null}
       <ul>
         <li>{summary.hasProfile ? "Balances entered" : "No balances"}</li>
-        <li>{summary.rewardChoices} reward choices</li>
+        <li>{summary.rewardChoices} reward overrides</li>
         <li>{summary.sessions} summon sessions</li>
       </ul>
     </section>

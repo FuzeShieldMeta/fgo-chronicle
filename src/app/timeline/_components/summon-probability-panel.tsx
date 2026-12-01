@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useRef, useState } from "react";
 
 import {
   calculateSummonProbabilities,
@@ -10,9 +10,12 @@ import {
   summonResultsForPlan,
   type NpTarget,
 } from "~/app/timeline/_lib/summon-probability";
+import { summonPityThreshold } from "../_lib/summon-cost";
+import { standardSoloSsrRate } from "../_lib/summon-rate";
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
 const probabilityPresets = [50, 80, 90, 95, 99] as const;
+const srEstimateRate = 0.015;
 
 export type SummonProbabilitySettings = {
   startingNp: number;
@@ -21,24 +24,43 @@ export type SummonProbabilitySettings = {
   guaranteedEligible: boolean;
 };
 
-export function SummonProbabilityPanel({
+export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
   settings,
   onUsePlan,
+  plannedMultis = 12,
+  plannedSingles = 0,
+  startingBonusCount = 0,
 }: {
   settings: SummonProbabilitySettings;
   onUsePlan: (plan: { multis: number; singles: number }) => void;
+  plannedMultis?: number;
+  plannedSingles?: number;
+  startingBonusCount?: number;
 }) {
+  const matrixDialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"FORWARD" | "INVERSE">("FORWARD");
-  const [customMultis, setCustomMultis] = useState(12);
-  const [customSingles, setCustomSingles] = useState(0);
+  const [customMultis, setCustomMultis] = useState(plannedMultis);
+  const [customSingles, setCustomSingles] = useState(plannedSingles);
   const [desiredNp, setDesiredNp] = useState<NpTarget>(1);
   const [desiredPercent, setDesiredPercent] = useState(90);
-  const deferredSettings = useDeferredValue(settings);
+  const [rateMode, setRateMode] = useState<"target" | "ssr" | "sr">("target");
+  const calculatedSettings = useMemo(() => {
+    if (rateMode === "target") return settings;
+    return {
+      startingNp: 0,
+      currentGuaranteedCount: 0,
+      rate: rateMode === "ssr" ? standardSoloSsrRate : srEstimateRate,
+      guaranteedEligible: rateMode === "ssr",
+    };
+  }, [rateMode, settings]);
+  const deferredSettings = useDeferredValue(calculatedSettings);
   const deferredCustomMultis = useDeferredValue(customMultis);
   const deferredCustomSingles = useDeferredValue(customSingles);
   const deferredDesiredNp = useDeferredValue(desiredNp);
   const deferredDesiredPercent = useDeferredValue(desiredPercent);
-  const guaranteedAfter = deferredSettings.guaranteedEligible ? 330 : null;
+  const guaranteedAfter = deferredSettings.guaranteedEligible
+    ? summonPityThreshold
+    : null;
   const startingGuaranteedCount = deferredSettings.guaranteedEligible
     ? deferredSettings.currentGuaranteedCount
     : 0;
@@ -59,17 +81,24 @@ export function SummonProbabilityPanel({
             candidate.singles === plan.singles,
         ) === index,
     );
-    return plans.map((plan) => ({
-      ...plan,
-      summonResults: summonResultsForPlan(plan),
-      result: calculateSummonProbabilities({
-        rate: deferredSettings.rate,
-        summonResults: summonResultsForPlan(plan),
-        startingCopies: deferredSettings.startingNp,
-        startingGuaranteedCount,
-        guaranteedAfter,
-      }),
-    }));
+    return plans.map((plan) => {
+      const summonResults =
+        summonResultsForPlan({
+          multis: plan.multis,
+          singles: plan.singles + startingBonusCount,
+        }) - startingBonusCount;
+      return {
+        ...plan,
+        summonResults,
+        result: calculateSummonProbabilities({
+          rate: deferredSettings.rate,
+          summonResults,
+          startingCopies: deferredSettings.startingNp,
+          startingGuaranteedCount,
+          guaranteedAfter,
+        }),
+      };
+    });
   }, [
     deferredCustomMultis,
     deferredCustomSingles,
@@ -77,7 +106,12 @@ export function SummonProbabilityPanel({
     deferredSettings.startingNp,
     guaranteedAfter,
     startingGuaranteedCount,
+    startingBonusCount,
   ]);
+  const currentPlan = rows.find(
+    ({ multis, singles }) =>
+      multis === deferredCustomMultis && singles === deferredCustomSingles,
+  );
 
   const inverse = useMemo(() => {
     if (mode !== "INVERSE") return null;
@@ -109,6 +143,23 @@ export function SummonProbabilityPanel({
         <h3 id="probability-heading">Summon probability</h3>
         <p>Probabilities show the chance of reaching at least each NP level.</p>
       </div>
+
+      <label className="summon-field">
+        Rate
+        <select
+          value={rateMode}
+          onChange={(event) => {
+            const mode = event.target.value;
+            if (mode === "target" || mode === "ssr" || mode === "sr") {
+              setRateMode(mode);
+            }
+          }}
+        >
+          <option value="target">Current target · {(settings.rate * 100).toLocaleString("en-NZ")}%</option>
+          <option value="ssr">SSR estimate · 0.8%</option>
+          <option value="sr">SR estimate · 1.5%</option>
+        </select>
+      </label>
 
       <div
         className="summon-mode-switch"
@@ -173,58 +224,106 @@ export function SummonProbabilityPanel({
               />
             </label>
           </div>
-          <div className="summon-probability-table-wrap">
-            <table className="summon-probability-table">
-              <caption>
-                Chance of reaching NP1 through NP6 by summon plan
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Multis</th>
-                  <th scope="col">Singles</th>
-                  <th scope="col">SQ</th>
-                  <th scope="col">Summons</th>
-                  {npTargets.map((target) => (
-                    <th key={target} scope="col">
-                      NP{target}
-                    </th>
-                  ))}
-                  <th scope="col">Plan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ multis, singles, summonResults, result }) => (
-                  <tr
-                    key={`${multis}:${singles}`}
-                    data-custom={
-                      multis === deferredCustomMultis &&
-                      singles === deferredCustomSingles
-                        ? "true"
-                        : undefined
-                    }
-                  >
-                    <th scope="row">{multis}</th>
-                    <td>{singles}</td>
-                    <td>{multis * 30 + singles * 3}</td>
-                    <td>{summonResults}</td>
-                    {npTargets.map((target) => (
-                      <td key={target}>
-                        {formatSummonProbability(result.atLeast[`NP${target}`])}
-                      </td>
-                    ))}
-                    <td>
-                      <button
-                        type="button"
-                        onClick={() => onUsePlan({ multis, singles })}
-                      >
-                        Use
-                      </button>
-                    </td>
-                  </tr>
+          {currentPlan ? (
+            <div className="summon-cost-summary">
+              <h4>{currentPlan.summonResults.toLocaleString("en")} summons</h4>
+              <dl>
+                {npTargets.map((target) => (
+                  <div key={target}>
+                    <dt>NP{target}</dt>
+                    <dd>
+                      {formatSummonProbability(
+                        currentPlan.result.atLeast[`NP${target}`],
+                      )}
+                    </dd>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </dl>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className="timeline-tonal-button"
+            onClick={() => matrixDialog.current?.showModal()}
+          >
+            Expand full matrix
+          </button>
+          <dialog
+            ref={matrixDialog}
+            className="summon-matrix-dialog"
+            aria-labelledby="summon-matrix-heading"
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <div className="summon-matrix-header">
+              <h3 id="summon-matrix-heading">Summon probability matrix</h3>
+              <button
+                type="button"
+                className="timeline-close-button"
+                onClick={() => matrixDialog.current?.close()}
+              >
+                Close
+              </button>
+            </div>
+            <div
+              className="summon-probability-table-wrap"
+              tabIndex={0}
+              role="region"
+              aria-label="Full summon probability table"
+            >
+              <table className="summon-probability-table">
+                <caption>
+                  Chance of reaching NP1 through NP6 by summon plan
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Multis</th>
+                    <th scope="col">Singles</th>
+                    <th scope="col">SQ</th>
+                    <th scope="col">Summons</th>
+                    {npTargets.map((target) => (
+                      <th key={target} scope="col">
+                        NP{target}
+                      </th>
+                    ))}
+                    <th scope="col">Plan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ multis, singles, summonResults, result }) => (
+                    <tr
+                      key={`${multis}:${singles}`}
+                      data-custom={
+                        multis === deferredCustomMultis &&
+                        singles === deferredCustomSingles
+                          ? "true"
+                          : undefined
+                      }
+                    >
+                      <th scope="row">{multis}</th>
+                      <td>{singles}</td>
+                      <td>{multis * 30 + singles * 3}</td>
+                      <td>{summonResults}</td>
+                      {npTargets.map((target) => (
+                        <td key={target}>
+                          {formatSummonProbability(
+                            result.atLeast[`NP${target}`],
+                          )}
+                        </td>
+                      ))}
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => onUsePlan({ multis, singles })}
+                        >
+                          Use
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </dialog>
           <p className="summon-helper-text">
             NP6 means the sixth obtained copy. Noble Phantasm level remains
             capped at NP5.
@@ -317,4 +416,4 @@ export function SummonProbabilityPanel({
       )}
     </section>
   );
-}
+});

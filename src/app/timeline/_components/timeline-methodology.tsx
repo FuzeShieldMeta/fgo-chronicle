@@ -1,6 +1,7 @@
 "use client";
 
 import { MethodologyContent } from "~/app/methodology/_components/methodology-content";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
 export function TimelineMethodologyDetails({
@@ -11,9 +12,8 @@ export function TimelineMethodologyDetails({
   onBack?: () => void;
 }) {
   return (
-    <aside
-      className="timeline-details timeline-methodology-details"
-      data-empty="false"
+    <TimelinePanel
+      className="timeline-methodology-details"
       aria-label="How the forecast works"
     >
       <TimelinePanelHeader
@@ -27,6 +27,6 @@ export function TimelineMethodologyDetails({
       <div className="timeline-methodology-content">
         <MethodologyContent headingLevel={3} />
       </div>
-    </aside>
+    </TimelinePanel>
   );
 }

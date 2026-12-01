@@ -1,8 +1,13 @@
 import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
 
+export function personalChangeKind(marker?: PersonalChangeMarker) {
+  if (marker?.reward) return marker.summon ? "mixed" : "reward";
+  return marker?.summon ? "summon" : undefined;
+}
+
 export function personalChangeDescription(marker?: PersonalChangeMarker) {
   return [
-    marker?.reward ? "Saved reward choice" : "",
+    marker?.reward ? "Saved reward override" : "",
     marker?.summon ? "Summon plan or recorded spending" : "",
   ]
     .filter(Boolean)

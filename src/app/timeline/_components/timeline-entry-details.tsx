@@ -2,12 +2,13 @@
 import { useStoryCatalogue } from "./story-catalogue-provider";
 
 import Image from "next/image";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { EventRewardSummary } from "./event-reward-summary";
 import { englishRewardLabel } from "~/app/timeline/_lib/reward-labels";
 import { useState } from "react";
 
-import { PlayerForecastPanel } from "~/app/timeline/_components/player-forecast-panel";
+import type { RefObject } from "react";
 import {
   incomeResourceLabels,
   type IncomeLedgerCell,
@@ -42,88 +43,178 @@ function formatType(value: string) {
     .join(" ");
 }
 
+export type NextPityInfo =
+  | { status: "reached"; count: number }
+  | { status: "upcoming"; day: string }
+  | { status: "none" };
+
 export function TimelineDetailsPlaceholder({
   profile,
-  today,
-  onSaveProfile,
   onOpenProfile,
+  onChooseDate,
+  planButtonRef,
+  nextPity,
 }: {
   profile: PlayerForecastProfile | null;
-  today: string;
-  onSaveProfile: (profile: PlayerForecastProfile) => void;
   onOpenProfile: () => void;
+  onChooseDate?: () => void;
+  planButtonRef?: RefObject<HTMLButtonElement | null>;
+  nextPity?: NextPityInfo;
 }) {
   return (
-    <aside
-      className="timeline-details timeline-details-empty"
-      data-empty="true"
-      aria-label="Schedule details"
+    <TimelinePanel
+      className="timeline-details-empty"
+      empty
+      aria-labelledby="timeline-about-heading"
     >
-      <div className="timeline-details-empty-content">
-        <span className="timeline-type-label">Schedule details</span>
-        <h2>Select a timeline entry</h2>
+      <section className="timeline-overview-section">
+        <h2 id="timeline-about-heading">Global schedule planner</h2>
         <p>
-          Select an event, summoning campaign, or dated resource change to see
-          its source and details.
+          Track upcoming FGO Global events, banners, and your future Saint
+          Quartz and ticket budget across the next two years.
         </p>
-        {profile ? (
-          <PlayerForecastPanel
-            profile={profile}
-            today={today}
-            onSave={onSaveProfile}
-          />
-        ) : (
-          <section className="timeline-default-assumption">
-            <h3>Enter your balances</h3>
-            <p>
-              Add your current Quartz, fragments, tickets, and login count to
-              calculate your resource forecast.
-            </p>
+        <div className="timeline-overview-actions">
+          {onChooseDate ? (
             <button
               type="button"
+              ref={planButtonRef}
               className="timeline-tonal-button"
-              onClick={onOpenProfile}
+              onClick={onChooseDate}
             >
-              Enter balances
+              Plan summons
             </button>
-          </section>
-        )}
-      </div>
-    </aside>
-  );
-}
+          ) : null}
+          <button
+            id="timeline-overview-balances-button"
+            type="button"
+            className="timeline-tonal-button"
+            onClick={onOpenProfile}
+          >
+            {profile ? "View balances" : "Add balances"}
+          </button>
+        </div>
+      </section>
 
-export function TimelineProfileDetails({
-  profile,
-  today,
-  onSaveProfile,
-  onClose,
-}: {
-  profile: PlayerForecastProfile | null;
-  today: string;
-  onSaveProfile: (profile: PlayerForecastProfile) => void;
-  onClose: () => void;
-}) {
-  return (
-    <aside
-      className="timeline-details"
-      data-empty="false"
-      aria-labelledby="timeline-profile-heading"
-    >
-      <div className="timeline-details-handle" aria-hidden="true" />
-      <TimelinePanelHeader
-        title="Starting balances"
-        headingId="timeline-profile-heading"
-        eyebrow="Player forecast"
-        onClose={onClose}
-        closeLabel="Close starting balances"
-      />
-      <PlayerForecastPanel
-        profile={profile}
-        today={today}
-        onSave={onSaveProfile}
-      />
-    </aside>
+      <section className="timeline-overview-section timeline-detail-section">
+        <h3>Getting started</h3>
+        <ol className="timeline-overview-steps">
+          <li>
+            <span className="timeline-step-badge" aria-hidden="true">
+              1
+            </span>
+            <div>
+              <strong>Set your starting point</strong>
+              <p>
+                Enter your current SQ, tickets, story progress, and login count
+                in the <em>Starting balances</em> column on the left.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="timeline-step-badge" aria-hidden="true">
+              2
+            </span>
+            <div>
+              <strong>Inspect events & banners</strong>
+              <p>
+                Click any event or summoning campaign bar to see dates, rewards,
+                and featured servants.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="timeline-step-badge" aria-hidden="true">
+              3
+            </span>
+            <div>
+              <strong>Budget your summons</strong>
+              <p>
+                Click any date column or <em>Plan summons</em> to simulate
+                spending and check pity odds.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section className="timeline-overview-section timeline-detail-section">
+        <h3>Pull bar colours</h3>
+        <div className="timeline-pity-legend">
+          <span>
+            <i data-swatch="tier-1" aria-hidden="true" />
+            1× Pity
+          </span>
+          <span>
+            <i data-swatch="tier-2" aria-hidden="true" />
+            2×
+          </span>
+          <span>
+            <i data-swatch="tier-3" aria-hidden="true" />
+            3×
+          </span>
+          <span>
+            <i data-swatch="tier-4" aria-hidden="true" />
+            4×
+          </span>
+          <span>
+            <i data-swatch="tier-5" aria-hidden="true" />
+            5×+
+          </span>
+          <span>
+            <i data-swatch="reserve" aria-hidden="true" />
+            Below reserve
+          </span>
+        </div>
+      </section>
+
+      <section className="timeline-overview-section timeline-detail-section">
+        <h3>Status & shortcuts</h3>
+        {profile ? (
+          <p className="timeline-overview-status">
+            Forecast starts on{" "}
+            <time dateTime={profile.snapshot.effectiveDate}>
+              {formatCalendarDay(profile.snapshot.effectiveDate)}
+            </time>
+            .
+          </p>
+        ) : null}
+        {nextPity?.status === "reached" ? (
+          <p className="timeline-overview-pity">
+            {nextPity.count >= 2
+              ? `Pity ×${nextPity.count} ready today.`
+              : "First pity ready today."}
+          </p>
+        ) : nextPity?.status === "upcoming" ? (
+          <p className="timeline-overview-pity">
+            First pity reached on{" "}
+            <time dateTime={nextPity.day}>
+              {formatCalendarDay(nextPity.day)}
+            </time>
+            .
+          </p>
+        ) : null}
+        <dl className="timeline-shortcut-list">
+          <div>
+            <dt>
+              <kbd>T</kbd>
+            </dt>
+            <dd>Jump to today</dd>
+          </div>
+          <div>
+            <dt>
+              <kbd>←</kbd> <kbd>→</kbd>
+            </dt>
+            <dd>Scroll week (Shift for day)</dd>
+          </div>
+          <div>
+            <dt>
+              <kbd>/</kbd>
+            </dt>
+            <dd>Search servants & events</dd>
+          </div>
+        </dl>
+      </section>
+    </TimelinePanel>
   );
 }
 
@@ -172,6 +263,7 @@ export function TimelineIncomeDetails({
   onSetRewardInclusion,
   onOpenProfile,
   onClose,
+  onBack,
 }: {
   cell: IncomeLedgerCell;
   rewardPreferences: RewardPreferences;
@@ -179,6 +271,7 @@ export function TimelineIncomeDetails({
   onSetRewardInclusion: (rewardId: string, included: boolean | null) => void;
   onOpenProfile: () => void;
   onClose: () => void;
+  onBack?: () => void;
 }) {
   const excludedCount = cell.contributions.filter(
     (reward) => !reward.included && reward.inclusionResolved,
@@ -193,18 +286,18 @@ export function TimelineIncomeDetails({
     .filter((change) => change.kind === "FRAGMENT_CONVERSION")
     .reduce((total, change) => total + change.amount, 0);
   return (
-    <aside
-      className="timeline-details"
-      data-empty="false"
-      aria-labelledby="timeline-details-heading"
-    >
-      <div className="timeline-details-handle" aria-hidden="true" />
+    <TimelinePanel aria-labelledby="timeline-details-heading">
       <TimelinePanelHeader
         title={`${incomeResourceLabels[cell.itemType]} ${signedAmount(cell.delta)}`}
         headingId="timeline-details-heading"
         eyebrow="Resource changes"
         onClose={onClose}
         closeLabel="Close income details"
+        back={
+          onBack
+            ? { label: "Back to previous view", onClick: onBack }
+            : undefined
+        }
       />
 
       <dl className="timeline-detail-facts timeline-resource-facts">
@@ -364,7 +457,7 @@ export function TimelineIncomeDetails({
           </button>
         </div>
       )}
-    </aside>
+    </TimelinePanel>
   );
 }
 
@@ -429,7 +522,6 @@ export function TimelineEntryDetails({
 
   const content = (
     <>
-      <div className="timeline-details-handle" aria-hidden="true" />
       <TimelinePanelHeader
         title={entry.name}
         headingId="timeline-details-heading"
@@ -707,12 +799,8 @@ export function TimelineEntryDetails({
   );
 
   return (
-    <aside
-      className="timeline-details"
-      data-empty="false"
-      aria-labelledby="timeline-details-heading"
-    >
+    <TimelinePanel aria-labelledby="timeline-details-heading">
       {content}
-    </aside>
+    </TimelinePanel>
   );
 }

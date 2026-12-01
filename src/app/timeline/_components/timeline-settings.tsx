@@ -12,6 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AppearanceControl } from "~/app/_components/appearance-control";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
 type SettingsPanel = "settings" | "account" | "help" | null;
@@ -44,41 +45,35 @@ export function TimelineSettingsProvider({
 
 export const useTimelineSettings = () => useContext(SettingsContext);
 
-export function TimelineSettingsButton() {
-  const { panel, setPanel } = useTimelineSettings();
-  return (
-    <button
-      id="timeline-settings-button"
-      type="button"
-      className="timeline-settings-button"
-      aria-expanded={panel !== null}
-      onClick={() => setPanel("settings")}
-    >
-      Settings
-    </button>
-  );
-}
-
 export function TimelineSettingsDetails({
   signedIn,
   onClose,
   returnFocusRef,
+  timelineDisplay,
+  forecastProfile,
+  backupControls,
+  lastCheckedAt,
 }: {
   signedIn: boolean;
   onClose: () => void;
   returnFocusRef?: RefObject<string | null>;
+  timelineDisplay?: ReactNode;
+  forecastProfile?: ReactNode;
+  backupControls?: ReactNode;
+  lastCheckedAt?: Date;
 }) {
   const { setPanel } = useTimelineSettings();
   useLayoutEffect(() => {
     const targetId = returnFocusRef?.current;
     if (!targetId) return;
     returnFocusRef.current = null;
-    document.getElementById(targetId)?.focus();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => document.getElementById(targetId)?.focus());
+    });
   }, [returnFocusRef]);
   return (
-    <aside
-      className="timeline-details timeline-settings-details"
-      data-empty="false"
+    <TimelinePanel
+      className="timeline-settings-details"
       aria-labelledby="timeline-settings-heading"
     >
       <TimelinePanelHeader
@@ -86,28 +81,47 @@ export function TimelineSettingsDetails({
         headingId="timeline-settings-heading"
         onClose={onClose}
       />
-      <section className="timeline-settings-section">
+      <section className="timeline-detail-section">
         <h3>Appearance</h3>
         <AppearanceControl />
       </section>
-      <section className="timeline-settings-section">
-        <h3>Account and sync</h3>
-        <p>
-          {signedIn
-            ? "Your planner syncs to your account."
-            : "Your planner is saved in this browser. Sign in to use it on other devices."}
-        </p>
+      {timelineDisplay ? (
+        <section className="timeline-detail-section">
+          <h3>Timeline display</h3>
+          {timelineDisplay}
+        </section>
+      ) : null}
+      {forecastProfile ? (
+        <section className="timeline-detail-section">
+          <h3 id="timeline-forecast-profile-heading" tabIndex={-1}>
+            Forecast profile
+          </h3>
+          {forecastProfile}
+        </section>
+      ) : null}
+      <section className="timeline-detail-section">
+        <h3>Data and sync</h3>
+        {signedIn ? null : <p>Sign in to use your planner on other devices.</p>}
         <button
           id="timeline-account-button"
           type="button"
           className="timeline-tonal-button"
           onClick={() => setPanel("account")}
         >
-          Account and sync
+          {signedIn ? "Manage account" : "Sign-in options"}
         </button>
+        {backupControls}
       </section>
-      <section className="timeline-settings-section">
+      <section className="timeline-detail-section">
         <h3>Help</h3>
+        {lastCheckedAt ? (
+          <p>
+            Schedule data updated{" "}
+            <time dateTime={lastCheckedAt.toISOString().slice(0, 10)}>
+              {lastCheckedAt.toISOString().slice(0, 10)}
+            </time>
+          </p>
+        ) : null}
         <button
           id="timeline-methodology-button"
           type="button"
@@ -117,6 +131,6 @@ export function TimelineSettingsDetails({
           How the forecast works
         </button>
       </section>
-    </aside>
+    </TimelinePanel>
   );
 }

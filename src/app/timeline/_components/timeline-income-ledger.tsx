@@ -1,12 +1,18 @@
 "use client";
 
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 
 import {
+  cellKey,
   incomeResourceLabels,
   type IncomeLedgerCell,
 } from "~/app/timeline/_lib/income-ledger";
-import { forecastResourceTypes } from "~/app/timeline/_lib/player-forecast";
+import {
+  forecastResourceTypes,
+  type ForecastBalances,
+  type ForecastResourceType,
+} from "~/app/timeline/_lib/player-forecast";
+import { StartingBalanceInput } from "./timeline-pull-forecast";
 import { timelineLayout } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   PersonalChangeMarkers,
@@ -36,115 +42,130 @@ function signedAmount(value: number, compact = false) {
 
 export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
   days,
+  startIndex = 0,
   cells,
   selectedKey,
   markers,
+  resources = forecastResourceTypes,
+  startingBalances,
+  onSaveStartingBalance,
   onSelect,
 }: {
   days: string[];
+  startIndex?: number;
   cells: Map<string, IncomeLedgerCell>;
   selectedKey: string | null;
   markers?: Map<string, PersonalChangeMarker>;
+  resources?: readonly ForecastResourceType[];
+  startingBalances?: ForecastBalances;
+  onSaveStartingBalance?: (type: ForecastResourceType, amount: number) => void;
   onSelect: (cell: IncomeLedgerCell) => void;
 }) {
-  const dayIndexes = useMemo(
-    () => new Map(days.map((day, index) => [day, index])),
-    [days],
-  );
-  const cellsByResource = useMemo(() => {
-    const grouped = new Map(
-      forecastResourceTypes.map((itemType) => [
-        itemType,
-        [] as IncomeLedgerCell[],
-      ]),
-    );
-    for (const cell of cells.values()) grouped.get(cell.itemType)?.push(cell);
-    return grouped;
-  }, [cells]);
-
   return (
     <section
       className="timeline-category timeline-income-ledger"
       data-category="INCOME_SOURCE"
       aria-label="Resource changes by resource and date"
     >
-      {forecastResourceTypes.map((itemType) => {
-        const resourceCells = cellsByResource.get(itemType) ?? [];
-
-        return (
-          <div
-            key={itemType}
-            className="timeline-income-row"
-            data-resource={itemType}
-            aria-label={incomeResourceLabels[itemType]}
-          >
-            {resourceCells.map((cell) => {
-              const dayIndex = dayIndexes.get(cell.day);
-              if (dayIndex === undefined) return null;
-              const unresolvedAmount = cell.contributions.reduce(
-                (total, contribution) =>
-                  total +
-                  (contribution.inclusionResolved ? 0 : contribution.amount),
-                0,
+      {resources.map((itemType) => (
+        <div
+          key={itemType}
+          className="timeline-income-row"
+          data-resource={itemType}
+          aria-label={incomeResourceLabels[itemType]}
+        >
+          {startingBalances ? (
+            <StartingBalanceInput
+              label={incomeResourceLabels[itemType]}
+              amount={startingBalances[itemType]}
+              onSave={
+                onSaveStartingBalance
+                  ? (amount) => onSaveStartingBalance(itemType, amount)
+                  : undefined
+              }
+            />
+          ) : null}
+          {days.map((day, dayIndex) => {
+            const cell = cells.get(cellKey(day, itemType));
+            if (!cell) return null;
+            const unresolvedAmount = cell.contributions.reduce(
+              (total, contribution) =>
+                total +
+                (contribution.inclusionResolved ? 0 : contribution.amount),
+              0,
+            );
+            const decisionDescription = cell.hasUnresolvedConditional
+              ? ` ${unresolvedAmount} ${incomeResourceLabels[itemType]} needs your choice and is not included in the balance.`
+              : "";
+            const marker = markers?.get(cell.key);
+            const sources = cell.contributions
+              .slice(0, 3)
+              .map(
+                (contribution) =>
+                  `${contribution.rewardSource.name}: ${signedAmount(contribution.amount)}${contribution.included ? "" : " (excluded)"}`,
               );
-              const decisionDescription = cell.hasUnresolvedConditional
-                ? ` ${unresolvedAmount} ${incomeResourceLabels[itemType]} needs your choice and is not included in the balance.`
-                : "";
-              const marker = markers?.get(cell.key);
-              const changeDescription = marker
-                ? ` ${personalChangeDescription(marker)}. See Saved plans for saved choices.`
-                : "";
+            const remainingSources = cell.contributions.length - sources.length;
+            if (remainingSources > 0) sources.push(`+${remainingSources} more`);
+            if (cell.sessionDelta) {
+              sources.push(`Saved summons: ${signedAmount(cell.sessionDelta)}`);
+            }
+            const changeDescription = marker
+              ? ` ${personalChangeDescription(marker)}. See Saved plans for saved choices.`
+              : "";
 
-              const style = {
-                left: dayIndex * timelineLayout.dayWidth,
-                width: timelineLayout.dayWidth,
-              } as CSSProperties;
+            const style = {
+              left: (dayIndex + startIndex) * timelineLayout.dayWidth,
+              width: timelineLayout.dayWidth,
+            } as CSSProperties;
 
-              return (
-                <button
-                  key={cell.key}
-                  type="button"
-                  className="timeline-income-cell"
-                  data-direction={
-                    cell.delta > 0
-                      ? "GAIN"
-                      : cell.delta < 0
-                        ? "SPEND"
-                        : "NEUTRAL"
-                  }
-                  data-selected={selectedKey === cell.key ? "true" : "false"}
-                  data-needs-decision={
-                    cell.hasUnresolvedConditional ? "true" : undefined
-                  }
-                  style={style}
-                  aria-label={`${incomeResourceLabels[itemType]} ${signedAmount(cell.delta)} on ${cell.day}${cell.closingBalance === null ? ". Add starting balances to calculate a closing balance." : `. Closing balance ${cell.closingBalance}.`}${decisionDescription}${changeDescription}`}
-                  title={`Resource change: ${signedAmount(cell.delta)}. Closing balance: ${cell.closingBalance ?? "unknown"}. Excluded rewards are not counted.${decisionDescription}${changeDescription}`}
-                  aria-pressed={selectedKey === cell.key}
-                  onClick={() => onSelect(cell)}
-                >
-                  <span className="timeline-income-personal-marker">
-                    <PersonalChangeMarkers marker={marker} />
+            return (
+              <button
+                key={cell.key}
+                type="button"
+                className="timeline-income-cell"
+                data-direction={
+                  cell.delta > 0 ? "GAIN" : cell.delta < 0 ? "SPEND" : "NEUTRAL"
+                }
+                data-selected={selectedKey === cell.key ? "true" : "false"}
+                data-needs-decision={
+                  cell.hasUnresolvedConditional ? "true" : undefined
+                }
+                style={style}
+                aria-label={`${incomeResourceLabels[itemType]} ${signedAmount(cell.delta)} on ${cell.day}${cell.closingBalance === null ? ". Add starting balances to calculate a closing balance." : `. Closing balance ${cell.closingBalance}.`}${decisionDescription}${changeDescription}`}
+                data-timeline-tooltip={[
+                  `${incomeResourceLabels[itemType]} · ${cell.day}`,
+                  `Change: **${signedAmount(cell.delta)}** · Closing balance: **${cell.closingBalance !== null ? cell.closingBalance.toLocaleString("en-NZ") : "unknown"}**`,
+                  ...sources,
+                  decisionDescription.trim(),
+                  changeDescription.trim(),
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
+                aria-pressed={selectedKey === cell.key}
+                onClick={() => onSelect(cell)}
+              >
+                <span className="timeline-income-personal-marker">
+                  <PersonalChangeMarkers marker={marker} />
+                </span>
+                {cell.hasUnresolvedConditional ? (
+                  <span
+                    className="timeline-income-decision-marker"
+                    aria-hidden="true"
+                  >
+                    {displayAmount(unresolvedAmount)}?
                   </span>
-                  {cell.hasUnresolvedConditional ? (
-                    <span
-                      className="timeline-income-decision-marker"
-                      aria-hidden="true"
-                    >
-                      {displayAmount(unresolvedAmount)}?
-                    </span>
-                  ) : null}
-                  <strong>{signedAmount(cell.delta, true)}</strong>
-                  <small>
-                    {cell.closingBalance === null
-                      ? "—"
-                      : displayAmount(cell.closingBalance)}
-                  </small>
-                </button>
-              );
-            })}
-          </div>
-        );
-      })}
+                ) : null}
+                <strong>{signedAmount(cell.delta, true)}</strong>
+                <small>
+                  {cell.closingBalance === null
+                    ? "—"
+                    : displayAmount(cell.closingBalance)}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </section>
   );
 });

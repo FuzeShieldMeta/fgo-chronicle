@@ -20,6 +20,7 @@ import {
 } from "../_lib/schedule-date";
 import { pickupPlanningDay } from "../_lib/banner-campaign";
 import { FeaturedServantList } from "./featured-servant-list";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
 function CampaignFacts({
@@ -70,6 +71,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   entry,
   timeZone,
   searchQuery,
+  pullEstimate,
   onPlan,
   onClose,
   onBack,
@@ -81,6 +83,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   entry: CampaignEntry & { kind: "BANNER" };
   timeZone: string;
   searchQuery?: string;
+  pullEstimate?: string;
   onPlan: (pickup: CampaignPickup, servantId?: number) => Promise<boolean>;
   onClose: () => void;
   onBack?: () => void;
@@ -315,9 +318,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     [changePreview, onPreview],
   );
   return (
-    <aside
-      className="timeline-details"
-      data-empty="false"
+    <TimelinePanel
       aria-labelledby="timeline-details-heading"
       onKeyDown={(event) => {
         if (
@@ -330,7 +331,6 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         }
       }}
     >
-      <div className="timeline-details-handle" aria-hidden="true" />
       <TimelinePanelHeader
         title={entry.name}
         headingId="timeline-details-heading"
@@ -342,12 +342,15 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         }
       />
       <CampaignFacts entry={entry} timeZone={timeZone} />
+      {pullEstimate ? (
+        <p className="timeline-pull-estimate">{pullEstimate}</p>
+      ) : null}
       {opening ? <p role="status">Opening plan…</p> : null}
       {planError ? (
         <p role="alert">Could not open the summon planner. Try again.</p>
       ) : null}
       <section className="timeline-detail-section">
-        <h3>Featured Servants</h3>
+        <h3>Featured servants</h3>
         <FeaturedServantList
           featured={featured}
           filterControl={filterControl}
@@ -488,6 +491,6 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
           })}
         </ul>
       </section>
-    </aside>
+    </TimelinePanel>
   );
 });

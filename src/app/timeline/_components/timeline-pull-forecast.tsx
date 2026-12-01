@@ -1,0 +1,352 @@
+"use client";
+
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
+import { personalChangeKind } from "./personal-change-markers";
+import {
+  standardSsrOdds,
+  summonPityThreshold,
+  type forecastPullBudget,
+  calculateSummonCost,
+} from "../_lib/summon-cost";
+import type { SummonSession } from "../_lib/summon-session";
+import { formatCalendarDay } from "../_lib/schedule-date";
+
+export const pullForecastHelp =
+  "m = multis (11 summons each), s = singles. Includes 10+1 bonus summons when spent on one banner, plus SQ fragments if auto-conversion is on.";
+
+export type PullBudget = ReturnType<typeof forecastPullBudget>;
+export type PullDisplay = "hybrid" | "total" | "multis";
+
+export function pitySummary(total: number) {
+  const count = Math.floor(total / summonPityThreshold);
+  const remainder = total % summonPityThreshold;
+  const tier = Math.min(5, count);
+  const basePercent =
+    count >= 1
+      ? 100
+      : Math.min(100, Math.round((total / summonPityThreshold) * 100));
+  const overflowPercent =
+    count >= 5
+      ? 0
+      : count >= 1
+        ? Math.round((remainder / summonPityThreshold) * 100)
+        : 0;
+  const label = count >= 2 ? `Pity ×${count}` : count === 1 ? "Pity" : null;
+  return { count, basePercent, overflowPercent, label, tier };
+}
+
+export function pullBreakdown(budget: PullBudget) {
+  const pity = pitySummary(budget.total);
+  if (pity.label) return `${budget.multis}m · ${pity.label}`;
+  return budget.singles
+    ? `${budget.multis}m + ${budget.singles}s`
+    : `${budget.multis}m`;
+}
+
+export function pullBreakdownLong(budget: PullBudget) {
+  const pity = pitySummary(budget.total);
+  const multis = `${budget.multis} ${budget.multis === 1 ? "multi" : "multis"}`;
+  if (pity.label) return `${multis} · ${pity.label}`;
+  if (!budget.singles) return multis;
+  const singles = `${budget.singles} ${budget.singles === 1 ? "single" : "singles"}`;
+  return `${multis} + ${singles}`;
+}
+
+export function pullForecastLabel(budget: PullBudget) {
+  const odds = (standardSsrOdds(budget.total) * 100).toFixed(1);
+  const count = budget.total.toLocaleString("en-NZ");
+  const unit = budget.total === 1 ? "pull" : "pulls";
+  const probability =
+    budget.total >= summonPityThreshold ? "100%" : `~${odds}%`;
+  return `${count} ${unit} · ${pullBreakdownLong(budget)} · ${probability} NP1 SSR`;
+}
+
+function pullForecastTooltipLine(budget: PullBudget) {
+  const odds = (standardSsrOdds(budget.total) * 100).toFixed(1);
+  const count = budget.total.toLocaleString("en-NZ");
+  const unit = budget.total === 1 ? "pull" : "pulls";
+  const probability =
+    budget.total >= summonPityThreshold ? "100%" : `~${odds}%`;
+  const pity = pitySummary(budget.total);
+  const multis = `${budget.multis} ${budget.multis === 1 ? "multi" : "multis"}`;
+  const breakdown = pity.label
+    ? `${multis} · **${pity.label}**`
+    : budget.singles
+      ? `${multis} + ${budget.singles} ${budget.singles === 1 ? "single" : "singles"}`
+      : multis;
+  return `**${count} ${unit}** · ${breakdown} · **${probability} NP1 SSR**`;
+}
+
+function PullCount({
+  budget,
+  display,
+}: {
+  budget: PullBudget;
+  display: PullDisplay;
+}) {
+  const pity = pitySummary(budget.total);
+  if (display === "multis")
+    return (
+      <strong className="timeline-pull-multis">{pullBreakdown(budget)}</strong>
+    );
+  return (
+    <>
+      <strong>{budget.total.toLocaleString("en-NZ")}</strong>
+      {display === "hybrid" ? (
+        <small>
+          {pity.label ? (
+            <>
+              <span>{budget.multis}m</span>
+              <span aria-hidden="true"> · </span>
+              <span>{pity.label}</span>
+            </>
+          ) : (
+            pullBreakdown(budget)
+          )}
+        </small>
+      ) : null}
+    </>
+  );
+}
+
+export function TimelinePullForecast({
+  days,
+  startIndex = 0,
+  display = "hybrid",
+  budgets,
+  start,
+  selectedDay,
+  onSelect,
+  sessionsByDay,
+  dayMarkers,
+  shortfallIds,
+  reserveWarningDays,
+  onOpenPlan,
+}: {
+  days: readonly string[];
+  startIndex?: number;
+  display?: PullDisplay;
+  budgets: ReadonlyMap<string, PullBudget>;
+  start: PullBudget;
+  selectedDay: string | null;
+  onSelect: (day: string) => void;
+  sessionsByDay?: ReadonlyMap<string, SummonSession[]>;
+  dayMarkers?: ReadonlyMap<string, PersonalChangeMarker>;
+  shortfallIds?: ReadonlySet<string>;
+  reserveWarningDays?: ReadonlySet<string>;
+  onOpenPlan?: (session: SummonSession) => void;
+}) {
+  return (
+    <div className="timeline-pull-track">
+      <div
+        className="timeline-start-cell timeline-start-pulls"
+        aria-label={`Starting balance: ${pullForecastLabel(start)}`}
+      >
+        <PullCount budget={start} display={display} />
+      </div>
+      {days.map((day, index) => {
+        const budget = budgets.get(day);
+        const pity = budget ? pitySummary(budget.total) : null;
+        const ready = pity ? pity.tier >= 1 : false;
+        const label = budget
+          ? pullForecastLabel(budget)
+          : "Pull forecast loading";
+        const plans =
+          sessionsByDay
+            ?.get(day)
+            ?.filter(({ status }) => status === "PLANNED") ?? [];
+        const shortfall = plans.some(({ id }) => shortfallIds?.has(id));
+        const belowReserve = reserveWarningDays?.has(day) ?? false;
+        const marker = dayMarkers?.get(day);
+        return (
+          <div
+            key={day}
+            className="timeline-pull-slot"
+            style={{ gridColumn: startIndex + index + 1 }}
+          >
+            <button
+              type="button"
+              id={`timeline-pulls-${day}`}
+              className="timeline-pull-cell"
+              aria-label={`${formatCalendarDay(day)}. ${label}.${belowReserve ? " Below pull reserve." : ""} Plan summons.`}
+              aria-pressed={selectedDay === day}
+              data-timeline-tooltip={`${formatCalendarDay(day)}\n${budget ? pullForecastTooltipLine(budget) : label}`}
+              data-personal-change={personalChangeKind(marker)}
+              data-pity-ready={ready}
+              data-pity-tier={pity?.tier ?? 0}
+              data-below-reserve={belowReserve}
+              onClick={() => onSelect(day)}
+            >
+              {budget ? (
+                <PullCount budget={budget} display={display} />
+              ) : (
+                <span>—</span>
+              )}
+              {pity ? (
+                <>
+                  <span
+                    className="timeline-pity-progress"
+                    aria-hidden="true"
+                    style={{ width: `${pity.basePercent}%` }}
+                  />
+                  {pity.overflowPercent > 0 ? (
+                    <span
+                      className="timeline-pity-progress timeline-pity-progress-overflow"
+                      aria-hidden="true"
+                      style={{ width: `${pity.overflowPercent}%` }}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </button>
+            {plans.length > 0 && onOpenPlan ? (
+              <button
+                type="button"
+                className="timeline-plan-pin"
+                data-shortfall={shortfall}
+                data-timeline-tooltip={`${plans.length === 1 ? "Saved plan" : `${plans.length} saved plans`}\n${formatCalendarDay(day)}${shortfall ? "\n**Resource shortfall**" : ""}`}
+                aria-label={`${plans.length} saved ${plans.length === 1 ? "plan" : "plans"} for ${formatCalendarDay(day)}${shortfall ? ". Resource shortfall." : ""}`}
+                popoverTarget={
+                  plans.length > 1 ? `timeline-plans-${day}` : undefined
+                }
+                onClick={
+                  plans.length === 1 ? () => onOpenPlan(plans[0]!) : undefined
+                }
+              >
+                <span>
+                  {shortfall ? "! " : ""}
+                  {plans.length === 1
+                    ? `−${calculateSummonCost({ ...plans[0]!.spending, startingBonusCount: plans[0]!.startingBonusCount }).totalResults}`
+                    : `${plans.length} plans`}
+                </span>
+              </button>
+            ) : null}
+            {plans.length > 1 && onOpenPlan ? (
+              <div
+                popover="auto"
+                id={`timeline-plans-${day}`}
+                className="timeline-plan-pin-list"
+              >
+                <strong>{formatCalendarDay(day)}</strong>
+                {plans.map((plan) => (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    className="timeline-tonal-button"
+                    onClick={() => {
+                      document
+                        .getElementById(`timeline-plans-${day}`)
+                        ?.hidePopover();
+                      onOpenPlan(plan);
+                    }}
+                  >
+                    {plan.target.name}
+                    {shortfallIds?.has(plan.id) ? " · Shortfall" : ""}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ForecastCountInput({
+  amount,
+  onSave,
+  ...attributes
+}: Pick<
+  ComponentProps<"input">,
+  "aria-label" | "aria-describedby" | "aria-invalid" | "name" | "required"
+> & {
+  amount: number;
+  onSave?: (amount: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(onSave);
+  latest.current = onSave;
+  const saving = useRef<string | null>(null);
+
+  function flush() {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    if (saving.current === null) return;
+    const next = Number(saving.current);
+    if (saving.current !== "" && Number.isSafeInteger(next) && next >= 0)
+      latest.current?.(next);
+    saving.current = null;
+  }
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  return (
+    <input
+      {...attributes}
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      disabled={!onSave}
+      value={editing ? (draft ?? amount) : amount}
+      onFocus={() => setEditing(true)}
+      onChange={(event) => {
+        const value = event.currentTarget.value;
+        if (!/^\d*$/.test(value)) return;
+        if (timer.current !== null) clearTimeout(timer.current);
+        setDraft(value);
+        saving.current = value;
+        timer.current = setTimeout(flush, 275);
+      }}
+      onBlur={() => {
+        flush();
+        setDraft(null);
+        setEditing(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+export function StartingBalanceInput({
+  label,
+  amount,
+  onSave,
+  standalone = false,
+}: {
+  label: string;
+  amount: number;
+  onSave?: (amount: number) => void;
+  standalone?: boolean;
+}) {
+  const input = (
+    <ForecastCountInput
+      aria-label={`Starting ${label}`}
+      amount={amount}
+      onSave={onSave}
+    />
+  );
+  if (standalone) {
+    return (
+      <label className="summon-field">
+        {label}
+        {input}
+      </label>
+    );
+  }
+  return (
+    <div className="timeline-start-cell timeline-start-resource">{input}</div>
+  );
+}

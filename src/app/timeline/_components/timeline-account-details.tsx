@@ -2,6 +2,7 @@
 
 import { signIn, signOut } from "next-auth/react";
 import { useState } from "react";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
 type AccountAction = "SIGN_IN" | "SWITCH" | "SIGN_OUT" | null;
@@ -54,15 +55,13 @@ export function TimelineAccountDetails({
   }
 
   return (
-    <aside
-      className="timeline-details timeline-sync-details"
-      data-empty="false"
-      aria-label="Sync"
+    <TimelinePanel
+      className="timeline-sync-details"
+      aria-labelledby="timeline-account-heading"
     >
       <TimelinePanelHeader
-        title={signedIn ? "Account and sync" : "Keep your planner"}
+        title="Account and sync"
         headingId="timeline-account-heading"
-        eyebrow="Optional account sync"
         onClose={onClose}
         back={
           onBack ? { label: "Back to settings", onClick: onBack } : undefined
@@ -71,13 +70,12 @@ export function TimelineAccountDetails({
 
       {signedIn ? (
         <p className="timeline-sync-lead">
-          You are signed in. Your changes to the planner will automatically sync
-          while you use the timeline.
+          Your planner syncs while you use the timeline.
         </p>
       ) : (
         <>
           <p className="timeline-sync-lead">
-            Sign in to use your balances, reward choices and summon plans on
+            Sign in to use your balances, reward overrides and summon plans on
             another browser or device.
           </p>
           <p className="timeline-sync-storage-note">
@@ -89,8 +87,8 @@ export function TimelineAccountDetails({
 
       {authError ? (
         <p className="timeline-sync-error" role="alert">
-          Google sign-in did not finish. Try again. Your planner data has not
-          been changed.
+          Google sign-in did not finish. Your planner is still saved in this
+          browser. Try again.
         </p>
       ) : null}
 
@@ -153,6 +151,6 @@ export function TimelineAccountDetails({
           </button>
         </div>
       ) : null}
-    </aside>
+    </TimelinePanel>
   );
 }

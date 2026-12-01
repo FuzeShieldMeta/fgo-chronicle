@@ -1,4 +1,5 @@
 "use client";
+import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { ResourceLabel } from "./resource-label";
 import { formatCalendarDay } from "../_lib/schedule-date";
@@ -41,6 +42,7 @@ export function PlannerChangesDetails({
   throughDay,
   onRetry,
   onOpenSession,
+  onToggleMuted,
   onOpenReward,
   onResetReward,
   onClose,
@@ -71,6 +73,7 @@ export function PlannerChangesDetails({
   throughDay: string;
   onRetry: () => void;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onToggleMuted?: (session: SummonSession, muted: boolean) => void;
   onOpenReward: (
     event: NonNullable<RewardChoiceDetails["event"]>,
   ) => Promise<void>;
@@ -85,7 +88,9 @@ export function PlannerChangesDetails({
         ? summonSessionBalances({
             cells: ledgerCells,
             sessions: sessions.filter(
-              ({ id }) => !unavailableSessionIds?.has(id),
+              ({ id, status, muted }) =>
+                !unavailableSessionIds?.has(id) &&
+                (status !== "PLANNED" || !muted),
             ),
             profile: forecast.profile,
             fromDay,
@@ -146,22 +151,15 @@ export function PlannerChangesDetails({
     }
   }
   return (
-    <aside
-      className="timeline-details"
-      data-empty="false"
+    <TimelinePanel
+      className="timeline-saved-plans"
       aria-labelledby="timeline-changes-heading"
     >
-      <div className="timeline-details-handle" aria-hidden="true" />
       <TimelinePanelHeader
         title="Saved plans"
         headingId="timeline-changes-heading"
-        eyebrow="Planner"
         onClose={onClose}
       />
-      <p className="summon-helper-text">
-        Your saved summon sessions and reward choices. Starting balances are
-        under Balances.
-      </p>
       {opening ? <p role="status">Opening the timeline…</p> : null}
       {error ? <p role="alert">This entry could not open. Try again.</p> : null}
       <section className="timeline-detail-section">
@@ -177,12 +175,6 @@ export function PlannerChangesDetails({
               </button>
             ) : null}
           </div>
-        ) : null}
-        {sessions.length ? (
-          <p>
-            Balances include income and earlier plans. Same-day plans use
-            creation order.
-          </p>
         ) : null}
         {sessions.length ? (
           <ul>
@@ -252,6 +244,18 @@ export function PlannerChangesDetails({
                         Edit plan
                       </button>
                     </div>
+                    {session.status === "PLANNED" && onToggleMuted ? (
+                      <label className="summon-checkbox-field">
+                        <input
+                          type="checkbox"
+                          checked={!session.muted}
+                          onChange={(event) =>
+                            onToggleMuted(session, !event.target.checked)
+                          }
+                        />
+                        Count in forecast
+                      </label>
+                    ) : null}
                     {banner?.campaignAggregate ? (
                       <small>
                         This plan uses a combined campaign. Check the pickup
@@ -359,18 +363,19 @@ export function PlannerChangesDetails({
             })}
           </ul>
         ) : (
-          <p>No summon sessions saved.</p>
+          <p>No saved summons.</p>
         )}
       </section>
       <section className="timeline-detail-section">
-        <h3>Reward choices ({choices.length})</h3>
+        <h3>Reward overrides ({choices.length})</h3>
         {choices.length && status === "loading" ? (
           <p role="status">Loading reward details…</p>
         ) : null}
         {status === "error" ? (
           <div className="timeline-details-message" role="alert">
             <p>
-              Some reward details could not load. Your choices are still saved.
+              Some reward details could not load. Your overrides are still
+              saved.
             </p>
             <button type="button" onClick={onRetry}>
               Retry
@@ -410,7 +415,7 @@ export function PlannerChangesDetails({
                     </>
                   ) : (
                     <>
-                      <strong>Reward choice</strong>
+                      <strong>Reward override</strong>
                       <small>
                         {included ? "Include" : "Exclude"} ·{" "}
                         {status === "ready"
@@ -439,9 +444,9 @@ export function PlannerChangesDetails({
             })}
           </ul>
         ) : (
-          <p>No explicit reward choices. Rewards use automatic inclusion.</p>
+          <p>No reward overrides.</p>
         )}
       </section>
-    </aside>
+    </TimelinePanel>
   );
 }
