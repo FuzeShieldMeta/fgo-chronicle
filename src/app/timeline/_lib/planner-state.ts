@@ -89,6 +89,14 @@ export function canonicalPlannerStateJson(payload: PlannerStatePayload) {
   return JSON.stringify(canonicalize(plannerStatePayloadSchema.parse(payload)));
 }
 
+export function prettyPlannerStateJson(payload: PlannerStatePayload) {
+  return JSON.stringify(
+    canonicalize(plannerStatePayloadSchema.parse(payload)),
+    null,
+    2,
+  );
+}
+
 export async function hashPlannerState(payload: PlannerStatePayload) {
   const bytes = new TextEncoder().encode(canonicalPlannerStateJson(payload));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);

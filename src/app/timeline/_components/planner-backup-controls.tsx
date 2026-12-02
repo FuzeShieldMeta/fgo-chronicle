@@ -2,12 +2,20 @@
 
 import { useRef, useState } from "react";
 import {
-  canonicalPlannerStateJson,
   plannerStatePayloadSchema,
+  prettyPlannerStateJson,
   type PlannerStatePayload,
 } from "../_lib/planner-state";
+import { formatCalendarDay } from "../_lib/schedule-date";
 
 const maxBackupFileBytes = 2 * 1024 * 1024;
+
+function backupFileName(now = new Date()) {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `fgo-chronicle-planner-${year}-${month}-${day}.json`;
+}
 
 export function PlannerBackupControls({
   payload,
@@ -22,13 +30,13 @@ export function PlannerBackupControls({
   const importRequest = useRef(0);
 
   function download() {
-    const blob = new Blob([canonicalPlannerStateJson(payload)], {
+    const blob = new Blob([prettyPlannerStateJson(payload)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "fgo-chronicle-planner.json";
+    link.download = backupFileName();
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
@@ -61,36 +69,60 @@ export function PlannerBackupControls({
     }
   }
 
+  const pendingRewardOverrideCount = pending
+    ? Object.keys(pending.rewardPreferences.includedByRewardId).length
+    : 0;
+
   return (
     <div className="timeline-backup-actions">
-      <button
-        type="button"
-        className="timeline-tonal-button"
-        onClick={download}
-      >
-        Export JSON
-      </button>
-      <label className="summon-field">
-        Import JSON
-        <input
-          type="file"
-          accept=".json,application/json"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void readBackup(file);
-          }}
-        />
-      </label>
+      <div className="timeline-backup-button-row">
+        <button
+          type="button"
+          className="timeline-tonal-button"
+          onClick={download}
+        >
+          Export JSON
+        </button>
+        <label className="timeline-tonal-button timeline-file-button">
+          Import JSON
+          <input
+            type="file"
+            className="sr-only"
+            accept=".json,application/json"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void readBackup(file);
+            }}
+          />
+        </label>
+      </div>
       {notice ? <p role={error ? "alert" : "status"}>{notice}</p> : null}
       {pending ? (
         <div className="timeline-details-message">
           <p>
             Replace the planner on this device? This file contains{" "}
-            {pending.summonSessions.length} saved summons and{" "}
-            {Object.keys(pending.rewardPreferences.includedByRewardId).length}{" "}
-            reward overrides.
+            {pending.summonSessions.length} saved{" "}
+            {pending.summonSessions.length === 1 ? "summon" : "summons"} and{" "}
+            {pendingRewardOverrideCount} reward{" "}
+            {pendingRewardOverrideCount === 1 ? "override" : "overrides"}.
           </p>
+          {pending.profile ? (
+            <p className="summon-helper-text">
+              Starting balance:{" "}
+              {pending.profile.snapshot.balances.SAINT_QUARTZ.toLocaleString(
+                "en",
+              )}{" "}
+              SQ ·{" "}
+              {pending.profile.snapshot.balances.SUMMON_TICKET.toLocaleString(
+                "en",
+              )}{" "}
+              {pending.profile.snapshot.balances.SUMMON_TICKET === 1
+                ? "ticket"
+                : "tickets"}{" "}
+              (from {formatCalendarDay(pending.profile.snapshot.effectiveDate)})
+            </p>
+          ) : null}
           <div className="timeline-form-actions">
             <button
               type="button"
