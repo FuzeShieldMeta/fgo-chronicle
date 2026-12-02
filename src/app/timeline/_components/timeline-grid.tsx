@@ -1,0 +1,837 @@
+"use client";
+
+import Image from "next/image";
+import {
+  memo,
+  useState,
+  useRef,
+  type CSSProperties,
+  type RefObject,
+} from "react";
+import { sortFeaturedServants } from "~/shared/featured-servants";
+import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
+import type { RouterOutputs } from "~/trpc/react";
+import {
+  campaignContainsEntry,
+  campaignEntryKeys,
+  type campaignAvailability,
+  type CampaignEntry,
+} from "../_lib/banner-campaign";
+import {
+  incomeResourceIcons,
+  incomeResourceLabels,
+  type IncomeLedgerCell,
+} from "../_lib/income-ledger";
+import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
+import type { ForecastResourceType } from "../_lib/player-forecast";
+import {
+  formatCalendarDay,
+  formatScheduleDate,
+  scheduleStatusNames as statusNames,
+} from "../_lib/schedule-date";
+import {
+  calendarDayDistance,
+  calendarDayKey,
+  laneSharePercent,
+  type ScheduleCategoryLayout,
+  type ScheduleInterval,
+} from "../_lib/schedule-layout";
+import type { SummonSession } from "../_lib/summon-session";
+import { timelineLayout } from "../_lib/timeline-layout-config";
+import {
+  artworkUrlAfterFailure,
+  railArtworkUrl,
+} from "../_lib/timeline-rail-artwork";
+import {
+  personalChangeDescription,
+  personalChangeKind,
+} from "./personal-change-markers";
+import { RailServantThumbnails } from "./rail-servant-thumbnails";
+import { TimelineIncomeLedger } from "./timeline-income-ledger";
+import {
+  TimelinePullForecast,
+  pullForecastHelp,
+  type PullBudget,
+  type PullDisplay,
+} from "./timeline-pull-forecast";
+import { TimelineQuickSetup } from "./timeline-quick-setup";
+import { TimelineTooltipHost } from "./timeline-tooltip-host";
+
+type TimelineEntry = RouterOutputs["timeline"]["list"][number];
+export type LedgerEntry = CampaignEntry & ScheduleInterval;
+
+const categoryNames = {
+  EVENT: "Events",
+  SUMMONING_CAMPAIGN: "Summoning campaigns",
+  INCOME_SOURCE: "Income sources",
+} as const;
+
+const shortResourceLabels = {
+  SAINT_QUARTZ: "SQ",
+  SUMMON_TICKET: "Tix",
+  SAINT_QUARTZ_FRAGMENT: "Frags",
+  HOLY_GRAIL: "Grails",
+  CRYSTALLIZED_LORE: "Lores",
+} as const;
+
+const monthYearFormat = new Intl.DateTimeFormat("en-NZ", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function intervalLabel(entry: CampaignEntry, timeZone: string) {
+  const start = calendarDayKey(
+    entry.startsAt,
+    entry.startsAtPrecision,
+    timeZone,
+  );
+  const end = entry.endsAt
+    ? calendarDayKey(entry.endsAt, entry.endsAtPrecision ?? "EXACT", timeZone)
+    : start;
+
+  const servants =
+    entry.kind === "BANNER"
+      ? sortFeaturedServants(entry.featuredServants ?? [])
+      : [];
+  const featured = servants.length
+    ? ` Featured: ${servants
+        .slice(0, timelineLayout.servantSummaryMaximum)
+        .map((servant) => servant.name)
+        .join(
+          ", ",
+        )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
+    : "";
+  return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
+}
+
+const Rail = memo(function Rail({
+  entry,
+  selected,
+  marker,
+  timeZone,
+  onSelect,
+  availability,
+  onPlan,
+}: {
+  entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
+  selected: boolean;
+  marker?: PersonalChangeMarker;
+  timeZone: string;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
+  onSelect: (entry: TimelineEntry) => void;
+  onPlan?: (entry: CampaignEntry) => void;
+}) {
+  const density =
+    entry.groupLaneCount <= timelineLayout.comfortableLaneCount
+      ? "comfortable"
+      : entry.groupLaneCount <= timelineLayout.compactLaneCount
+        ? "compact"
+        : "dense";
+  const laneShare = laneSharePercent(entry.groupLaneCount);
+  const laneInset =
+    entry.groupLaneCount <= timelineLayout.maximumInsetLaneCount
+      ? timelineLayout.railLaneInset
+      : 0;
+  const railWidth =
+    (entry.endRow - entry.startRow + 1) * timelineLayout.dayWidth -
+    timelineLayout.railHorizontalInset * 2;
+  const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const labelTrackRef = useRef<HTMLSpanElement>(null);
+  const labelTitleRef = useRef<HTMLSpanElement>(null);
+  const candidateArtworkUrl = railArtworkUrl(entry, {
+    availableWidth: railWidth,
+    minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
+  });
+  const artworkUrl = artworkUrlAfterFailure(
+    candidateArtworkUrl,
+    failedArtworkUrl,
+  );
+  const style = {
+    top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
+    left:
+      entry.startRow * timelineLayout.dayWidth +
+      timelineLayout.railHorizontalInset,
+    width: railWidth,
+    height: `calc(${laneShare}% - ${laneInset * 2}px)`,
+  } as CSSProperties;
+
+  return (
+    <div
+      className="timeline-rail"
+      data-status={entry.status}
+      data-selected={selected ? "true" : "false"}
+      data-density={density}
+      style={style}
+    >
+      <button
+        type="button"
+        className="timeline-rail-action"
+        aria-label={`${intervalLabel(entry, timeZone)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-pressed={selected}
+        data-timeline-tooltip={[
+          entry.name,
+          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**`,
+          `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
+        ].join("\n")}
+        onClick={() => onSelect(entry)}
+      />
+      {availability?.campaignKey === entry.key
+        ? availability.ranges.map((range) => {
+            const first =
+              range.start > entry.startDay ? range.start : entry.startDay;
+            const last = range.end < entry.endDay ? range.end : entry.endDay;
+            if (last < first) return null;
+            const left = Math.max(
+              0,
+              calendarDayDistance(entry.startDay, first) *
+                timelineLayout.dayWidth -
+                timelineLayout.railHorizontalInset,
+            );
+            const right = Math.min(
+              railWidth,
+              (calendarDayDistance(entry.startDay, last) + 1) *
+                timelineLayout.dayWidth -
+                timelineLayout.railHorizontalInset,
+            );
+            return (
+              <span
+                key={`${first}:${last}`}
+                className="timeline-availability-rail-segment"
+                data-estimated={range.estimated}
+                aria-hidden="true"
+                style={{ left, width: right - left }}
+              />
+            );
+          })
+        : null}
+      <span className="timeline-rail-start" aria-hidden="true" />
+      <span
+        ref={labelTrackRef}
+        className="timeline-rail-label-track"
+        aria-hidden="true"
+      >
+        <span
+          className="timeline-rail-name"
+          data-has-artwork={artworkUrl ? "true" : undefined}
+        >
+          {artworkUrl ? (
+            <Image
+              className="timeline-rail-artwork"
+              src={artworkUrl}
+              alt=""
+              width={timelineLayout.eventBannerIntrinsicWidth}
+              height={timelineLayout.eventBannerIntrinsicHeight}
+              sizes={timelineLayout.eventRailArtworkSizes}
+              loading="lazy"
+              onError={() => setFailedArtworkUrl(artworkUrl)}
+            />
+          ) : null}
+          <span ref={labelTitleRef} className="timeline-rail-name-text">
+            {entry.name}
+            {hasJapaneseScheduleTitle(entry.name) ? (
+              <>
+                {" "}
+                <span className="timeline-jp-title" title="Japanese title">
+                  JP
+                </span>
+              </>
+            ) : null}
+          </span>
+          {entry.kind === "BANNER" && entry.featuredServants?.length ? (
+            <RailServantThumbnails
+              servants={entry.featuredServants}
+              trackRef={labelTrackRef}
+              titleRef={labelTitleRef}
+            />
+          ) : null}
+        </span>
+      </span>
+      <span className="timeline-rail-end" aria-hidden="true" />
+      {onPlan &&
+      entry.kind === "BANNER" &&
+      !entry.campaignAggregate &&
+      railWidth >=
+        timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
+        <button
+          type="button"
+          className="timeline-rail-plan"
+          aria-label={`Plan summons for ${entry.name}`}
+          onClick={() => onPlan(entry)}
+        >
+          Plan
+        </button>
+      ) : null}
+    </div>
+  );
+});
+
+function campaignMarker(
+  entry: TimelineEntry,
+  markers: ReadonlyMap<string, PersonalChangeMarker>,
+) {
+  const changes = campaignEntryKeys(entry).flatMap(
+    (key) => markers.get(key) ?? [],
+  );
+  return changes.length
+    ? {
+        reward: changes.some((change) => change.reward),
+        summon: changes.some((change) => change.summon),
+      }
+    : undefined;
+}
+
+const CategoryRow = memo(function CategoryRow({
+  layout,
+  selectedKey,
+  markers,
+  timeZone,
+  onSelect,
+  onPlan,
+  availability,
+}: {
+  layout: ScheduleCategoryLayout<LedgerEntry>;
+  selectedKey: string | null;
+  markers: Map<string, PersonalChangeMarker>;
+  timeZone: string;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
+  onSelect: (entry: TimelineEntry) => void;
+  onPlan?: (entry: CampaignEntry) => void;
+}) {
+  return (
+    <section
+      className="timeline-category"
+      data-category={layout.category}
+      aria-label={`${categoryNames[layout.category]} timeline`}
+    >
+      <div className="timeline-rail-canvas">
+        {layout.items.map((entry) => (
+          <Rail
+            key={entry.key}
+            entry={entry}
+            selected={campaignContainsEntry(entry, selectedKey)}
+            marker={campaignMarker(entry, markers)}
+            timeZone={timeZone}
+            availability={
+              availability?.campaignKey === entry.key ? availability : undefined
+            }
+            onSelect={onSelect}
+            onPlan={onPlan}
+          />
+        ))}
+      </div>
+    </section>
+  );
+});
+
+const DateAxisTrack = memo(function DateAxisTrack({
+  days,
+  startIndex,
+  dayLabels,
+  summonSessionsByDay,
+  dayMarkers,
+  selectedDay,
+  isChoosingSummonDate,
+  onSelectDay,
+}: {
+  days: readonly string[];
+  startIndex: number;
+  dayLabels: ReadonlyMap<
+    string,
+    {
+      day: string | undefined;
+      month: string | undefined;
+      weekday: string | undefined;
+    }
+  >;
+  summonSessionsByDay: ReadonlyMap<string, SummonSession[]>;
+  dayMarkers: ReadonlyMap<string, PersonalChangeMarker>;
+  selectedDay: string | null;
+  isChoosingSummonDate: boolean;
+  onSelectDay: (day: string) => void;
+}) {
+  return (
+    <header className="timeline-date-axis">
+      <div className="timeline-start-cell timeline-start-heading">
+        Starting balances
+      </div>
+      <div
+        className="timeline-date-track"
+        aria-label="Calendar dates"
+        data-choosing-date={isChoosingSummonDate}
+      >
+        {days.map((day, index) => {
+          const label = dayLabels.get(day);
+          if (!label) return null;
+          const isMonthStart = day.endsWith("-01");
+          const daySessions = summonSessionsByDay.get(day) ?? [];
+          const hasSessions = daySessions.length > 0;
+          const sessionLabel = hasSessions ? " Has a summon plan." : "";
+          const marker = dayMarkers.get(day);
+          return (
+            <button
+              key={day}
+              id={`timeline-day-${day}`}
+              type="button"
+              className="timeline-day"
+              style={{ gridColumn: startIndex + index + 1 }}
+              data-today={startIndex + index === 0}
+              data-month-start={isMonthStart ? "true" : "false"}
+              data-selected={selectedDay === day ? "true" : undefined}
+              data-has-sessions={hasSessions ? "true" : undefined}
+              data-personal-change={personalChangeKind(marker)}
+              data-timeline-tooltip={`${formatCalendarDay(day)}\n**Plan summons.**${sessionLabel}${marker?.reward ? " Reward overrides saved." : ""}`}
+              aria-label={`${label.weekday}, ${label.month} ${label.day}.${sessionLabel}${marker?.reward ? " Has reward overrides. See Saved plans for details." : ""} Select this date to plan summons.`}
+              aria-pressed={selectedDay === day}
+              onClick={() => onSelectDay(day)}
+            >
+              <time dateTime={day}>
+                <span>{label.month}</span>
+                <strong>{label.day}</strong>
+                <small>{label.weekday}</small>
+              </time>
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+});
+
+export interface TimelineGridProps {
+  scrollFrameRef: RefObject<HTMLDivElement | null>;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  ledgerRef: RefObject<HTMLDivElement | null>;
+  gridStyle: CSSProperties;
+  loadingWindowIndex: number | null;
+  timelineLoadingComplete: boolean;
+  onScroll: () => void;
+  mainStoryWarId: number | null;
+  totalLogins: number;
+  reservePulls: number;
+  autoConvertFragments: boolean;
+  includeMonthlyTickets: boolean;
+  includeWeeklyMissions: boolean;
+  onMainStoryChange: (warId: number | null) => void;
+  onTotalLoginsChange: (count: number) => void;
+  onReservePullsChange: (pulls: number) => void;
+  onAutoConvertFragmentsChange: (enabled: boolean) => void;
+  onMonthlyTicketsChange: (enabled: boolean) => void;
+  onWeeklyMissionsChange: (enabled: boolean) => void;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
+  allDays: readonly string[];
+  visibleDays: string[];
+  viewportStart: number;
+  dayLabels: ReadonlyMap<
+    string,
+    {
+      day: string | undefined;
+      month: string | undefined;
+      weekday: string | undefined;
+    }
+  >;
+  changeMarkers: {
+    days: Map<string, PersonalChangeMarker>;
+    entries: Map<string, PersonalChangeMarker>;
+    cells: Map<string, PersonalChangeMarker>;
+  };
+  selectedDayIndex: number;
+  selectedDay: string | null;
+  isChoosingSummonDate: boolean;
+  onSelectDay: (day: string) => void;
+  layouts: readonly ScheduleCategoryLayout<LedgerEntry>[];
+  selectedKey: string | null;
+  timeZone: string;
+  onSelectEntry: (entry: TimelineEntry) => void;
+  onOpenRailPlan: (entry: CampaignEntry) => void;
+  pullDisplay: PullDisplay;
+  pullBudgets: ReadonlyMap<string, PullBudget>;
+  startPullBudget: PullBudget;
+  forecastSessionsByDay: ReadonlyMap<string, SummonSession[]>;
+  planShortfalls: ReadonlySet<string>;
+  reserveWarningDays: ReadonlySet<string>;
+  onOpenPlan: (session: SummonSession) => void;
+  incomeCells: Map<string, IncomeLedgerCell>;
+  selectedIncomeKey: string | null;
+  visibleResources: readonly ForecastResourceType[];
+  startingBalances: Record<ForecastResourceType, number>;
+  onSaveStartingBalance?: (
+    resource: ForecastResourceType,
+    amount: number,
+  ) => void;
+  onSelectIncomeCell: (cell: IncomeLedgerCell) => void;
+  visibleMonth: string;
+  onToggleResourceDetails: (enabled: boolean) => void;
+}
+
+export function TimelineGrid({
+  scrollFrameRef,
+  scrollRef,
+  ledgerRef,
+  gridStyle,
+  loadingWindowIndex,
+  timelineLoadingComplete,
+  onScroll,
+  mainStoryWarId,
+  totalLogins,
+  reservePulls,
+  autoConvertFragments,
+  includeMonthlyTickets,
+  includeWeeklyMissions,
+  onMainStoryChange,
+  onTotalLoginsChange,
+  onReservePullsChange,
+  onAutoConvertFragmentsChange,
+  onMonthlyTicketsChange,
+  onWeeklyMissionsChange,
+  onOpenSettings,
+  onOpenHelp,
+  availability,
+  allDays,
+  visibleDays,
+  viewportStart,
+  dayLabels,
+  changeMarkers,
+  selectedDayIndex,
+  selectedDay,
+  isChoosingSummonDate,
+  onSelectDay,
+  layouts,
+  selectedKey,
+  timeZone,
+  onSelectEntry,
+  onOpenRailPlan,
+  pullDisplay,
+  pullBudgets,
+  startPullBudget,
+  forecastSessionsByDay,
+  planShortfalls,
+  reserveWarningDays,
+  onOpenPlan,
+  incomeCells,
+  selectedIncomeKey,
+  visibleResources,
+  startingBalances,
+  onSaveStartingBalance,
+  onSelectIncomeCell,
+  visibleMonth,
+  onToggleResourceDetails,
+}: TimelineGridProps) {
+  const pan = useRef<{ pointerId: number; x: number; left: number } | null>(
+    null,
+  );
+
+  return (
+    <TimelineTooltipHost frameRef={scrollFrameRef} scrollRef={scrollRef}>
+      <div
+        ref={scrollRef}
+        className="timeline-scroll"
+        role="region"
+        aria-label="Two-year schedule. Scroll horizontally through dates."
+        aria-busy={loadingWindowIndex !== null}
+        tabIndex={0}
+        onScroll={onScroll}
+        onPointerDown={(event) => {
+          pan.current = null;
+          if (
+            event.button !== 0 ||
+            event.pointerType !== "mouse" ||
+            !(event.target instanceof Element) ||
+            !event.target.closest(".timeline-ledger") ||
+            event.target.closest(
+              "button, a, input, select, summary, .timeline-start-cell",
+            ) ||
+            event.clientY >=
+              event.currentTarget.getBoundingClientRect().top +
+                event.currentTarget.clientHeight
+          )
+            return;
+          pan.current = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            left: event.currentTarget.scrollLeft,
+          };
+        }}
+        onPointerMove={(event) => {
+          const drag = pan.current;
+          if (drag?.pointerId !== event.pointerId || !(event.buttons & 1))
+            return;
+          const distance = drag.x - event.clientX;
+          const scroll = event.currentTarget;
+          if (!scroll.hasPointerCapture(event.pointerId)) {
+            if (Math.abs(distance) < 4) return;
+            scroll.setPointerCapture(event.pointerId);
+            scroll.dataset.panning = "true";
+          }
+          scroll.scrollLeft = drag.left + distance;
+        }}
+        onPointerUp={(event) => {
+          pan.current = null;
+          delete event.currentTarget.dataset.panning;
+        }}
+        onPointerCancel={(event) => {
+          pan.current = null;
+          delete event.currentTarget.dataset.panning;
+        }}
+        onPointerLeave={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+            pan.current = null;
+          }
+        }}
+        onLostPointerCapture={(event) => {
+          pan.current = null;
+          delete event.currentTarget.dataset.panning;
+        }}
+      >
+        <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
+          <TimelineQuickSetup
+            mainStoryWarId={mainStoryWarId}
+            totalLogins={totalLogins}
+            reservePulls={reservePulls}
+            autoConvertFragments={autoConvertFragments}
+            includeMonthlyTickets={includeMonthlyTickets}
+            includeWeeklyMissions={includeWeeklyMissions}
+            onMainStoryChange={onMainStoryChange}
+            onTotalLoginsChange={onTotalLoginsChange}
+            onReservePullsChange={onReservePullsChange}
+            onAutoConvertFragmentsChange={onAutoConvertFragmentsChange}
+            onMonthlyTicketsChange={onMonthlyTicketsChange}
+            onWeeklyMissionsChange={onWeeklyMissionsChange}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
+          />
+          {availability?.ranges.map((range) => {
+            const first = range.start > allDays[0]! ? range.start : allDays[0]!;
+            const last =
+              range.end < allDays.at(-1)! ? range.end : allDays.at(-1)!;
+            if (last < first) return null;
+            return (
+              <span
+                key={`availability:${first}:${last}`}
+                className="timeline-availability-day-column"
+                data-estimated={range.estimated}
+                aria-hidden="true"
+                style={{
+                  left:
+                    calendarDayDistance(allDays[0]!, first) *
+                    timelineLayout.dayWidth,
+                  width:
+                    (calendarDayDistance(first, last) + 1) *
+                    timelineLayout.dayWidth,
+                }}
+              />
+            );
+          })}
+          {visibleDays.map((day, index) => {
+            const marker = changeMarkers.days.get(day);
+            return marker ? (
+              <span
+                key={`change:${day}`}
+                className="timeline-personal-day-column"
+                data-personal-change={personalChangeKind(marker)}
+                style={{
+                  left: (index + viewportStart) * timelineLayout.dayWidth,
+                  width: timelineLayout.dayWidth,
+                }}
+                aria-hidden="true"
+              />
+            ) : null;
+          })}
+          {!timelineLoadingComplete && loadingWindowIndex !== null ? (
+            <span className="timeline-loading-edge" aria-hidden="true" />
+          ) : null}
+          {selectedDayIndex >= 0 ? (
+            <span
+              className="timeline-selected-day-column"
+              style={{
+                left: selectedDayIndex * timelineLayout.dayWidth,
+                width: timelineLayout.dayWidth,
+              }}
+              aria-hidden="true"
+            />
+          ) : null}
+          <DateAxisTrack
+            days={visibleDays}
+            startIndex={viewportStart}
+            dayLabels={dayLabels}
+            summonSessionsByDay={forecastSessionsByDay}
+            dayMarkers={changeMarkers.days}
+            selectedDay={selectedDay}
+            isChoosingSummonDate={isChoosingSummonDate}
+            onSelectDay={onSelectDay}
+          />
+
+          {layouts
+            .filter(({ category }) => category !== "INCOME_SOURCE")
+            .map((layout) => (
+              <CategoryRow
+                key={layout.category}
+                layout={layout}
+                selectedKey={selectedKey}
+                markers={changeMarkers.entries}
+                availability={
+                  layout.category === "SUMMONING_CAMPAIGN"
+                    ? availability
+                    : undefined
+                }
+                timeZone={timeZone}
+                onSelect={onSelectEntry}
+                onPlan={
+                  layout.category === "SUMMONING_CAMPAIGN"
+                    ? onOpenRailPlan
+                    : undefined
+                }
+              />
+            ))}
+          <TimelinePullForecast
+            days={visibleDays}
+            startIndex={viewportStart}
+            display={pullDisplay}
+            budgets={pullBudgets}
+            start={startPullBudget}
+            selectedDay={selectedDay}
+            sessionsByDay={forecastSessionsByDay}
+            dayMarkers={changeMarkers.days}
+            shortfallIds={planShortfalls}
+            reserveWarningDays={reserveWarningDays}
+            onOpenPlan={onOpenPlan}
+            onSelect={onSelectDay}
+          />
+          <TimelineIncomeLedger
+            days={visibleDays}
+            startIndex={viewportStart}
+            cells={incomeCells}
+            selectedKey={selectedIncomeKey}
+            markers={changeMarkers.cells}
+            resources={visibleResources}
+            startingBalances={startingBalances}
+            onSaveStartingBalance={onSaveStartingBalance}
+            onSelect={onSelectIncomeCell}
+          />
+        </div>
+      </div>
+
+      <div className="timeline-frozen-date" aria-hidden="true">
+        {monthYearFormat.format(new Date(`${visibleMonth}-01T12:00:00Z`))}
+      </div>
+      <div className="timeline-frozen-categories">
+        <div className="timeline-frozen-category-track">
+          {(
+            [
+              "EVENT",
+              "SUMMONING_CAMPAIGN",
+              "TOTAL_PULLS",
+              "INCOME_SOURCE",
+            ] as const
+          ).map((category) => (
+            <div
+              key={category}
+              className="timeline-category-label"
+              data-category={category}
+            >
+              {category === "TOTAL_PULLS" ? (
+                <div className="timeline-pull-rail-label">
+                  <div className="timeline-pull-rail-heading">
+                    <span data-short-label="Pulls">Total pulls</span>
+                    <button
+                      type="button"
+                      className="timeline-pull-info"
+                      aria-label="About total pulls"
+                      data-timeline-tooltip={`Total pulls\n${pullForecastHelp}`}
+                      data-timeline-tooltip-toggle="true"
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        aria-hidden="true"
+                      >
+                        <circle cx="8" cy="8" r="6.5" />
+                        <path d="M8 7.25v4" strokeLinecap="round" />
+                        <circle
+                          cx="8"
+                          cy="4.75"
+                          r="0.75"
+                          fill="currentColor"
+                          stroke="none"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="timeline-rail-resources-toggle"
+                    aria-expanded={visibleResources.length > 0}
+                    aria-label={
+                      visibleResources.length > 0
+                        ? "Hide resource details"
+                        : "Show resource details"
+                    }
+                    onClick={() =>
+                      onToggleResourceDetails(visibleResources.length === 0)
+                    }
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 4.5 6 7.5 9 4.5" />
+                    </svg>
+                    <span>Resources</span>
+                  </button>
+                </div>
+              ) : category === "INCOME_SOURCE" ? (
+                <div className="timeline-income-labels">
+                  {visibleResources.map((itemType) => (
+                    <span key={itemType} data-resource={itemType}>
+                      <Image
+                        className="timeline-income-resource-icon"
+                        src={incomeResourceIcons[itemType]}
+                        alt=""
+                        width={timelineLayout.incomeResourceIconSize}
+                        height={timelineLayout.incomeResourceIconSize}
+                        loading="eager"
+                      />
+                      <b data-short-label={shortResourceLabels[itemType]}>
+                        {incomeResourceLabels[itemType]}
+                      </b>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span
+                  data-short-label={
+                    category === "SUMMONING_CAMPAIGN" ? "Banners" : undefined
+                  }
+                >
+                  {categoryNames[category]}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </TimelineTooltipHost>
+  );
+}

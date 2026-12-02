@@ -1,22 +1,11 @@
 "use client";
 import {
   campaignContainsEntry,
-  campaignEntryKeys,
+  findNextAvailablePickupForServant,
   isSummonPickupAvailable,
   relinkPlannedSessions,
   unavailablePlannedSessionIds,
   pickupDayRange,
-} from "../_lib/banner-campaign";
-import { legacyBannerFamilyById } from "../_lib/legacy-banner-families";
-import {
-  StoryCatalogueContext,
-  useStoryCatalogue,
-} from "./story-catalogue-provider";
-import { storyChapters, type StoryChapter } from "../_lib/story-progress";
-
-import Image from "next/image";
-import { BannerCampaignDetails } from "./banner-campaign-details";
-import {
   groupTimelineCampaigns,
   campaignAvailability,
   type CampaignAvailabilityPreview,
@@ -24,14 +13,16 @@ import {
   type CampaignEntry,
   type CampaignPickup,
 } from "../_lib/banner-campaign";
-import { RailServantThumbnails } from "./rail-servant-thumbnails";
-import { TimelineQuickSetup } from "./timeline-quick-setup";
-import { TimelineToolbar } from "./timeline-toolbar";
-import { TimelineTooltipHost } from "./timeline-tooltip-host";
-import { sortFeaturedServants } from "~/shared/featured-servants";
-import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
+import { legacyBannerFamilyById } from "../_lib/legacy-banner-families";
 import {
-  memo,
+  StoryCatalogueContext,
+  useStoryCatalogue,
+} from "./story-catalogue-provider";
+import { storyChapters, type StoryChapter } from "../_lib/story-progress";
+import { TimelineToolbar } from "./timeline-toolbar";
+import { TimelineGrid, type LedgerEntry } from "./timeline-grid";
+import { TimelineSidebar } from "./timeline-sidebar";
+import {
   startTransition,
   useCallback,
   useEffect,
@@ -43,53 +34,18 @@ import {
 } from "react";
 
 import {
-  TimelineIncomeDetails,
-  TimelineDetailsPlaceholder,
-  TimelineEntryDetails,
-} from "~/app/timeline/_components/timeline-entry-details";
-import { TimelineIncomeLedger } from "~/app/timeline/_components/timeline-income-ledger";
-import {
-  TimelinePullForecast,
-  StartingBalanceInput,
-  pullForecastHelp,
   pullForecastLabel,
   type PullBudget,
   type PullDisplay,
 } from "./timeline-pull-forecast";
 import { forecastPullBudget } from "../_lib/summon-cost";
-import { PlayerForecastPanel } from "./player-forecast-panel";
-import { TimelineDayDetails } from "~/app/timeline/_components/timeline-day-details";
-import {
-  TimelineSearchDetails,
-  type TimelineSearchState,
-} from "./timeline-search-details";
-import { PlannerChangesDetails } from "./planner-changes-details";
-import { PlannerBackupControls } from "./planner-backup-controls";
+import type { TimelineSearchState } from "./timeline-search-details";
 import { useRewardChoiceDetails } from "./use-reward-choice-details";
-import {
-  personalChangeDescription,
-  personalChangeKind,
-} from "./personal-change-markers";
-import {
-  buildPlannerChangeMarkers,
-  type PersonalChangeMarker,
-} from "../_lib/planner-change-markers";
+import { buildPlannerChangeMarkers } from "../_lib/planner-change-markers";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
-import { TimelineDetailsLayer } from "~/app/timeline/_components/timeline-details-layer";
 import type { TimelineAccountUser } from "~/app/timeline/_components/timeline-account-details";
-import { TimelineAccountDetails } from "~/app/timeline/_components/timeline-account-details";
-import { TimelineMethodologyDetails } from "./timeline-methodology";
-import { TimelinePanel } from "./timeline-panel";
-import { TimelinePanelHeader } from "./timeline-panel-header";
-import {
-  scheduleStatusNames as statusNames,
-  formatCalendarDay,
-  formatScheduleDate,
-} from "../_lib/schedule-date";
-import {
-  TimelineSettingsDetails,
-  useTimelineSettings,
-} from "./timeline-settings";
+import { scheduleStatusNames as statusNames } from "../_lib/schedule-date";
+import { useTimelineSettings } from "./timeline-settings";
 import { PlannerSyncConflictDialog } from "~/app/timeline/_components/planner-sync-conflict-dialog";
 import { usePlannerStateSync } from "~/app/timeline/_components/use-planner-state-sync";
 import {
@@ -102,7 +58,6 @@ import {
   cellKey,
   findEarliestAffordableSummonDay,
   forecastBalancesOnDay,
-  incomeResourceIcons,
   incomeResourceLabels,
   summonSessionBalances,
   type IncomeLedgerCell,
@@ -139,10 +94,7 @@ import {
   calendarDayKey,
   calendarDayDistance,
   calendarDays,
-  laneSharePercent,
   layoutSchedule,
-  type ScheduleCategoryLayout,
-  type ScheduleInterval,
 } from "~/app/timeline/_lib/schedule-layout";
 import {
   timelineLayout,
@@ -158,38 +110,10 @@ import {
   type PublicTimelineWindow,
 } from "~/app/timeline/_lib/timeline-window-client";
 import { horizontalWheelDelta } from "~/app/timeline/_lib/timeline-wheel";
-import {
-  artworkUrlAfterFailure,
-  railArtworkUrl,
-} from "~/app/timeline/_lib/timeline-rail-artwork";
 import type { RouterOutputs } from "~/trpc/react";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 type TimelineWindow = PublicTimelineWindow;
-type LedgerEntry = CampaignEntry & ScheduleInterval;
-
-const categoryNames = {
-  EVENT: "Events",
-  SUMMONING_CAMPAIGN: "Summoning campaigns",
-  INCOME_SOURCE: "Income sources",
-} as const;
-const pullDisplayOptions = [
-  {
-    value: "hybrid",
-    label: "Total + multis",
-    example: "24 · 2m + 2s",
-  },
-  {
-    value: "total",
-    label: "Total pulls",
-    example: "24",
-  },
-  {
-    value: "multis",
-    label: "Multis + singles",
-    example: "2m + 2s",
-  },
-] as const;
 
 const resourceDetailsKey = "fgo-chronicle:timeline-resources";
 const resourceVisibilityKey = (resource: ForecastResourceType) =>
@@ -201,20 +125,8 @@ const pullResources = [
   "SAINT_QUARTZ_FRAGMENT",
 ] as const;
 
-const shortResourceLabels = {
-  SAINT_QUARTZ: "SQ",
-  SUMMON_TICKET: "Tix",
-  SAINT_QUARTZ_FRAGMENT: "Frags",
-  HOLY_GRAIL: "Grails",
-  CRYSTALLIZED_LORE: "Lores",
-} as const;
 const monthShortFormat = new Intl.DateTimeFormat("en-NZ", {
   month: "short",
-  timeZone: "UTC",
-});
-const monthYearFormat = new Intl.DateTimeFormat("en-NZ", {
-  month: "short",
-  year: "numeric",
   timeZone: "UTC",
 });
 
@@ -269,330 +181,6 @@ function dateLabel(dayKey: string, formatter: Intl.DateTimeFormat) {
     weekday: values.get("weekday"),
   };
 }
-
-function intervalLabel(entry: CampaignEntry, timeZone: string) {
-  const start = calendarDayKey(
-    entry.startsAt,
-    entry.startsAtPrecision,
-    timeZone,
-  );
-  const end = entry.endsAt
-    ? calendarDayKey(entry.endsAt, entry.endsAtPrecision ?? "EXACT", timeZone)
-    : start;
-
-  const servants =
-    entry.kind === "BANNER"
-      ? sortFeaturedServants(entry.featuredServants ?? [])
-      : [];
-  const featured = servants.length
-    ? ` Featured: ${servants
-        .slice(0, timelineLayout.servantSummaryMaximum)
-        .map((servant) => servant.name)
-        .join(
-          ", ",
-        )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
-    : "";
-  return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
-}
-
-const Rail = memo(function Rail({
-  entry,
-  selected,
-  marker,
-  timeZone,
-  onSelect,
-  availability,
-  onPlan,
-}: {
-  entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
-  selected: boolean;
-  marker?: PersonalChangeMarker;
-  timeZone: string;
-  availability?: {
-    campaignKey: string;
-    ranges: ReturnType<typeof campaignAvailability>;
-  };
-  onSelect: (entry: TimelineEntry) => void;
-  onPlan?: (entry: CampaignEntry) => void;
-}) {
-  const density =
-    entry.groupLaneCount <= timelineLayout.comfortableLaneCount
-      ? "comfortable"
-      : entry.groupLaneCount <= timelineLayout.compactLaneCount
-        ? "compact"
-        : "dense";
-  const laneShare = laneSharePercent(entry.groupLaneCount);
-  const laneInset =
-    entry.groupLaneCount <= timelineLayout.maximumInsetLaneCount
-      ? timelineLayout.railLaneInset
-      : 0;
-  const railWidth =
-    (entry.endRow - entry.startRow + 1) * timelineLayout.dayWidth -
-    timelineLayout.railHorizontalInset * 2;
-  const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
-  const labelTrackRef = useRef<HTMLSpanElement>(null);
-  const labelTitleRef = useRef<HTMLSpanElement>(null);
-  const candidateArtworkUrl = railArtworkUrl(entry, {
-    availableWidth: railWidth,
-    minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
-  });
-  const artworkUrl = artworkUrlAfterFailure(
-    candidateArtworkUrl,
-    failedArtworkUrl,
-  );
-  const style = {
-    top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
-    left:
-      entry.startRow * timelineLayout.dayWidth +
-      timelineLayout.railHorizontalInset,
-    width: railWidth,
-    height: `calc(${laneShare}% - ${laneInset * 2}px)`,
-  } as CSSProperties;
-
-  return (
-    <div
-      className="timeline-rail"
-      data-status={entry.status}
-      data-selected={selected ? "true" : "false"}
-      data-density={density}
-      style={style}
-    >
-      <button
-        type="button"
-        className="timeline-rail-action"
-        aria-label={`${intervalLabel(entry, timeZone)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
-        aria-pressed={selected}
-        data-timeline-tooltip={[
-          entry.name,
-          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**`,
-          `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
-        ].join("\n")}
-        onClick={() => onSelect(entry)}
-      />
-      {availability?.campaignKey === entry.key
-        ? availability.ranges.map((range) => {
-            const first =
-              range.start > entry.startDay ? range.start : entry.startDay;
-            const last = range.end < entry.endDay ? range.end : entry.endDay;
-            if (last < first) return null;
-            const left = Math.max(
-              0,
-              calendarDayDistance(entry.startDay, first) *
-                timelineLayout.dayWidth -
-                timelineLayout.railHorizontalInset,
-            );
-            const right = Math.min(
-              railWidth,
-              (calendarDayDistance(entry.startDay, last) + 1) *
-                timelineLayout.dayWidth -
-                timelineLayout.railHorizontalInset,
-            );
-            return (
-              <span
-                key={`${first}:${last}`}
-                className="timeline-availability-rail-segment"
-                data-estimated={range.estimated}
-                aria-hidden="true"
-                style={{ left, width: right - left }}
-              />
-            );
-          })
-        : null}
-      <span className="timeline-rail-start" aria-hidden="true" />
-      <span
-        ref={labelTrackRef}
-        className="timeline-rail-label-track"
-        aria-hidden="true"
-      >
-        <span
-          className="timeline-rail-name"
-          data-has-artwork={artworkUrl ? "true" : undefined}
-        >
-          {artworkUrl ? (
-            <Image
-              className="timeline-rail-artwork"
-              src={artworkUrl}
-              alt=""
-              width={timelineLayout.eventBannerIntrinsicWidth}
-              height={timelineLayout.eventBannerIntrinsicHeight}
-              sizes={timelineLayout.eventRailArtworkSizes}
-              loading="lazy"
-              onError={() => setFailedArtworkUrl(artworkUrl)}
-            />
-          ) : null}
-          <span ref={labelTitleRef} className="timeline-rail-name-text">
-            {entry.name}
-            {hasJapaneseScheduleTitle(entry.name) ? (
-              <>
-                {" "}
-                <span className="timeline-jp-title" title="Japanese title">
-                  JP
-                </span>
-              </>
-            ) : null}
-          </span>
-          {entry.kind === "BANNER" && entry.featuredServants?.length ? (
-            <RailServantThumbnails
-              servants={entry.featuredServants}
-              trackRef={labelTrackRef}
-              titleRef={labelTitleRef}
-            />
-          ) : null}
-        </span>
-      </span>
-      <span className="timeline-rail-end" aria-hidden="true" />
-      {onPlan &&
-      entry.kind === "BANNER" &&
-      !entry.campaignAggregate &&
-      railWidth >=
-        timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
-        <button
-          type="button"
-          className="timeline-rail-plan"
-          aria-label={`Plan summons for ${entry.name}`}
-          onClick={() => onPlan(entry)}
-        >
-          Plan
-        </button>
-      ) : null}
-    </div>
-  );
-});
-
-function campaignMarker(
-  entry: TimelineEntry,
-  markers: ReadonlyMap<string, PersonalChangeMarker>,
-) {
-  const changes = campaignEntryKeys(entry).flatMap(
-    (key) => markers.get(key) ?? [],
-  );
-  return changes.length
-    ? {
-        reward: changes.some((change) => change.reward),
-        summon: changes.some((change) => change.summon),
-      }
-    : undefined;
-}
-
-const CategoryRow = memo(function CategoryRow({
-  layout,
-  selectedKey,
-  markers,
-  timeZone,
-  onSelect,
-  onPlan,
-  availability,
-}: {
-  layout: ScheduleCategoryLayout<LedgerEntry>;
-  selectedKey: string | null;
-  markers: Map<string, PersonalChangeMarker>;
-  timeZone: string;
-  availability?: {
-    campaignKey: string;
-    ranges: ReturnType<typeof campaignAvailability>;
-  };
-  onSelect: (entry: TimelineEntry) => void;
-  onPlan?: (entry: CampaignEntry) => void;
-}) {
-  return (
-    <section
-      className="timeline-category"
-      data-category={layout.category}
-      aria-label={`${categoryNames[layout.category]} timeline`}
-    >
-      <div className="timeline-rail-canvas">
-        {layout.items.map((entry) => (
-          <Rail
-            key={entry.key}
-            entry={entry}
-            selected={campaignContainsEntry(entry, selectedKey)}
-            marker={campaignMarker(entry, markers)}
-            timeZone={timeZone}
-            availability={
-              availability?.campaignKey === entry.key ? availability : undefined
-            }
-            onSelect={onSelect}
-            onPlan={onPlan}
-          />
-        ))}
-      </div>
-    </section>
-  );
-});
-
-const DateAxisTrack = memo(function DateAxisTrack({
-  days,
-  startIndex,
-  dayLabels,
-  summonSessionsByDay,
-  dayMarkers,
-  selectedDay,
-  isChoosingSummonDate,
-  onSelectDay,
-}: {
-  days: readonly string[];
-  startIndex: number;
-  dayLabels: ReadonlyMap<
-    string,
-    {
-      day: string | undefined;
-      month: string | undefined;
-      weekday: string | undefined;
-    }
-  >;
-  summonSessionsByDay: ReadonlyMap<string, SummonSession[]>;
-  dayMarkers: ReadonlyMap<string, PersonalChangeMarker>;
-  selectedDay: string | null;
-  isChoosingSummonDate: boolean;
-  onSelectDay: (day: string) => void;
-}) {
-  return (
-    <header className="timeline-date-axis">
-      <div className="timeline-start-cell timeline-start-heading">
-        Starting balances
-      </div>
-      <div
-        className="timeline-date-track"
-        aria-label="Calendar dates"
-        data-choosing-date={isChoosingSummonDate}
-      >
-        {days.map((day, index) => {
-          const label = dayLabels.get(day);
-          if (!label) return null;
-          const isMonthStart = day.endsWith("-01");
-          const daySessions = summonSessionsByDay.get(day) ?? [];
-          const hasSessions = daySessions.length > 0;
-          const sessionLabel = hasSessions ? " Has a summon plan." : "";
-          const marker = dayMarkers.get(day);
-          return (
-            <button
-              key={day}
-              id={`timeline-day-${day}`}
-              type="button"
-              className="timeline-day"
-              style={{ gridColumn: startIndex + index + 1 }}
-              data-today={startIndex + index === 0}
-              data-month-start={isMonthStart ? "true" : "false"}
-              data-selected={selectedDay === day ? "true" : undefined}
-              data-has-sessions={hasSessions ? "true" : undefined}
-              data-personal-change={personalChangeKind(marker)}
-              data-timeline-tooltip={`${formatCalendarDay(day)}\n**Plan summons.**${sessionLabel}${marker?.reward ? " Reward overrides saved." : ""}`}
-              aria-label={`${label.weekday}, ${label.month} ${label.day}.${sessionLabel}${marker?.reward ? " Has reward overrides. See Saved plans for details." : ""} Select this date to plan summons.`}
-              aria-pressed={selectedDay === day}
-              onClick={() => onSelectDay(day)}
-            >
-              <time dateTime={day}>
-                <span>{label.month}</span>
-                <strong>{label.day}</strong>
-                <small>{label.weekday}</small>
-              </time>
-            </button>
-          );
-        })}
-      </div>
-    </header>
-  );
-});
 
 export function TimelineSchedule(props: {
   initialWindow: TimelineWindow;
@@ -712,9 +300,6 @@ function TimelineScheduleContent({
   const scrollFrameRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const ledgerRef = useRef<HTMLDivElement>(null);
-  const pan = useRef<{ pointerId: number; x: number; left: number } | null>(
-    null,
-  );
   const pendingMonthJump = useRef<{
     day: string;
     controller: AbortController;
@@ -1382,6 +967,56 @@ function TimelineScheduleContent({
       loadedTimeline.throughDay,
       scheduleEndDay,
     ],
+  );
+
+  const nextPickupMatches = useMemo(() => {
+    const matches = new Map<
+      string,
+      { day: string; name: string; pickup: CampaignPickup }
+    >();
+    if (!unavailableSessionIds.size || !pickups.length) return matches;
+    for (const session of summonSessions) {
+      if (
+        !unavailableSessionIds.has(session.id) ||
+        session.target.servantId === null
+      ) {
+        continue;
+      }
+      const next = findNextAvailablePickupForServant(
+        pickups,
+        session.target.servantId,
+        calendar.today,
+        scheduleEndDay,
+        calendar.timeZone,
+      );
+      if (next) {
+        matches.set(session.id, {
+          day: next.day,
+          name: next.pickup.name,
+          pickup: next.pickup,
+        });
+      }
+    }
+    return matches;
+  }, [
+    calendar.timeZone,
+    calendar.today,
+    pickups,
+    scheduleEndDay,
+    summonSessions,
+    unavailableSessionIds,
+  ]);
+
+  const openNextPickupForSession = useCallback(
+    async (session: SummonSession) => {
+      const match = nextPickupMatches.get(session.id);
+      if (!match) return;
+      await openPickupPlan(
+        match.pickup,
+        session.target.servantId ?? undefined,
+      );
+    },
+    [nextPickupMatches, openPickupPlan],
   );
 
   const openRailPlan = useCallback(
@@ -2381,332 +2016,78 @@ function TimelineScheduleContent({
             </button>
           ))}
         </nav>
-        <TimelineTooltipHost frameRef={scrollFrameRef} scrollRef={scrollRef}>
-          <div
-            ref={scrollRef}
-            className="timeline-scroll"
-            role="region"
-            aria-label="Two-year schedule. Scroll horizontally through dates."
-            aria-busy={loadingWindowIndex !== null}
-            tabIndex={0}
-            onScroll={() => {
-              updateDayViewport();
-            }}
-            onPointerDown={(event) => {
-              pan.current = null;
-              if (
-                event.button !== 0 ||
-                event.pointerType !== "mouse" ||
-                !(event.target instanceof Element) ||
-                !event.target.closest(".timeline-ledger") ||
-                event.target.closest(
-                  "button, a, input, select, summary, .timeline-start-cell",
-                ) ||
-                event.clientY >=
-                  event.currentTarget.getBoundingClientRect().top +
-                    event.currentTarget.clientHeight
-              )
-                return;
-              pan.current = {
-                pointerId: event.pointerId,
-                x: event.clientX,
-                left: event.currentTarget.scrollLeft,
-              };
-            }}
-            onPointerMove={(event) => {
-              const drag = pan.current;
-              if (drag?.pointerId !== event.pointerId || !(event.buttons & 1))
-                return;
-              const distance = drag.x - event.clientX;
-              const scroll = event.currentTarget;
-              if (!scroll.hasPointerCapture(event.pointerId)) {
-                if (Math.abs(distance) < 4) return;
-                scroll.setPointerCapture(event.pointerId);
-                scroll.dataset.panning = "true";
-              }
-              scroll.scrollLeft = drag.left + distance;
-            }}
-            onPointerUp={(event) => {
-              pan.current = null;
-              delete event.currentTarget.dataset.panning;
-            }}
-            onPointerCancel={(event) => {
-              pan.current = null;
-              delete event.currentTarget.dataset.panning;
-            }}
-            onPointerLeave={(event) => {
-              if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
-                pan.current = null;
-              }
-            }}
-            onLostPointerCapture={(event) => {
-              pan.current = null;
-              delete event.currentTarget.dataset.panning;
-            }}
-          >
-            <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
-              <TimelineQuickSetup
-                mainStoryWarId={playerProfile?.storyProgress?.mainWarId ?? null}
-                totalLogins={currentTotalLogins}
-                reservePulls={currentReservePulls}
-                autoConvertFragments={pullFragments}
-                includeMonthlyTickets={currentMonthlyTickets}
-                includeWeeklyMissions={currentWeeklyMissions}
-                onMainStoryChange={changeMainStory}
-                onTotalLoginsChange={changeTotalLogins}
-                onReservePullsChange={changeReservePulls}
-                onAutoConvertFragmentsChange={changeFragmentPreference}
-                onMonthlyTicketsChange={changeMonthlyTickets}
-                onWeeklyMissionsChange={changeWeeklyMissions}
-                onOpenSettings={() => {
-                  setHelpFromStart(false);
-                  settingsReturnFocusRef.current =
-                    "timeline-forecast-profile-heading";
-                  setSettingsPanel("settings");
-                }}
-                onOpenHelp={() => {
-                  setHelpFromStart(true);
-                  setSettingsPanel("help");
-                }}
-              />
-              {availability?.ranges.map((range) => {
-                const first =
-                  range.start > view.days[0]! ? range.start : view.days[0]!;
-                const last =
-                  range.end < view.days.at(-1)! ? range.end : view.days.at(-1)!;
-                if (last < first) return null;
-                return (
-                  <span
-                    key={`availability:${first}:${last}`}
-                    className="timeline-availability-day-column"
-                    data-estimated={range.estimated}
-                    aria-hidden="true"
-                    style={{
-                      left:
-                        calendarDayDistance(view.days[0]!, first) *
-                        timelineLayout.dayWidth,
-                      width:
-                        (calendarDayDistance(first, last) + 1) *
-                        timelineLayout.dayWidth,
-                    }}
-                  />
-                );
-              })}
-              {visibleDays.map((day, index) => {
-                const marker = changeMarkers.days.get(day);
-                return marker ? (
-                  <span
-                    key={`change:${day}`}
-                    className="timeline-personal-day-column"
-                    data-personal-change={personalChangeKind(marker)}
-                    style={{
-                      left: (index + viewportStart) * timelineLayout.dayWidth,
-                      width: timelineLayout.dayWidth,
-                    }}
-                    aria-hidden="true"
-                  />
-                ) : null;
-              })}
-              {!timelineLoadingComplete && loadingWindowIndex !== null ? (
-                <span className="timeline-loading-edge" aria-hidden="true" />
-              ) : null}
-              {selectedDayIndex >= 0 ? (
-                <span
-                  className="timeline-selected-day-column"
-                  style={{
-                    left: selectedDayIndex * timelineLayout.dayWidth,
-                    width: timelineLayout.dayWidth,
-                  }}
-                  aria-hidden="true"
-                />
-              ) : null}
-              <DateAxisTrack
-                days={visibleDays}
-                startIndex={viewportStart}
-                dayLabels={dayLabels}
-                summonSessionsByDay={forecastSessionsByDay}
-                dayMarkers={changeMarkers.days}
-                selectedDay={selectedDay}
-                isChoosingSummonDate={isChoosingSummonDate}
-                onSelectDay={selectDayCell}
-              />
+        <TimelineGrid
+          scrollFrameRef={scrollFrameRef}
+          scrollRef={scrollRef}
+          ledgerRef={ledgerRef}
+          gridStyle={gridStyle}
+          loadingWindowIndex={loadingWindowIndex}
+          timelineLoadingComplete={timelineLoadingComplete}
+          onScroll={updateDayViewport}
+          mainStoryWarId={playerProfile?.storyProgress?.mainWarId ?? null}
+          totalLogins={currentTotalLogins}
+          reservePulls={currentReservePulls}
+          autoConvertFragments={pullFragments}
+          includeMonthlyTickets={currentMonthlyTickets}
+          includeWeeklyMissions={currentWeeklyMissions}
+          onMainStoryChange={changeMainStory}
+          onTotalLoginsChange={changeTotalLogins}
+          onReservePullsChange={changeReservePulls}
+          onAutoConvertFragmentsChange={changeFragmentPreference}
+          onMonthlyTicketsChange={changeMonthlyTickets}
+          onWeeklyMissionsChange={changeWeeklyMissions}
+          onOpenSettings={() => {
+            setHelpFromStart(false);
+            settingsReturnFocusRef.current =
+              "timeline-forecast-profile-heading";
+            setSettingsPanel("settings");
+          }}
+          onOpenHelp={() => {
+            setHelpFromStart(true);
+            setSettingsPanel("help");
+          }}
+          availability={availability}
+          allDays={view.days}
+          visibleDays={visibleDays}
+          viewportStart={viewportStart}
+          dayLabels={dayLabels}
+          changeMarkers={changeMarkers}
+          selectedDayIndex={selectedDayIndex}
+          selectedDay={selectedDay}
+          isChoosingSummonDate={isChoosingSummonDate}
+          onSelectDay={selectDayCell}
+          layouts={view.layouts}
+          selectedKey={selectedKey}
+          timeZone={calendar.timeZone}
+          onSelectEntry={selectScheduleEntry}
+          onOpenRailPlan={openRailPlan}
+          pullDisplay={pullDisplay}
+          pullBudgets={pullBudgets}
+          startPullBudget={startPullBudget}
+          forecastSessionsByDay={forecastSessionsByDay}
+          planShortfalls={planShortfalls}
+          reserveWarningDays={reserveWarningDays}
+          onOpenPlan={(session) => {
+            void navigateToSession(session).catch(() =>
+              setTimelineLoadError(true),
+            );
+          }}
+          incomeCells={view.incomeCells}
+          selectedIncomeKey={selectedIncomeKey}
+          visibleResources={visibleResources}
+          startingBalances={startingBalances}
+          onSaveStartingBalance={
+            forecastReady ? saveStartingBalance : undefined
+          }
+          onSelectIncomeCell={selectIncomeCell}
+          visibleMonth={visibleMonth}
+          onToggleResourceDetails={(enabled) => {
+            setResourceDetails(enabled);
+            saveTimelinePreference(resourceDetailsKey, enabled);
+          }}
+        />
 
-              {view.layouts
-                .filter(({ category }) => category !== "INCOME_SOURCE")
-                .map((layout) => (
-                  <CategoryRow
-                    key={layout.category}
-                    layout={layout}
-                    selectedKey={selectedKey}
-                    markers={changeMarkers.entries}
-                    availability={
-                      layout.category === "SUMMONING_CAMPAIGN"
-                        ? availability
-                        : undefined
-                    }
-                    timeZone={calendar.timeZone}
-                    onSelect={selectScheduleEntry}
-                    onPlan={
-                      layout.category === "SUMMONING_CAMPAIGN"
-                        ? openRailPlan
-                        : undefined
-                    }
-                  />
-                ))}
-              <TimelinePullForecast
-                days={visibleDays}
-                startIndex={viewportStart}
-                display={pullDisplay}
-                budgets={pullBudgets}
-                start={startPullBudget}
-                selectedDay={selectedDay}
-                sessionsByDay={forecastSessionsByDay}
-                dayMarkers={changeMarkers.days}
-                shortfallIds={planShortfalls}
-                reserveWarningDays={reserveWarningDays}
-                onOpenPlan={(session) => {
-                  void navigateToSession(session).catch(() =>
-                    setTimelineLoadError(true),
-                  );
-                }}
-                onSelect={selectDayCell}
-              />
-              <TimelineIncomeLedger
-                days={visibleDays}
-                startIndex={viewportStart}
-                cells={view.incomeCells}
-                selectedKey={selectedIncomeKey}
-                markers={changeMarkers.cells}
-                resources={visibleResources}
-                startingBalances={startingBalances}
-                onSaveStartingBalance={
-                  forecastReady ? saveStartingBalance : undefined
-                }
-                onSelect={selectIncomeCell}
-              />
-            </div>
-          </div>
-
-          <div className="timeline-frozen-date" aria-hidden="true">
-            {monthYearFormat.format(new Date(`${visibleMonth}-01T12:00:00Z`))}
-          </div>
-          <div className="timeline-frozen-categories">
-            <div className="timeline-frozen-category-track">
-              {(
-                [
-                  "EVENT",
-                  "SUMMONING_CAMPAIGN",
-                  "TOTAL_PULLS",
-                  "INCOME_SOURCE",
-                ] as const
-              ).map((category) => (
-                <div
-                  key={category}
-                  className="timeline-category-label"
-                  data-category={category}
-                >
-                  {category === "TOTAL_PULLS" ? (
-                    <div className="timeline-pull-rail-label">
-                      <div className="timeline-pull-rail-heading">
-                        <span data-short-label="Pulls">Total pulls</span>
-                        <button
-                          type="button"
-                          className="timeline-pull-info"
-                          aria-label="About total pulls"
-                          data-timeline-tooltip={`Total pulls\n${pullForecastHelp}`}
-                          data-timeline-tooltip-toggle="true"
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 16 16"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            aria-hidden="true"
-                          >
-                            <circle cx="8" cy="8" r="6.5" />
-                            <path
-                              d="M8 7.25v4"
-                              strokeLinecap="round"
-                            />
-                            <circle
-                              cx="8"
-                              cy="4.75"
-                              r="0.75"
-                              fill="currentColor"
-                              stroke="none"
-                            />
-                          </svg>
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        className="timeline-rail-resources-toggle"
-                        aria-expanded={visibleResources.length > 0}
-                        aria-label={
-                          visibleResources.length > 0
-                            ? "Hide resource details"
-                            : "Show resource details"
-                        }
-                        onClick={() => {
-                          const enabled = visibleResources.length === 0;
-                          setResourceDetails(enabled);
-                          saveTimelinePreference(resourceDetailsKey, enabled);
-                        }}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 4.5 6 7.5 9 4.5" />
-                        </svg>
-                        <span>Resources</span>
-                      </button>
-                    </div>
-                  ) : category === "INCOME_SOURCE" ? (
-                    <div className="timeline-income-labels">
-                      {visibleResources.map((itemType) => (
-                        <span key={itemType} data-resource={itemType}>
-                          <Image
-                            className="timeline-income-resource-icon"
-                            src={incomeResourceIcons[itemType]}
-                            alt=""
-                            width={timelineLayout.incomeResourceIconSize}
-                            height={timelineLayout.incomeResourceIconSize}
-                            loading="eager"
-                          />
-                          <b data-short-label={shortResourceLabels[itemType]}>
-                            {incomeResourceLabels[itemType]}
-                          </b>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span
-                      data-short-label={
-                        category === "SUMMONING_CAMPAIGN"
-                          ? "Banners"
-                          : undefined
-                      }
-                    >
-                      {categoryNames[category]}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </TimelineTooltipHost>
-
-        <TimelineDetailsLayer
+        <TimelineSidebar
           active={hasDetailsSelection}
           labelledBy={detailsHeadingId}
           selectionKey={detailsSelectionKey}
@@ -2724,290 +2105,118 @@ function TimelineScheduleContent({
                       : undefined
           }
           onClose={closeActiveDetails}
-        >
-          {settingsPanelOpen ? (
-            <TimelineSettingsDetails
-              lastCheckedAt={lastCheckedAt}
-              backupControls={
-                <PlannerBackupControls
-                  payload={plannerPayload}
-                  onRestore={replaceLocalPlannerState}
-                />
-              }
-              signedIn={Boolean(user)}
-              onClose={closeActiveDetails}
-              returnFocusRef={settingsReturnFocusRef}
-              timelineDisplay={
-                <div className="timeline-display-settings">
-                  <div className="timeline-settings-subsection timeline-pull-format">
-                    <h4 id="timeline-pull-format-heading">Pull format</h4>
-                    <div
-                      className="timeline-segmented-control"
-                      role="group"
-                      aria-labelledby="timeline-pull-format-heading"
-                    >
-                      {pullDisplayOptions.map(({ value, label, example }) => (
-                        <button
-                          type="button"
-                          key={value}
-                          aria-pressed={pullDisplay === value}
-                          onClick={() => changePullDisplay(value)}
-                        >
-                          <span className="timeline-segment-label">
-                            {label}
-                          </span>
-                          <span className="timeline-segment-example">
-                            {example}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="timeline-settings-subsection timeline-settings-resource-rows">
-                    <h4>Resource rows</h4>
-                    <p>
-                      Choose which rows appear when resources are expanded.
-                    </p>
-                    <div className="timeline-settings-checkbox-list">
-                      {resourceRowOptions}
-                    </div>
-                  </div>
-                </div>
-              }
-              forecastProfile={
-                <>
-                  <section
-                    className="timeline-detail-section timeline-settings-balances"
-                    aria-labelledby="timeline-starting-balances-heading"
-                  >
-                    <h4 id="timeline-starting-balances-heading" tabIndex={-1}>
-                      Starting balances
-                    </h4>
-                    <div className="timeline-balance-fields">
-                      {forecastResourceTypes.map((resource) => (
-                        <StartingBalanceInput
-                          key={resource}
-                          standalone
-                          label={incomeResourceLabels[resource]}
-                          amount={startingBalances[resource]}
-                          onSave={
-                            forecastReady
-                              ? (amount) =>
-                                  saveStartingBalance(resource, amount)
-                              : undefined
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                  <label className="summon-checkbox-field">
-                    <input
-                      type="checkbox"
-                      checked={pullFragments}
-                      onChange={(event) =>
-                        changeFragmentPreference(event.target.checked)
-                      }
-                    />
-                    Automatically convert SQ fragments
-                  </label>
-                  <PlayerForecastPanel
-                    profile={playerProfile}
-                    today={calendar.today}
-                    onSave={(profile) =>
-                      saveProfile({
-                        ...profile,
-                        snapshot:
-                          inlineProfileRef.current?.snapshot ??
-                          profile.snapshot,
-                      })
-                    }
-                    onMainStoryChange={changeMainStory}
-                    onOptionalStoriesChange={changeOptionalStories}
-                    onTotalLoginsChange={changeTotalLogins}
-                    onConsecutiveLoginDayChange={changeConsecutiveLoginDay}
-                    onMonthlyTicketsChange={changeMonthlyTickets}
-                    onWeeklyMissionsChange={changeWeeklyMissions}
-                    onReservePullsChange={changeReservePulls}
-                    settingsOnly
-                  />
-                </>
-              }
-            />
-          ) : changesPanelOpen ? (
-            <PlannerChangesDetails
-              sessions={summonSessions}
-              unavailableSessionIds={unavailableSessionIds}
-              preferences={rewardPreferences}
-              rewards={rewardChoices.items}
-              servants={planServants.items}
-              servantLookupFailed={planServants.failed}
-              onRetryServants={planServants.retry}
-              ledgerCells={view.incomeCells}
-              forecast={{
-                ready: forecastReady,
-                throughDay: loadedTimeline.throughDay,
-                profile: playerProfile,
-              }}
-              entries={entries}
-              status={rewardChoices.status}
-              timeZone={calendar.timeZone}
-              fromDay={calendar.today}
-              throughDay={scheduleEndDay}
-              onRetry={rewardChoices.retry}
-              onOpenSession={navigateToSession}
-              onToggleMuted={(session, muted) =>
-                persistSummonSessions(
-                  updateSummonSession(summonSessions, session.id, { muted }),
-                )
-              }
-              onOpenReward={navigateToEntry}
-              onResetReward={(id) => saveRewardInclusion(id, null)}
-              onClose={closeActiveDetails}
-            />
-          ) : searchPanelOpen ? (
-            <TimelineSearchDetails
-              pullEstimateForEntry={pullEstimateForEntry}
-              state={searchState}
-              onStateChange={setSearchState}
-              scrollPosition={searchScrollPosition}
-              scheduleStartDay={scheduleStartDay}
-              timeZone={calendar.timeZone}
-              onSelect={async (entry) => {
-                await navigateToEntry(entry);
-                setSearchResultKey(entry.key);
-              }}
-              onClose={closeActiveDetails}
-            />
-          ) : methodologyPanelOpen ? (
-            <TimelineMethodologyDetails
-              onClose={closeActiveDetails}
-              onBack={
-                helpFromStart
-                  ? undefined
-                  : () => returnToSettings("timeline-methodology-button")
-              }
-            />
-          ) : selectedDay && !forecastReady ? (
-            <TimelinePanel
-              className="timeline-day-details"
-              aria-labelledby="timeline-day-heading"
-            >
-              <TimelinePanelHeader
-                title={formatCalendarDay(selectedDay)}
-                headingId="timeline-day-heading"
-                eyebrow="Summon planning"
-                onClose={closeSelectedDay}
-              />
-              {forecastHistoryMessage}
-              {forecastHistory.failed ? (
-                <button
-                  type="button"
-                  className="timeline-tonal-button"
-                  onClick={() => {
-                    setSelectedDay(null);
-                    openStartingBalances();
-                  }}
-                >
-                  Update balances
-                </button>
-              ) : null}
-            </TimelinePanel>
-          ) : selectedDay && selectedDayBalances ? (
-            <TimelineDayDetails
-              key={`${selectedDay}:${selectedDayBannerId ?? ""}:${selectedDayServantId ?? ""}:${selectedDaySessionId ?? ""}`}
-              day={selectedDay}
-              banners={selectedDayBanners}
-              balances={selectedDayBalances}
-              sessions={selectedDaySessions}
-              unavailableSessionIds={unavailableSessionIds}
-              initialBannerId={selectedDayBannerId}
-              initialServantId={selectedDayServantId}
-              initialSessionId={selectedDaySessionId}
-              sessionBalances={daySessionBalances}
-              onSave={addSummonSession}
-              onUpdate={replaceSummonSession}
-              onDuplicate={copySummonSession}
-              onMove={changeSummonSessionDay}
-              onDelete={removeSummonSession}
-              findAffordableDay={findAffordableDay}
-              scheduleStartDay={view.days[0]}
-              scheduleEndDay={view.days.at(-1)}
-              timeZone={calendar.timeZone}
-              onClose={closeSelectedDay}
-              onBack={returnToPreviousSidebar}
-              autoConvertFragments={pullFragments}
-              onAutoConvertFragmentsChange={changeFragmentPreference}
-            />
-          ) : accountPanelOpen ? (
-            <TimelineAccountDetails
-              signedIn={Boolean(user)}
-              authError={authError}
-              onClose={closeActiveDetails}
-              onBack={() => returnToSettings("timeline-account-button")}
-            />
-          ) : selectedIncomeCell ? (
-            <TimelineIncomeDetails
-              cell={selectedIncomeCell}
-              rewardPreferences={rewardPreferences}
-              profile={playerProfile}
-              onSetRewardInclusion={saveRewardInclusion}
-              onOpenProfile={() => {
-                setSelectedIncomeKey(null);
-                openStartingBalances();
-              }}
-              onClose={() => setSelectedIncomeKey(null)}
-              onBack={returnToPreviousSidebar}
-            />
-          ) : selectedCampaignEntry ? (
-            <BannerCampaignDetails
-              key={selectedKey}
-              entry={selectedCampaignEntry}
-              pullEstimate={pullEstimateForEntry(selectedCampaignEntry)}
-              searchQuery={
-                searchResultKey === selectedKey ? searchState.query : undefined
-              }
-              timeZone={calendar.timeZone}
-              onPreview={setAvailabilityPreview}
-              onPlan={openPickupPlan}
-              today={calendar.today}
-              endDay={scheduleEndDay}
-              onClose={closeActiveDetails}
-              selectedKey={selectedKey}
-              onBack={
-                searchResultKey === selectedKey
-                  ? returnToSearchFromEntry
-                  : undefined
-              }
-            />
-          ) : selectedEntry?.kind === "EVENT" ? (
-            <TimelineEntryDetails
-              key={selectedEntry.key}
-              entry={selectedEntry}
-              profile={playerProfile}
-              timeZone={calendar.timeZone}
-              rewardPreferences={rewardPreferences}
-              onSetRewardInclusion={saveRewardInclusion}
-              onSelectRelated={navigateToEntry}
-              onBackToSearch={
-                searchResultKey === selectedEntry.key
-                  ? () => {
-                      setSelectedKey(null);
-                      setSearchPanelOpen(true);
-                    }
-                  : undefined
-              }
-              onClose={closeActiveDetails}
-            />
-          ) : (
-            <TimelineDetailsPlaceholder
-              profile={playerProfile}
-              onOpenProfile={openStartingBalances}
-              onChooseDate={toggleSummonDateSelection}
-              planButtonRef={planButtonRef}
-              nextPity={nextPity}
-            />
-          )}
-        </TimelineDetailsLayer>
+          settingsPanelOpen={settingsPanelOpen}
+          changesPanelOpen={changesPanelOpen}
+          searchPanelOpen={searchPanelOpen}
+          methodologyPanelOpen={methodologyPanelOpen}
+          accountPanelOpen={accountPanelOpen}
+          helpFromStart={helpFromStart}
+          onReturnToSettings={returnToSettings}
+          lastCheckedAt={lastCheckedAt}
+          plannerPayload={plannerPayload}
+          onRestorePlannerState={replaceLocalPlannerState}
+          signedIn={Boolean(user)}
+          authError={authError}
+          settingsReturnFocusRef={settingsReturnFocusRef}
+          pullDisplay={pullDisplay}
+          onChangePullDisplay={changePullDisplay}
+          resourceRowOptions={resourceRowOptions}
+          startingBalances={startingBalances}
+          forecastReady={forecastReady}
+          onSaveStartingBalance={saveStartingBalance}
+          pullFragments={pullFragments}
+          onChangeFragmentPreference={changeFragmentPreference}
+          playerProfile={playerProfile}
+          today={calendar.today}
+          onSaveProfileFromSettings={(profile) =>
+            saveProfile({
+              ...profile,
+              snapshot: inlineProfileRef.current?.snapshot ?? profile.snapshot,
+            })
+          }
+          onMainStoryChange={changeMainStory}
+          onOptionalStoriesChange={changeOptionalStories}
+          onTotalLoginsChange={changeTotalLogins}
+          onConsecutiveLoginDayChange={changeConsecutiveLoginDay}
+          onMonthlyTicketsChange={changeMonthlyTickets}
+          onWeeklyMissionsChange={changeWeeklyMissions}
+          onReservePullsChange={changeReservePulls}
+          summonSessions={summonSessions}
+          unavailableSessionIds={unavailableSessionIds}
+          nextPickupBySessionId={nextPickupMatches}
+          rewardPreferences={rewardPreferences}
+          rewardChoices={rewardChoices}
+          planServants={planServants}
+          incomeCells={view.incomeCells}
+          loadedThroughDay={loadedTimeline.throughDay}
+          entries={entries}
+          timeZone={calendar.timeZone}
+          scheduleStartDay={scheduleStartDay}
+          scheduleEndDay={scheduleEndDay}
+          onOpenSession={navigateToSession}
+          onOpenNextPickup={openNextPickupForSession}
+          onToggleMuted={(session, muted) =>
+            persistSummonSessions(
+              updateSummonSession(summonSessions, session.id, { muted }),
+            )
+          }
+          onOpenEntry={navigateToEntry}
+          onResetReward={(id) => saveRewardInclusion(id, null)}
+          pullEstimateForEntry={pullEstimateForEntry}
+          searchState={searchState}
+          onSearchStateChange={setSearchState}
+          searchScrollPosition={searchScrollPosition}
+          searchResultKey={searchResultKey}
+          onSelectSearchEntry={async (entry) => {
+            await navigateToEntry(entry);
+            setSearchResultKey(entry.key);
+          }}
+          onReturnToSearchFromEntry={returnToSearchFromEntry}
+          onReturnToSearchFromEvent={() => {
+            setSelectedKey(null);
+            setSearchPanelOpen(true);
+          }}
+          selectedDay={selectedDay}
+          forecastHistoryMessage={forecastHistoryMessage}
+          forecastHistoryFailed={forecastHistory.failed}
+          onCloseSelectedDay={closeSelectedDay}
+          onUpdateBalancesFromDay={() => {
+            setSelectedDay(null);
+            openStartingBalances();
+          }}
+          selectedDayBannerId={selectedDayBannerId}
+          selectedDayServantId={selectedDayServantId}
+          selectedDaySessionId={selectedDaySessionId}
+          selectedDayBanners={selectedDayBanners}
+          selectedDayBalances={selectedDayBalances}
+          selectedDaySessions={selectedDaySessions}
+          daySessionBalances={daySessionBalances}
+          onAddSummonSession={addSummonSession}
+          onReplaceSummonSession={replaceSummonSession}
+          onCopySummonSession={copySummonSession}
+          onChangeSummonSessionDay={changeSummonSessionDay}
+          onRemoveSummonSession={removeSummonSession}
+          findAffordableDay={findAffordableDay}
+          viewStartDay={view.days[0]}
+          viewEndDay={view.days.at(-1)}
+          onReturnToPreviousSidebar={returnToPreviousSidebar}
+          selectedIncomeCell={selectedIncomeCell}
+          onSetRewardInclusion={saveRewardInclusion}
+          onOpenProfileFromIncome={() => {
+            setSelectedIncomeKey(null);
+            openStartingBalances();
+          }}
+          onCloseIncomeCell={() => setSelectedIncomeKey(null)}
+          selectedCampaignEntry={selectedCampaignEntry}
+          selectedKey={selectedKey}
+          onPreviewAvailability={setAvailabilityPreview}
+          onPlanPickup={openPickupPlan}
+          selectedEntry={selectedEntry}
+          onOpenStartingBalances={openStartingBalances}
+          onToggleSummonDateSelection={toggleSummonDateSelection}
+          planButtonRef={planButtonRef}
+          nextPity={nextPity}
+        />
       </div>
 
       {plannerSync.conflict?.open ? (
