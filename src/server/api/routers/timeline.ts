@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { projectedScheduleTitle } from "~/shared/schedule-display-title";
+import { campaignDeadlinesForEvent } from "~/shared/campaign-deadlines";
 import {
   numberedBannerOccurrences,
   numberedBannerSeries,
@@ -1374,6 +1375,7 @@ export const timelineRouter = createTRPCRouter({
         where: { id: input.id },
         select: {
           ...relatedEventSelect,
+          sourceKey: true,
           family: { select: familyDetailSelect },
           rewardSources: {
             select: rewardSourceSelect,
@@ -1389,7 +1391,8 @@ export const timelineRouter = createTRPCRouter({
         });
       }
 
-      const { family, rewardSources, ...schedule } = effectiveEvent(event);
+      const { family, rewardSources, sourceKey, ...schedule } =
+        effectiveEvent(event);
 
       return {
         ...schedule,
@@ -1399,6 +1402,7 @@ export const timelineRouter = createTRPCRouter({
         category: eventCategory(event.type),
         confidence: null,
         sourceLastCheckedAt: event.lastSyncedAt,
+        deadlines: campaignDeadlinesForEvent(sourceKey),
         rewardDataStatus:
           rewardSources.length > 0
             ? ("AVAILABLE" as const)

@@ -621,6 +621,43 @@ export function TimelineEntryDetails({
         </p>
       ) : null}
 
+      {data?.kind === "EVENT" && (data.deadlines?.length ?? 0) > 0 ? (
+        <section className="timeline-detail-section">
+          <h3>Key deadlines</h3>
+          <ul className="timeline-deadline-list">
+            {data.deadlines.map((deadline) => (
+              <li key={deadline.id}>
+                <strong>{deadline.label}</strong>
+                <span>
+                  {formatScheduleDate(
+                    deadline.startsAt,
+                    deadline.precision,
+                    timeZone,
+                  )}{" "}
+                  –{" "}
+                  {formatScheduleDate(
+                    deadline.endsAt,
+                    deadline.precision,
+                    timeZone,
+                  )}
+                </span>
+                {deadline.note ? <small>{deadline.note}</small> : null}
+                {deadline.sourceUrl ? (
+                  <a
+                    className="timeline-source-link"
+                    href={deadline.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Official notice
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {data?.kind === "EVENT" ? (
         <section className="timeline-detail-section">
           <h3>Rewards</h3>

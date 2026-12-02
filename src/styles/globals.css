@@ -1816,6 +1816,46 @@ button {
   color: var(--md-error);
 }
 
+.timeline-change-reserve-warning {
+  margin: 6px 0 0;
+  padding: 4px 8px;
+  border-inline-start: 3px solid var(--md-conditional);
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--md-conditional) 12%, transparent);
+  color: var(--md-on-surface);
+  font-size: var(--timeline-type-dense);
+  font-weight: 500;
+}
+
+.timeline-change-unavailable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.timeline-deadline-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-deadline-list li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 6px;
+  background: var(--md-surface-low);
+}
+
+.timeline-deadline-list small {
+  color: var(--md-on-surface-variant);
+}
+
 .timeline-resource-label {
   display: inline-flex;
   min-width: 0;
@@ -4993,6 +5033,26 @@ button {
   justify-items: start;
   gap: 8px;
   margin-block-start: 12px;
+}
+
+.timeline-backup-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.timeline-file-button:focus-within {
+  outline: var(--md-focus-ring);
+  outline-offset: 2px;
 }
 
 .timeline-segmented-control {
