@@ -67,6 +67,37 @@ export function pickupIncludesDay(
   return day >= start && day <= end;
 }
 
+export function findNextAvailablePickupForServant(
+  pickups: readonly CampaignPickup[],
+  servantId: number,
+  fromDay: string,
+  throughDay: string,
+  timeZone: string,
+): { pickup: CampaignPickup; day: string } | null {
+  let earliest: { pickup: CampaignPickup; day: string } | null = null;
+  for (const pickup of pickups) {
+    const hasServant =
+      (pickup.featuredServants?.some((servant) => servant.id === servantId) ??
+        false) ||
+      (pickup.planLineups?.some((lineup) =>
+        lineup.servantIds.includes(servantId),
+      ) ??
+        false);
+    if (!hasServant) continue;
+    const day = pickupPlanningDay(
+      pickup,
+      fromDay,
+      throughDay,
+      timeZone,
+      servantId,
+    );
+    if (day && (!earliest || day < earliest.day)) {
+      earliest = { pickup, day };
+    }
+  }
+  return earliest;
+}
+
 export function isSummonPickupAvailable(
   session: Pick<SummonSession, "banner" | "target" | "day">,
   pickups: readonly CampaignPickup[],

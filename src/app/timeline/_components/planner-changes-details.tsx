@@ -10,7 +10,10 @@ import {
   compareSummonSessions,
   type SummonSession,
 } from "../_lib/summon-session";
-import { calculateSummonCost } from "../_lib/summon-cost";
+import {
+  calculateSummonCost,
+  forecastPullBudget,
+} from "../_lib/summon-cost";
 import { summonSessionBalances } from "../_lib/income-ledger";
 import type { IncomeLedgerCell } from "../_lib/income-ledger";
 import { englishRewardLabel } from "../_lib/reward-labels";
@@ -28,6 +31,8 @@ import { timelineLayout } from "../_lib/timeline-layout-config";
 export function PlannerChangesDetails({
   sessions,
   unavailableSessionIds,
+  nextPickupBySessionId,
+  autoConvertFragments = true,
   preferences,
   rewards,
   ledgerCells,
@@ -42,6 +47,7 @@ export function PlannerChangesDetails({
   throughDay,
   onRetry,
   onOpenSession,
+  onOpenNextPickup,
   onToggleMuted,
   onOpenReward,
   onResetReward,
@@ -49,6 +55,8 @@ export function PlannerChangesDetails({
 }: {
   sessions: readonly SummonSession[];
   unavailableSessionIds?: ReadonlySet<string>;
+  nextPickupBySessionId?: ReadonlyMap<string, { day: string; name: string }>;
+  autoConvertFragments?: boolean;
   preferences: RewardPreferences;
   rewards: readonly RewardChoiceDetails[];
   ledgerCells: ReadonlyMap<string, IncomeLedgerCell>;
@@ -73,6 +81,7 @@ export function PlannerChangesDetails({
   throughDay: string;
   onRetry: () => void;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onOpenNextPickup?: (session: SummonSession) => Promise<void>;
   onToggleMuted?: (session: SummonSession, muted: boolean) => void;
   onOpenReward: (
     event: NonNullable<RewardChoiceDetails["event"]>,
@@ -186,7 +195,29 @@ export function PlannerChangesDetails({
               const outsideTimeline =
                 session.day < fromDay || session.day > throughDay;
               const unavailable = unavailableSessionIds?.has(session.id);
+              const nextPickup = nextPickupBySessionId?.get(session.id);
               const balances = sessionBalances.get(session.id);
+              const reservePulls = forecast?.profile?.reservePulls ?? 0;
+              const hasShortfall = balances
+                ? balances.after.SAINT_QUARTZ < 0 ||
+                  balances.after.SUMMON_TICKET < 0 ||
+                  balances.after.SAINT_QUARTZ_FRAGMENT < 0
+                : false;
+              const remainingPulls = balances
+                ? forecastPullBudget(
+                    balances.after.SAINT_QUARTZ,
+                    balances.after.SUMMON_TICKET,
+                    autoConvertFragments
+                      ? balances.after.SAINT_QUARTZ_FRAGMENT
+                      : 0,
+                  ).total
+                : null;
+              const belowReserve =
+                balances !== undefined &&
+                !hasShortfall &&
+                reservePulls > 0 &&
+                remainingPulls !== null &&
+                remainingPulls < reservePulls;
               const banner = events.get(`banner:${session.banner.id}`);
               const servant =
                 (session.target.servantId === null
@@ -265,10 +296,25 @@ export function PlannerChangesDetails({
                     {outsideTimeline ? (
                       <small>Outside the current timeline</small>
                     ) : unavailable ? (
-                      <small>
-                        Pickup unavailable on this date — edit plan to choose a
-                        current pickup or date.
-                      </small>
+                      <div className="timeline-change-unavailable-actions">
+                        <small>
+                          Pickup unavailable on this date — edit plan to choose
+                          a current pickup or date.
+                        </small>
+                        {nextPickup && onOpenNextPickup ? (
+                          <button
+                            type="button"
+                            className="timeline-tonal-button"
+                            disabled={opening}
+                            aria-label={`Jump to next available pickup for ${session.target.name} on ${nextPickup.day}`}
+                            onClick={() =>
+                              void open(() => onOpenNextPickup(session))
+                            }
+                          >
+                            Next pickup ({formatCalendarDay(nextPickup.day)})
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                   <div className="timeline-change-summon-resources">
@@ -282,70 +328,82 @@ export function PlannerChangesDetails({
                       </p>
                     ) : null}
                     {balances ? (
-                      <dl
-                        className="timeline-change-balances"
-                        aria-label={`Resources for ${session.target.name}`}
-                      >
-                        {(
-                          [
+                      <>
+                        <dl
+                          className="timeline-change-balances"
+                          aria-label={`Resources for ${session.target.name}`}
+                        >
+                          {(
                             [
-                              "SAINT_QUARTZ",
                               [
-                                cost.quartzFromFragments
-                                  ? `+${cost.quartzFromFragments.toLocaleString("en")} converted`
+                                "SAINT_QUARTZ",
+                                [
+                                  cost.quartzFromFragments
+                                    ? `+${cost.quartzFromFragments.toLocaleString("en")} converted`
+                                    : null,
+                                  cost.quartzSpent
+                                    ? `−${cost.quartzSpent.toLocaleString("en")} spent`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · "),
+                              ],
+                              [
+                                "SUMMON_TICKET",
+                                cost.ticketsSpent
+                                  ? `−${cost.ticketsSpent.toLocaleString("en")} spent`
                                   : null,
-                                cost.quartzSpent
-                                  ? `−${cost.quartzSpent.toLocaleString("en")} spent`
+                              ],
+                              [
+                                "SAINT_QUARTZ_FRAGMENT",
+                                cost.fragmentsConverted
+                                  ? `−${cost.fragmentsConverted.toLocaleString("en")} converted`
                                   : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · "),
-                            ],
-                            [
-                              "SUMMON_TICKET",
-                              cost.ticketsSpent
-                                ? `−${cost.ticketsSpent.toLocaleString("en")} spent`
-                                : null,
-                            ],
-                            [
-                              "SAINT_QUARTZ_FRAGMENT",
-                              cost.fragmentsConverted
-                                ? `−${cost.fragmentsConverted.toLocaleString("en")} converted`
-                                : null,
-                            ],
-                          ] as const
-                        ).map(([resource, spending]) => (
-                          <div key={resource} data-resource={resource}>
-                            <dt>
-                              <ResourceLabel resource={resource} compact />
-                            </dt>
-                            <dd>
-                              <span className="timeline-change-balance-values">
-                                <span>
-                                  <span className="sr-only">Before: </span>
-                                  {balances.before[resource].toLocaleString(
-                                    "en",
-                                  )}
+                              ],
+                            ] as const
+                          ).map(([resource, spending]) => (
+                            <div key={resource} data-resource={resource}>
+                              <dt>
+                                <ResourceLabel resource={resource} compact />
+                              </dt>
+                              <dd>
+                                <span className="timeline-change-balance-values">
+                                  <span>
+                                    <span className="sr-only">Before: </span>
+                                    {balances.before[resource].toLocaleString(
+                                      "en",
+                                    )}
+                                  </span>
+                                  <span aria-hidden="true">→</span>
+                                  <span
+                                    data-shortfall={
+                                      balances.after[resource] < 0
+                                        ? "true"
+                                        : undefined
+                                    }
+                                  >
+                                    <span className="sr-only">After: </span>
+                                    {balances.after[resource].toLocaleString(
+                                      "en",
+                                    )}
+                                  </span>
                                 </span>
-                                <span aria-hidden="true">→</span>
-                                <span
-                                  data-shortfall={
-                                    balances.after[resource] < 0
-                                      ? "true"
-                                      : undefined
-                                  }
-                                >
-                                  <span className="sr-only">After: </span>
-                                  {balances.after[resource].toLocaleString(
-                                    "en",
-                                  )}
-                                </span>
-                              </span>
-                              {spending ? <small>{spending}</small> : null}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
+                                {spending ? <small>{spending}</small> : null}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {belowReserve && remainingPulls !== null ? (
+                          <p
+                            className="timeline-change-reserve-warning"
+                            data-below-reserve="true"
+                          >
+                            Below {reservePulls.toLocaleString("en")}-pull
+                            reserve ({remainingPulls.toLocaleString("en")}{" "}
+                            {remainingPulls === 1 ? "pull" : "pulls"} left)
+                          </p>
+                        ) : null}
+                      </>
                     ) : unavailable ? (
                       <p className="summon-helper-text">
                         Pickup or target unavailable on this date. Excluded from
