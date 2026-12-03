@@ -1,13 +1,15 @@
 import { DEFAULT_VISIBLE_LANES } from "~/app/timeline/_lib/schedule-layout";
 
 export const timelineLayout = {
-  dayWidth: 52,
+  dayWidth: 64,
   startColumnWidth: 206,
   dayOverscan: 10,
   categoryLabelWidth: 112,
   minimumScheduleCategoryHeight: 144,
   incomeResourceCount: 5,
   incomeResourceIconSize: 24,
+  incomeResourceMinRowHeight: 34,
+  incomeResourceMaxRowHeight: 52,
   railHorizontalInset: 3,
   railLaneInset: 2,
   maximumInsetLaneCount: 12,
