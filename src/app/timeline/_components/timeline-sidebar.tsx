@@ -1,12 +1,13 @@
 "use client";
 
-import type {
-  ComponentProps,
-  Dispatch,
-  MutableRefObject,
-  ReactNode,
-  RefObject,
-  SetStateAction,
+import {
+  memo,
+  type ComponentProps,
+  type Dispatch,
+  type MutableRefObject,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
 } from "react";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
@@ -217,7 +218,7 @@ export interface TimelineSidebarProps {
   nextPity?: PlaceholderProps["nextPity"];
 }
 
-export function TimelineSidebar({
+export const TimelineSidebar = memo(function TimelineSidebar({
   active,
   labelledBy,
   selectionKey,
@@ -517,6 +518,7 @@ export function TimelineSidebar({
           onMove={onChangeSummonSessionDay}
           onDelete={onRemoveSummonSession}
           findAffordableDay={findAffordableDay}
+          today={today}
           scheduleStartDay={viewStartDay}
           scheduleEndDay={viewEndDay}
           timeZone={timeZone}
@@ -608,4 +610,4 @@ export function TimelineSidebar({
       )}
     </TimelineDetailsLayer>
   );
-}
+});

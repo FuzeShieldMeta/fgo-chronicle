@@ -3,7 +3,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 
 import type { ForecastBalances } from "~/app/timeline/_lib/player-forecast";
-import { formatCalendarDay } from "../_lib/schedule-date";
+import {
+  formatCalendarDay,
+  type ScheduleAvailabilityState,
+} from "../_lib/schedule-date";
 import { ResourceLabel } from "./resource-label";
 import {
   automaticFragmentConversion,
@@ -67,6 +70,7 @@ function summonBreakdown(multis: number, singles: number) {
 
 export function SummonPlanPanel({
   day,
+  dayCountdown = null,
   banner,
   target,
   balances,
@@ -80,6 +84,7 @@ export function SummonPlanPanel({
   onShowOdds,
 }: {
   day: string;
+  dayCountdown?: { label: string; state: ScheduleAvailabilityState } | null;
   banner: SummonPlanBanner | null;
   target: SummonPlanTarget | null;
   balances: ForecastBalances;
@@ -216,9 +221,22 @@ export function SummonPlanPanel({
         className="summon-cost-summary summon-pull-budget"
         aria-labelledby="summon-pull-budget-heading"
       >
-        <h3 id="summon-pull-budget-heading">
-          Pulls available on{" "}
-          <time dateTime={day}>{formatCalendarDay(day)}</time>
+        <h3
+          id="summon-pull-budget-heading"
+          className="summon-pull-budget-heading"
+        >
+          <span>
+            Pulls available on{" "}
+            <time dateTime={day}>{formatCalendarDay(day)}</time>
+          </span>
+          {dayCountdown ? (
+            <span
+              className="timeline-availability-chip"
+              data-state={dayCountdown.state}
+            >
+              {dayCountdown.label}
+            </span>
+          ) : null}
         </h3>
         {availablePulls ? (
           <>

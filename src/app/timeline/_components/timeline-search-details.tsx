@@ -24,7 +24,7 @@ import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
   scheduleStatusNames as statuses,
   formatScheduleDate,
-  formatSearchAvailability,
+  formatSearchAvailabilityInfo,
 } from "../_lib/schedule-date";
 import { calendarDayKey } from "../_lib/schedule-layout";
 
@@ -124,6 +124,7 @@ export function TimelineSearchResult({
     : others.slice(0, timelineLayout.servantSearchPreviewCount);
   const remaining = matching.length ? others : others.slice(preview.length);
   const primaryServantId = matching[0]?.id ?? entry.servants[0]?.id;
+  const availability = formatSearchAvailabilityInfo(entry, now, timeZone);
   return (
     <li className="timeline-search-result-row">
       <button
@@ -154,10 +155,12 @@ export function TimelineSearchResult({
           </span>
         </span>
         <span className="timeline-search-result-meta">
-          <strong className="timeline-search-availability">
-            {formatSearchAvailability(entry, now, timeZone)}
+          <strong
+            className="timeline-availability-chip timeline-search-availability"
+            data-state={availability.state}
+          >
+            {availability.label}
           </strong>
-          {" · "}
           {formatScheduleDate(
             entry.startsAt,
             entry.startsAtPrecision,

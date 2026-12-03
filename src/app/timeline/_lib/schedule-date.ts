@@ -63,14 +63,16 @@ export function formatScheduleDayRange(
   );
 }
 
-export function formatSearchAvailability(
+export type ScheduleAvailabilityState = "upcoming" | "active" | "ended";
+
+export function formatSearchAvailabilityInfo(
   entry: Pick<
     TimelineSearchEntry,
     "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision" | "status"
   >,
   now: Date,
   timeZone: string,
-) {
+): { label: string; state: ScheduleAvailabilityState } {
   const today = calendarDayKey(now, "EXACT", timeZone);
   const startDay = calendarDayKey(
     entry.startsAt,
@@ -83,7 +85,12 @@ export function formatSearchAvailability(
       entry.endsAtPrecision === "DATE_ONLY"
         ? calendarDayKey(entry.endsAt, "DATE_ONLY", timeZone) < today
         : entry.endsAt.getTime() <= now.getTime();
-    if (ended) return projected ? "Projected period ended" : "Ended";
+    if (ended) {
+      return {
+        label: projected ? "Projected period ended" : "Ended",
+        state: "ended",
+      };
+    }
   }
   const upcoming =
     entry.startsAtPrecision === "DATE_ONLY"
@@ -91,16 +98,133 @@ export function formatSearchAvailability(
       : entry.startsAt.getTime() > now.getTime();
   if (upcoming) {
     const days = calendarDayDistance(today, startDay);
-    if (days === 0) return projected ? "Expected today" : "Starts today";
-    if (days === 1) return projected ? "Expected tomorrow" : "Starts tomorrow";
-    return `${projected ? "Expected" : "Starts"} in ${days.toLocaleString("en-NZ")} days`;
+    if (days === 0) {
+      return {
+        label: projected ? "Expected today" : "Starts today",
+        state: "upcoming",
+      };
+    }
+    if (days === 1) {
+      return {
+        label: projected ? "Expected tomorrow" : "Starts tomorrow",
+        state: "upcoming",
+      };
+    }
+    return {
+      label: `${projected ? "Expected" : "Starts"} in ${days.toLocaleString("en-NZ")} days`,
+      state: "upcoming",
+    };
   }
   // A missing end date cannot establish that a past campaign is still active.
-  if (!entry.endsAt)
-    return projected
-      ? "Projected start passed · end unknown"
-      : "Started · end unknown";
-  return projected ? "Expected to be active" : "Active now";
+  if (!entry.endsAt) {
+    return {
+      label: projected
+        ? "Projected start passed · end unknown"
+        : "Started · end unknown",
+      state: "active",
+    };
+  }
+  return {
+    label: projected ? "Expected to be active" : "Active now",
+    state: "active",
+  };
+}
+
+export function formatSearchAvailability(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision" | "status"
+  >,
+  now: Date,
+  timeZone: string,
+) {
+  return formatSearchAvailabilityInfo(entry, now, timeZone).label;
+}
+
+export function formatScheduleDayAvailability(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision" | "status"
+  >,
+  today: string,
+  timeZone: string,
+): { label: string; state: ScheduleAvailabilityState } {
+  const startDay = calendarDayKey(
+    entry.startsAt,
+    entry.startsAtPrecision,
+    timeZone,
+  );
+  const projected = entry.status === "PROJECTED";
+  if (entry.endsAt) {
+    const endDay = calendarDayKey(
+      entry.endsAt,
+      entry.endsAtPrecision ?? "EXACT",
+      timeZone,
+    );
+    if (endDay < today) {
+      return {
+        label: projected ? "Projected period ended" : "Ended",
+        state: "ended",
+      };
+    }
+  }
+  if (startDay > today) {
+    const days = calendarDayDistance(today, startDay);
+    if (days === 1) {
+      return {
+        label: projected ? "Expected tomorrow" : "Starts tomorrow",
+        state: "upcoming",
+      };
+    }
+    return {
+      label: `${projected ? "Expected" : "Starts"} in ${days.toLocaleString("en-NZ")} days`,
+      state: "upcoming",
+    };
+  }
+  if (startDay === today) {
+    return {
+      label: projected ? "Expected today" : "Starts today",
+      state: "upcoming",
+    };
+  }
+  if (!entry.endsAt) {
+    return {
+      label: projected
+        ? "Projected start passed · end unknown"
+        : "Started · end unknown",
+      state: "active",
+    };
+  }
+  return {
+    label: projected ? "Expected to be active" : "Active now",
+    state: "active",
+  };
+}
+
+export function formatPlannerDayCountdown(
+  day: string,
+  today: string,
+  projected = false,
+): { label: string; state: ScheduleAvailabilityState } {
+  const days = calendarDayDistance(today, day);
+  if (days === 0) return { label: "Today", state: "active" };
+  if (days === 1) {
+    return {
+      label: projected ? "Expected tomorrow" : "Tomorrow",
+      state: "upcoming",
+    };
+  }
+  if (days > 1) {
+    return {
+      label: `${projected ? "Expected in" : "In"} ${days.toLocaleString("en-NZ")} days`,
+      state: "upcoming",
+    };
+  }
+  if (days === -1) return { label: "Yesterday", state: "ended" };
+  return {
+    label: `${Math.abs(days).toLocaleString("en-NZ")} days ago`,
+    state: "ended",
+  };
 }
 
 export function formatScheduleDate(

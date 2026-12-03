@@ -1,7 +1,10 @@
 "use client";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
-import { formatCalendarDay } from "../_lib/schedule-date";
+import {
+  formatCalendarDay,
+  formatPlannerDayCountdown,
+} from "../_lib/schedule-date";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -68,6 +71,7 @@ export function TimelineDayDetails({
   onMove,
   onDelete,
   findAffordableDay,
+  today,
   scheduleStartDay,
   scheduleEndDay,
   timeZone,
@@ -94,6 +98,7 @@ export function TimelineDayDetails({
     spending: SummonPlanSpending,
     excludedSessionId?: string,
   ) => string | null;
+  today?: string;
   scheduleStartDay?: string;
   scheduleEndDay?: string;
   timeZone: string;
@@ -398,6 +403,15 @@ export function TimelineDayDetails({
     );
   }
 
+  const referenceToday = today ?? scheduleStartDay;
+  const dayCountdown = referenceToday
+    ? formatPlannerDayCountdown(
+        day,
+        referenceToday,
+        data?.status === "PROJECTED",
+      )
+    : null;
+
   return (
     <TimelinePanel
       ref={panelRef}
@@ -416,6 +430,16 @@ export function TimelineDayDetails({
             : undefined
         }
       />
+      {dayCountdown ? (
+        <div className="timeline-day-countdown-bar">
+          <span
+            className="timeline-availability-chip"
+            data-state={dayCountdown.state}
+          >
+            {dayCountdown.label}
+          </span>
+        </div>
+      ) : null}
 
       <section
         className="summon-campaign-fields"
@@ -697,6 +721,7 @@ export function TimelineDayDetails({
         >
           <SummonPlanPanel
             day={day}
+            dayCountdown={dayCountdown}
             banner={
               selectedBanner
                 ? {
