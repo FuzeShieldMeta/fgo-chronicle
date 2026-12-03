@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { positionViewportTooltip } from "~/app/timeline/_lib/viewport-tooltip";
 
@@ -42,6 +42,8 @@ export function TimelineTooltipHost({
   children: ReactNode;
 }) {
   const [tooltip, setTooltip] = useState<TimelineTooltip | null>(null);
+  const hasTooltipRef = useRef(false);
+  hasTooltipRef.current = tooltip !== null;
 
   const showTooltip = useCallback(
     (target: HTMLElement, pointerX?: number, pointerY?: number) => {
@@ -75,7 +77,9 @@ export function TimelineTooltipHost({
     <div
       ref={frameRef}
       className="timeline-scroll-frame"
-      onScrollCapture={() => setTooltip(null)}
+      onScrollCapture={() => {
+        if (hasTooltipRef.current) setTooltip(null);
+      }}
       onPointerOver={(event) => {
         if (
           event.pointerType === "touch" ||

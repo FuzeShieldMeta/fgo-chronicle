@@ -327,9 +327,9 @@ function TimelineScheduleContent({
   const [availabilityPreview, setAvailabilityPreview] =
     useState<CampaignAvailabilityPreview | null>(null);
   const [dayViewport, setDayViewport] = useState({
-    first: 0,
+    chunkFirst: 0,
     count: 16,
-    atEnd: false,
+    month: calendar.today.slice(0, 7),
   });
   const scheduleRef = useRef<HTMLElement>(null);
   const scrollFrameRef = useRef<HTMLDivElement>(null);
@@ -757,21 +757,27 @@ function TimelineScheduleContent({
     forecastReady,
   ]);
 
+  const VIEWPORT_CHUNK_DAYS = 6;
   const viewportStart = Math.max(
     0,
-    dayViewport.first - timelineLayout.dayOverscan,
+    dayViewport.chunkFirst - timelineLayout.dayOverscan,
   );
   const viewportEnd =
-    dayViewport.first + dayViewport.count + timelineLayout.dayOverscan;
+    dayViewport.chunkFirst +
+    dayViewport.count +
+    (dayViewport.chunkFirst > 0 ? VIEWPORT_CHUNK_DAYS : 0) +
+    timelineLayout.dayOverscan;
   const visibleDays = useMemo(
     () => view.days.slice(viewportStart, viewportEnd),
     [view.days, viewportStart, viewportEnd],
   );
-  const visibleMonth = (
-    (timelineLoadingComplete && dayViewport.atEnd
-      ? view.days.at(-1)
-      : view.days[dayViewport.first]) ?? calendar.today
-  ).slice(0, 7);
+  const visibleMonth = dayViewport.month;
+  const viewDaysRef = useRef(view.days);
+  viewDaysRef.current = view.days;
+  const timelineLoadingCompleteRef = useRef(timelineLoadingComplete);
+  timelineLoadingCompleteRef.current = timelineLoadingComplete;
+  const todayRef = useRef(calendar.today);
+  todayRef.current = calendar.today;
   const monthJumps = useMemo(
     () =>
       calendarDays(calendar.today, scheduleEndDay)
@@ -796,26 +802,47 @@ function TimelineScheduleContent({
         timelineLayout.dayWidth,
       ),
     );
+    const chunkFirst =
+      Math.floor(first / VIEWPORT_CHUNK_DAYS) * VIEWPORT_CHUNK_DAYS;
     const count = Math.ceil(scroll.clientWidth / timelineLayout.dayWidth) + 1;
     const atEnd =
       scroll.scrollWidth > scroll.clientWidth &&
       scroll.scrollLeft + scroll.clientWidth >= scroll.scrollWidth - 1;
+    const days = viewDaysRef.current;
+    const month = (
+      (timelineLoadingCompleteRef.current && atEnd
+        ? days.at(-1)
+        : days[first]) ?? todayRef.current
+    ).slice(0, 7);
     setDayViewport((current) =>
-      current.first === first &&
-        current.count === count &&
-        current.atEnd === atEnd
+      current.chunkFirst === chunkFirst &&
+      current.count === count &&
+      current.month === month
         ? current
-        : { first, count, atEnd },
+        : { chunkFirst, count, month },
     );
   }, []);
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
     updateDayViewport();
+    let frame: number | null = null;
+    const onPassiveScroll = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        updateDayViewport();
+      });
+    };
+    scroll.addEventListener("scroll", onPassiveScroll, { passive: true });
     const observer = new ResizeObserver(updateDayViewport);
     observer.observe(scroll);
     if (ledgerRef.current) observer.observe(ledgerRef.current);
-    return () => observer.disconnect();
+    return () => {
+      scroll.removeEventListener("scroll", onPassiveScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [updateDayViewport]);
 
   const startingBalances = useMemo(() => {
@@ -849,10 +876,19 @@ function TimelineScheduleContent({
         : [],
     [resourceDetails, hiddenResources],
   );
-  const startPullBudget = forecastPullBudget(
-    startingBalances.SAINT_QUARTZ,
-    startingBalances.SUMMON_TICKET,
-    pullFragments ? startingBalances.SAINT_QUARTZ_FRAGMENT : 0,
+  const startPullBudget = useMemo(
+    () =>
+      forecastPullBudget(
+        startingBalances.SAINT_QUARTZ,
+        startingBalances.SUMMON_TICKET,
+        pullFragments ? startingBalances.SAINT_QUARTZ_FRAGMENT : 0,
+      ),
+    [
+      pullFragments,
+      startingBalances.SAINT_QUARTZ,
+      startingBalances.SAINT_QUARTZ_FRAGMENT,
+      startingBalances.SUMMON_TICKET,
+    ],
   );
   const pullBudgets = useMemo(() => {
     const budgets = new Map<string, PullBudget>();
@@ -1223,22 +1259,6 @@ function TimelineScheduleContent({
     }
   }, [selectedDay]);
 
-  function returnToToday() {
-    entryNavigationRef.current?.abort();
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    scheduleRef.current?.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "start",
-    });
-    scrollRef.current?.scrollTo({
-      behavior: reduceMotion ? "auto" : "smooth",
-      top: 0,
-      left: 0,
-    });
-  }
-
   const scrollToDay = useCallback(
     (day: string, centre = false) => {
       const scroll = scrollRef.current;
@@ -1263,11 +1283,34 @@ function TimelineScheduleContent({
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       scroll.scrollTo({
         left: Math.max(0, left),
+        top: index <= 0 ? 0 : scroll.scrollTop,
         behavior: instant ? "auto" : "smooth",
       });
+      if (instant) updateDayViewport();
     },
-    [calendar.today],
+    [calendar.today, updateDayViewport],
   );
+
+  function returnToToday() {
+    entryNavigationRef.current?.abort();
+    const scroll = scrollRef.current;
+    const startOffset =
+      ledgerRef.current?.offsetLeft ?? timelineLayout.startColumnWidth;
+    const currentDayIndex = scroll
+      ? Math.max(
+          0,
+          Math.round((scroll.scrollLeft - startOffset) / timelineLayout.dayWidth),
+        )
+      : 0;
+    const instant =
+      currentDayIndex > 45 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scheduleRef.current?.scrollIntoView({
+      behavior: instant ? "auto" : "smooth",
+      block: "start",
+    });
+    scrollToDay(calendar.today);
+  }
 
   useLayoutEffect(() => {
     const target = pendingMonthJump.current;
@@ -2070,7 +2113,6 @@ function TimelineScheduleContent({
           gridStyle={gridStyle}
           loadingWindowIndex={loadingWindowIndex}
           timelineLoadingComplete={timelineLoadingComplete}
-          onScroll={updateDayViewport}
           mainStoryWarId={playerProfile?.storyProgress?.mainWarId ?? null}
           totalLogins={currentTotalLogins}
           reservePulls={currentReservePulls}

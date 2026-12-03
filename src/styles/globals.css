@@ -681,9 +681,48 @@ a.timeline-tonal-button {
   color: var(--md-primary);
 }
 
-.timeline-search-result > .timeline-search-availability {
-  font-weight: 650;
-  color: var(--md-primary);
+.timeline-availability-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
+  border-radius: 999px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-size: var(--timeline-type-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.timeline-availability-chip[data-state="active"] {
+  border-color: color-mix(in srgb, var(--md-secondary) 32%, transparent);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.timeline-availability-chip[data-state="ended"] {
+  border-color: var(--md-outline-variant);
+  background: var(--md-surface-high);
+  color: var(--md-on-surface-variant);
+  font-weight: 600;
+}
+
+.timeline-day-countdown-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+
+.summon-pull-budget-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
 }
 
 .timeline-search-group {
@@ -1977,10 +2016,26 @@ a.timeline-tonal-button {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   border: 1px solid var(--md-outline-variant);
   border-radius: 4px;
   background: var(--md-surface-low);
+  color: var(--md-on-surface-variant);
+}
+
+.servant-thumbnail-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
 }
 
 .servant-thumbnail[data-loading="true"]::after {
@@ -2027,9 +2082,8 @@ a.timeline-tonal-button {
 .timeline-rail-servants {
   display: inline-flex;
   flex: 0 0 auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  align-content: center;
   margin-left: 6px;
 }
 
@@ -4427,6 +4481,7 @@ a.timeline-tonal-button {
 }
 
 .timeline-rail-resources-toggle {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -4447,6 +4502,12 @@ a.timeline-tonal-button {
     color 140ms ease;
 }
 
+.timeline-rail-resources-toggle[aria-expanded="true"] {
+  border-color: var(--md-primary);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
 :root[data-theme="dark"] .timeline-rail-resources-toggle {
   border-color: var(--md-outline);
   background: var(--md-surface-high);
@@ -4459,7 +4520,8 @@ a.timeline-tonal-button {
   color: var(--md-on-primary-container);
 }
 
-.timeline-rail-resources-toggle:hover {
+.timeline-rail-resources-toggle:hover,
+:root[data-theme="dark"] .timeline-rail-resources-toggle:hover {
   border-color: var(--md-primary);
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
@@ -4883,13 +4945,17 @@ a.timeline-tonal-button {
 .timeline-month-jump {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   max-width: 100%;
   min-width: 0;
-  padding: 2px 24px 2px 2px;
+  padding: 2px 4px 2px 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(to right, #000 93%, transparent);
+}
+
+.timeline-month-jump[data-fade-right="true"] {
+  padding-inline-end: 20px;
+  mask-image: linear-gradient(to right, #000 94%, transparent);
 }
 
 .timeline-month-jump::-webkit-scrollbar {
@@ -4930,7 +4996,7 @@ a.timeline-tonal-button {
 .timeline-month-jump button {
   flex: 0 0 auto;
   min-height: 26px;
-  padding: 0 6px;
+  padding: 0 4px;
   border: 0;
   border-radius: 3px;
   background: transparent;
@@ -5334,6 +5400,7 @@ a.timeline-tonal-button {
 }
 
 .timeline-segmented-control button {
+  appearance: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5345,7 +5412,7 @@ a.timeline-tonal-button {
   border: 0;
   border-radius: 0;
   background: var(--md-surface);
-  color: var(--md-on-surface-variant);
+  color: var(--md-on-surface);
   font-size: var(--timeline-type-dense);
   line-height: 1.2;
   text-align: center;
@@ -5360,12 +5427,14 @@ a.timeline-tonal-button {
   border-inline-start: 1px solid var(--md-outline-variant);
 }
 
-.timeline-segmented-control button:hover:not([aria-pressed="true"]) {
-  background: var(--md-state-hover);
+.timeline-segmented-control button:hover:not([aria-pressed="true"]),
+:root[data-theme="dark"] .timeline-segmented-control button:hover:not([aria-pressed="true"]) {
+  background: var(--md-surface-high);
   color: var(--md-on-surface);
 }
 
-.timeline-segmented-control button[aria-pressed="true"] {
+.timeline-segmented-control button[aria-pressed="true"],
+:root[data-theme="dark"] .timeline-segmented-control button[aria-pressed="true"] {
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
   box-shadow: inset 0 0 0 1px var(--md-primary);
@@ -5378,23 +5447,17 @@ a.timeline-tonal-button {
 
 :root[data-theme="dark"] .timeline-segmented-control button {
   background: var(--md-surface);
-  color: var(--md-on-surface-variant);
-}
-
-:root[data-theme="dark"] .timeline-segmented-control button:hover:not([aria-pressed="true"]) {
-  background: var(--md-surface-high);
   color: var(--md-on-surface);
 }
 
-:root[data-theme="dark"] .timeline-segmented-control button[aria-pressed="true"] {
-  background: var(--md-primary-container);
-  color: #e8f1fc;
-  box-shadow: inset 0 0 0 1px var(--md-primary);
+:root[data-theme="dark"] .timeline-segmented-control button + button {
+  border-inline-start-color: var(--md-outline-variant);
 }
 
+.timeline-segmented-control button[aria-pressed="true"] .timeline-segment-example,
 :root[data-theme="dark"] .timeline-segmented-control button[aria-pressed="true"] .timeline-segment-example {
-  color: #dce9f9;
-  opacity: 0.95;
+  color: var(--md-on-primary-container);
+  opacity: 0.92;
 }
 
 .timeline-segment-label {
@@ -5743,6 +5806,104 @@ a.timeline-pickup-servant-link:hover {
   justify-content: space-between;
   gap: 8px;
   margin-block-end: 10px;
+}
+
+.timeline-campaign-meta-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-schedule-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-inline-end: 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: var(--md-surface-high);
+  color: var(--md-on-surface);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.timeline-campaign-meta-badges .timeline-schedule-badge {
+  margin-inline-end: 0;
+  padding: 2px 8px;
+  font-size: var(--timeline-type-micro);
+}
+
+.timeline-schedule-badge[data-badge="Paid SQ"] {
+  border-color: color-mix(in srgb, var(--md-summon) 55%, transparent);
+  background: var(--md-summon-container);
+  color: var(--md-summon);
+}
+
+.timeline-schedule-badge[data-badge="Lotto"] {
+  background: #16794f;
+  color: #ffffff;
+}
+
+.timeline-schedule-badge[data-badge="Raid"] {
+  background: #b83b2a;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .timeline-schedule-badge[data-badge="Lotto"] {
+  background: #1f7a53;
+  color: #ecfdf5;
+}
+
+:root[data-theme="dark"] .timeline-schedule-badge[data-badge="Raid"] {
+  background: #a93627;
+  color: #fef2f2;
+}
+
+.timeline-rail[data-farming="lotto"],
+.timeline-rail[data-farming="both"] {
+  --rail-colour: #16794f;
+  --rail-container: #a7f3d0;
+  background: color-mix(in srgb, #16794f 16%, transparent);
+  box-shadow: inset 4px 0 0 #16794f;
+}
+
+.timeline-rail[data-farming="raid"] {
+  --rail-colour: #b83b2a;
+  --rail-container: #fecaca;
+  background: color-mix(in srgb, #b83b2a 15%, transparent);
+  box-shadow: inset 4px 0 0 #b83b2a;
+}
+
+:root[data-theme="dark"] .timeline-rail[data-farming="lotto"],
+:root[data-theme="dark"] .timeline-rail[data-farming="both"] {
+  --rail-colour: #34d399;
+  --rail-container: #065f46;
+  background: color-mix(in srgb, #34d399 18%, transparent);
+  box-shadow: inset 4px 0 0 #34d399;
+}
+
+:root[data-theme="dark"] .timeline-rail[data-farming="raid"] {
+  --rail-colour: #f87171;
+  --rail-container: #7f1d1d;
+  background: color-mix(in srgb, #f87171 17%, transparent);
+  box-shadow: inset 4px 0 0 #f87171;
+}
+
+.timeline-date-track {
+  contain: layout style paint;
+}
+
+.timeline-rail,
+.timeline-category,
+.timeline-pull-forecast,
+.timeline-income-row {
+  contain: style;
 }
 
 .timeline-wishlist-toggles,

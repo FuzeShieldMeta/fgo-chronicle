@@ -3,7 +3,7 @@ import { DEFAULT_VISIBLE_LANES } from "~/app/timeline/_lib/schedule-layout";
 export const timelineLayout = {
   dayWidth: 64,
   startColumnWidth: 206,
-  dayOverscan: 10,
+  dayOverscan: 14,
   categoryLabelWidth: 112,
   minimumScheduleCategoryHeight: 144,
   incomeResourceCount: 5,

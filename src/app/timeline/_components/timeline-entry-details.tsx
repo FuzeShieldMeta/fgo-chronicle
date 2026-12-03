@@ -27,6 +27,7 @@ import {
   timelineLayout,
   timelineSchedule,
 } from "~/app/timeline/_lib/timeline-layout-config";
+import { getScheduleBadges } from "~/app/timeline/_lib/schedule-badges";
 import {
   artworkUrlAfterFailure,
   eventArtworkUrl,
@@ -553,6 +554,7 @@ export function TimelineEntryDetails({
     candidateArtworkUrl,
     failedArtworkUrl,
   );
+  const badges = getScheduleBadges(entry);
 
   const content = (
     <>
@@ -569,6 +571,22 @@ export function TimelineEntryDetails({
             : undefined
         }
       />
+
+      {badges.length > 0 ? (
+        <div className="timeline-campaign-meta-bar">
+          <div className="timeline-campaign-meta-badges">
+            {badges.map((badge) => (
+              <span
+                key={badge}
+                className="timeline-schedule-badge"
+                data-badge={badge}
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <dl className="timeline-detail-facts timeline-entry-facts">
         <div>

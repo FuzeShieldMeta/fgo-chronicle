@@ -38,6 +38,7 @@ import {
 } from "../_lib/schedule-layout";
 import type { SummonSession } from "../_lib/summon-session";
 import { timelineLayout } from "../_lib/timeline-layout-config";
+import { getScheduleBadges } from "../_lib/schedule-badges";
 import type { WishlistTier } from "../_lib/wishlist";
 import {
   artworkUrlAfterFailure,
@@ -153,6 +154,15 @@ const Rail = memo(function Rail({
     candidateArtworkUrl,
     failedArtworkUrl,
   );
+  const badges = getScheduleBadges(entry);
+  const farmingKind =
+    badges.includes("Lotto") && badges.includes("Raid")
+      ? "both"
+      : badges.includes("Lotto")
+        ? "lotto"
+        : badges.includes("Raid")
+          ? "raid"
+          : undefined;
   const style = {
     top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
     left:
@@ -169,6 +179,7 @@ const Rail = memo(function Rail({
       data-selected={selected ? "true" : "false"}
       data-density={density}
       data-wishlist={wishlistTier}
+      data-farming={farmingKind}
       style={style}
     >
       <button
@@ -178,7 +189,7 @@ const Rail = memo(function Rail({
         aria-pressed={selected}
         data-timeline-tooltip={[
           entry.name,
-          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**`,
+          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
           `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
         ].join("\n")}
         onClick={() => onSelect(entry)}
@@ -248,6 +259,15 @@ const Rail = memo(function Rail({
                 {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
               </span>
             ) : null}
+            {badges.map((badge) => (
+              <span
+                key={badge}
+                className="timeline-schedule-badge"
+                data-badge={badge}
+              >
+                {badge}
+              </span>
+            ))}
             {entry.name}
             {hasJapaneseScheduleTitle(entry.name) ? (
               <>
@@ -301,8 +321,12 @@ function campaignMarker(
     : undefined;
 }
 
+const RAIL_OVERSCAN_DAYS = 30;
+
 const CategoryRow = memo(function CategoryRow({
   layout,
+  viewportStart,
+  viewportEnd,
   selectedKey,
   markers,
   wishlistByKey,
@@ -312,6 +336,8 @@ const CategoryRow = memo(function CategoryRow({
   availability,
 }: {
   layout: ScheduleCategoryLayout<LedgerEntry>;
+  viewportStart: number;
+  viewportEnd: number;
   selectedKey: string | null;
   markers: Map<string, PersonalChangeMarker>;
   wishlistByKey?: ReadonlyMap<string, WishlistTier>;
@@ -323,6 +349,8 @@ const CategoryRow = memo(function CategoryRow({
   onSelect: (entry: TimelineEntry) => void;
   onPlan?: (entry: CampaignEntry) => void;
 }) {
+  const minRow = viewportStart - RAIL_OVERSCAN_DAYS;
+  const maxRow = viewportEnd + RAIL_OVERSCAN_DAYS;
   return (
     <section
       className="timeline-category"
@@ -330,26 +358,37 @@ const CategoryRow = memo(function CategoryRow({
       aria-label={`${categoryNames[layout.category]} timeline`}
     >
       <div className="timeline-rail-canvas">
-        {layout.items.map((entry) => (
-          <Rail
-            key={entry.key}
-            entry={entry}
-            selected={campaignContainsEntry(entry, selectedKey)}
-            marker={campaignMarker(entry, markers)}
-            wishlistTier={
-              wishlistByKey?.get(entry.key) ??
-              campaignEntryKeys(entry)
-                .map((key) => wishlistByKey?.get(key))
-                .find((tier): tier is WishlistTier => Boolean(tier))
-            }
-            timeZone={timeZone}
-            availability={
-              availability?.campaignKey === entry.key ? availability : undefined
-            }
-            onSelect={onSelect}
-            onPlan={onPlan}
-          />
-        ))}
+        {layout.items.map((entry) => {
+          const isSelected = campaignContainsEntry(entry, selectedKey);
+          if (
+            !isSelected &&
+            (entry.endRow < minRow || entry.startRow > maxRow)
+          ) {
+            return null;
+          }
+          return (
+            <Rail
+              key={entry.key}
+              entry={entry}
+              selected={isSelected}
+              marker={campaignMarker(entry, markers)}
+              wishlistTier={
+                wishlistByKey?.get(entry.key) ??
+                campaignEntryKeys(entry)
+                  .map((key) => wishlistByKey?.get(key))
+                  .find((tier): tier is WishlistTier => Boolean(tier))
+              }
+              timeZone={timeZone}
+              availability={
+                availability?.campaignKey === entry.key
+                  ? availability
+                  : undefined
+              }
+              onSelect={onSelect}
+              onPlan={onPlan}
+            />
+          );
+        })}
       </div>
     </section>
   );
@@ -436,7 +475,7 @@ export interface TimelineGridProps {
   gridStyle: CSSProperties;
   loadingWindowIndex: number | null;
   timelineLoadingComplete: boolean;
-  onScroll: () => void;
+  onScroll?: () => void;
   mainStoryWarId: number | null;
   totalLogins: number;
   reservePulls: number;
@@ -555,9 +594,20 @@ export function TimelineGrid({
   onToggleResourceDetails,
   wishlistByKey,
 }: TimelineGridProps) {
-  const pan = useRef<{ pointerId: number; x: number; left: number } | null>(
-    null,
-  );
+  const pan = useRef<{
+    pointerId: number;
+    x: number;
+    left: number;
+    frame: number | null;
+    targetLeft: number;
+  } | null>(null);
+  const stopPan = (element: HTMLDivElement) => {
+    if (pan.current?.frame !== null && pan.current?.frame !== undefined) {
+      cancelAnimationFrame(pan.current.frame);
+    }
+    pan.current = null;
+    delete element.dataset.panning;
+  };
 
   return (
     <TimelineTooltipHost frameRef={scrollFrameRef} scrollRef={scrollRef}>
@@ -588,6 +638,8 @@ export function TimelineGrid({
             pointerId: event.pointerId,
             x: event.clientX,
             left: event.currentTarget.scrollLeft,
+            frame: null,
+            targetLeft: event.currentTarget.scrollLeft,
           };
         }}
         onPointerMove={(event) => {
@@ -601,24 +653,25 @@ export function TimelineGrid({
             scroll.setPointerCapture(event.pointerId);
             scroll.dataset.panning = "true";
           }
-          scroll.scrollLeft = drag.left + distance;
+          drag.targetLeft = drag.left + distance;
+          drag.frame ??= requestAnimationFrame(() => {
+            drag.frame = null;
+            scroll.scrollLeft = drag.targetLeft;
+          });
         }}
         onPointerUp={(event) => {
-          pan.current = null;
-          delete event.currentTarget.dataset.panning;
+          stopPan(event.currentTarget);
         }}
         onPointerCancel={(event) => {
-          pan.current = null;
-          delete event.currentTarget.dataset.panning;
+          stopPan(event.currentTarget);
         }}
         onPointerLeave={(event) => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
-            pan.current = null;
+            stopPan(event.currentTarget);
           }
         }}
         onLostPointerCapture={(event) => {
-          pan.current = null;
-          delete event.currentTarget.dataset.panning;
+          stopPan(event.currentTarget);
         }}
       >
         <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
@@ -705,6 +758,8 @@ export function TimelineGrid({
               <CategoryRow
                 key={layout.category}
                 layout={layout}
+                viewportStart={viewportStart}
+                viewportEnd={viewportStart + visibleDays.length}
                 selectedKey={selectedKey}
                 markers={changeMarkers.entries}
                 wishlistByKey={wishlistByKey}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { memo, useEffect, useRef, useState, type ComponentProps } from "react";
 import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
 import { personalChangeKind } from "./personal-change-markers";
 import {
@@ -144,7 +144,7 @@ function PullCount({
   );
 }
 
-export function TimelinePullForecast({
+export const TimelinePullForecast = memo(function TimelinePullForecast({
   days,
   startIndex = 0,
   display = "hybrid",
@@ -286,7 +286,7 @@ export function TimelinePullForecast({
       })}
     </div>
   );
-}
+});
 
 export function ForecastCountInput({
   amount,

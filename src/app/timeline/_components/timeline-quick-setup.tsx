@@ -1,11 +1,12 @@
 "use client";
 
+import { memo } from "react";
 import { useAppearance } from "~/app/_components/appearance-control";
 import { parseAppearance } from "~/app/_lib/appearance";
 import { MainStoryOptions } from "./player-forecast-panel";
 import { ForecastCountInput } from "./timeline-pull-forecast";
 
-export function TimelineQuickSetup({
+export const TimelineQuickSetup = memo(function TimelineQuickSetup({
   mainStoryWarId,
   totalLogins,
   reservePulls,
@@ -144,4 +145,4 @@ export function TimelineQuickSetup({
       </div>
     </section>
   );
-}
+});

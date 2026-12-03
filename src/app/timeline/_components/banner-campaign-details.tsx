@@ -5,6 +5,7 @@ import {
   servantAtlasUrl,
   sortFeaturedServants,
 } from "~/shared/featured-servants";
+import { servantMatchesSearch } from "~/shared/timeline-search";
 import type {
   CampaignEntry,
   CampaignPickup,
@@ -14,6 +15,7 @@ import type {
 import {
   scheduleStatusNames as statusNames,
   formatScheduleDate,
+  formatScheduleDayAvailability,
   formatScheduleDayRange,
 } from "../_lib/schedule-date";
 import { pickupPlanningDay } from "../_lib/banner-campaign";
@@ -22,6 +24,7 @@ import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
 import { timelineLayout } from "../_lib/timeline-layout-config";
+import { getScheduleBadges } from "../_lib/schedule-badges";
 import type { WishlistTier } from "../_lib/wishlist";
 
 function CampaignFacts({
@@ -113,7 +116,12 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     () => (entry.pickups?.length ? entry.pickups : [entry]),
     [entry],
   );
-  const showScheduleFilter = pickups.length > 6;
+  const showScheduleFilter = pickups.length > 1;
+  const campaignAvailability = useMemo(
+    () => formatScheduleDayAvailability(entry, today, timeZone),
+    [entry, today, timeZone],
+  );
+  const badges = useMemo(() => getScheduleBadges(entry), [entry]);
 
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const pinnedRef = useRef<string | null>(null);
@@ -207,7 +215,10 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         pickup.name.toLowerCase().includes(normalizedFilter) ||
         pickup.featuredServants?.some(
           (servant) =>
-            servant.name.toLowerCase().includes(normalizedFilter) ||
+            servantMatchesSearch(
+              { ...servant, className: servant.className ?? "" },
+              normalizedFilter,
+            ) ||
             (servant.className?.toLowerCase().includes(normalizedFilter) ??
               false),
         ),
@@ -268,8 +279,25 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
           onBack ? { label: "Back to results", onClick: onBack } : undefined
         }
       />
-      {onSetWishlistTier ? (
-        <div className="timeline-campaign-meta-bar">
+      <div className="timeline-campaign-meta-bar">
+        <div className="timeline-campaign-meta-badges">
+          <span
+            className="timeline-availability-chip"
+            data-state={campaignAvailability.state}
+          >
+            {campaignAvailability.label}
+          </span>
+          {badges.map((badge) => (
+            <span
+              key={badge}
+              className="timeline-schedule-badge"
+              data-badge={badge}
+            >
+              {badge}
+            </span>
+          ))}
+        </div>
+        {onSetWishlistTier ? (
           <div
             className="timeline-wishlist-toggles"
             role="group"
@@ -302,8 +330,8 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
               ☆ Maybe
             </button>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <CampaignFacts entry={entry} timeZone={timeZone} />
       {pullEstimate ? (
         <p className="timeline-pull-estimate">
@@ -360,6 +388,10 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                   .join(" / ");
             const rotationPulls = pullEstimateForPickup?.(pickup);
             const firstServantId = sortedServants[0]?.id;
+            const pickupAvailability =
+              pickups.length > 1
+                ? formatScheduleDayAvailability(pickup, today, timeZone)
+                : null;
 
             return (
               <li
@@ -403,6 +435,14 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                     >
                       {formatScheduleDayRange(pickup, timeZone)}
                     </strong>
+                    {pickupAvailability ? (
+                      <span
+                        className="timeline-availability-chip"
+                        data-state={pickupAvailability.state}
+                      >
+                        {pickupAvailability.label}
+                      </span>
+                    ) : null}
                     {entry.mixedStatus ? (
                       <span
                         className="timeline-status-chip"
@@ -448,6 +488,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                         <>
                           <ServantThumbnail
                             url={servant.thumbnailUrl}
+                            name={servant.name}
                             size={timelineLayout.servantSearchThumbnailSize}
                           />
                           <span className="timeline-pickup-servant-info">

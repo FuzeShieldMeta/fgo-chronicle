@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type TimelineMonthJump = {
   day: string;
@@ -9,7 +9,7 @@ export type TimelineMonthJump = {
   startsYear: boolean;
 };
 
-export function TimelineToolbar({
+export const TimelineToolbar = memo(function TimelineToolbar({
   monthJumps,
   visibleMonth,
   onToday,
@@ -21,6 +21,7 @@ export function TimelineToolbar({
   onJumpToMonth: (day: string) => void;
 }) {
   const monthJumpRef = useRef<HTMLElement | null>(null);
+  const [fadeRight, setFadeRight] = useState(false);
 
   const yearGroups = useMemo(() => {
     const groups: { year: string; items: TimelineMonthJump[] }[] = [];
@@ -35,6 +36,39 @@ export function TimelineToolbar({
     }
     return groups;
   }, [monthJumps]);
+
+  const updateFade = useCallback(() => {
+    const nav = monthJumpRef.current;
+    if (!nav) return;
+    const hasOverflowRight =
+      nav.scrollWidth > nav.clientWidth + 2 &&
+      nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+    setFadeRight((current) =>
+      current === hasOverflowRight ? current : hasOverflowRight,
+    );
+  }, []);
+
+  useEffect(() => {
+    const nav = monthJumpRef.current;
+    if (!nav) return;
+    updateFade();
+    const onWheel = (event: WheelEvent) => {
+      if (nav.scrollWidth <= nav.clientWidth) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        nav.scrollLeft += event.deltaY;
+      }
+    };
+    nav.addEventListener("scroll", updateFade, { passive: true });
+    nav.addEventListener("wheel", onWheel, { passive: false });
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", updateFade);
+      nav.removeEventListener("wheel", onWheel);
+      observer.disconnect();
+    };
+  }, [updateFade, monthJumps.length]);
 
   useEffect(() => {
     const active = monthJumpRef.current?.querySelector<HTMLButtonElement>(
@@ -62,6 +96,7 @@ export function TimelineToolbar({
       <nav
         ref={monthJumpRef}
         className="timeline-month-jump"
+        data-fade-right={fadeRight ? "true" : "false"}
         aria-label="Jump to month"
       >
         {yearGroups.map((group, groupIndex) => (
@@ -100,4 +135,4 @@ export function TimelineToolbar({
       </div>
     </header>
   );
-}
+});
