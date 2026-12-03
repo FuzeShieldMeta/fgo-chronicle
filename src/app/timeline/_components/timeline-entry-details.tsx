@@ -31,6 +31,7 @@ import {
   artworkUrlAfterFailure,
   eventArtworkUrl,
 } from "~/app/timeline/_lib/timeline-rail-artwork";
+import Link from "next/link";
 import { kofiSupportUrl } from "~/app/_lib/support";
 import { api, type RouterOutputs } from "~/trpc/react";
 
@@ -244,7 +245,8 @@ export function TimelineDetailsPlaceholder({
         Free, ad-free fan project ·{" "}
         <a href={kofiSupportUrl} target="_blank" rel="noopener noreferrer">
           Support hosting on Ko-fi
-        </a>
+        </a>{" "}
+        · <Link href="/privacy">Privacy policy</Link>
       </footer>
     </TimelinePanel>
   );

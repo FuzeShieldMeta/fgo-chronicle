@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
 import { useState } from "react";
 import { TimelinePanel } from "./timeline-panel";
@@ -125,6 +126,11 @@ export function TimelineAccountDetails({
                 internal user ID, Google&apos;s account-specific identifier, and
                 a login session. It does not store your Google name, email
                 address, profile photo, or Google access tokens.
+              </p>
+            </section>
+            <section>
+              <p>
+                <Link href="/privacy">Read the full privacy policy</Link>
               </p>
             </section>
           </div>

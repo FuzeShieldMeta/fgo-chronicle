@@ -14,5 +14,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.6,
     },
+    {
+      url: new URL("/privacy", siteUrl).toString(),
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
   ];
 }

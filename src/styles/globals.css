@@ -553,6 +553,13 @@ button {
   box-shadow: none;
 }
 
+a.timeline-tonal-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .timeline-toolbar-action[data-primary-action] {
   background: var(--md-primary);
   color: var(--md-on-primary);

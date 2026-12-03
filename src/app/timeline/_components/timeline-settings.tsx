@@ -11,6 +11,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import Link from "next/link";
 import { AppearanceControl } from "~/app/_components/appearance-control";
 import { kofiSupportUrl } from "~/app/_lib/support";
 import { TimelinePanel } from "./timeline-panel";
@@ -123,14 +124,19 @@ export function TimelineSettingsDetails({
             </time>
           </p>
         ) : null}
-        <button
-          id="timeline-methodology-button"
-          type="button"
-          className="timeline-tonal-button"
-          onClick={() => setPanel("help")}
-        >
-          How the forecast works
-        </button>
+        <div className="timeline-backup-button-row">
+          <button
+            id="timeline-methodology-button"
+            type="button"
+            className="timeline-tonal-button"
+            onClick={() => setPanel("help")}
+          >
+            How the forecast works
+          </button>
+          <Link href="/privacy" className="timeline-tonal-button">
+            Privacy policy
+          </Link>
+        </div>
       </section>
       <section className="timeline-detail-section">
         <h3>About &amp; Support</h3>

@@ -2,7 +2,7 @@ import "server-only";
 
 import { env } from "~/env";
 
-const FALLBACK_SITE_URL = "https://fgo-chronicle.vercel.app";
+const FALLBACK_SITE_URL = "https://fgochronicle.com";
 
 function resolveSiteUrl() {
   if (env.SITE_URL) return new URL(env.SITE_URL);
