@@ -1,7 +1,7 @@
 import "~/styles/globals.css";
 
 import { type Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Geist, Roboto } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
 import { siteUrl } from "~/app/_lib/site";
@@ -13,11 +13,11 @@ export const metadata: Metadata = {
   applicationName: "FGO Chronicle",
   metadataBase: siteUrl,
   title: {
-    default: "FGO Global Schedule and Saint Quartz Planner | FGO Chronicle",
+    default: "FGO Chronicle - Global Banner Schedule & SQ Planner",
     template: "%s | FGO Chronicle",
   },
   description:
-    "View upcoming Fate/Grand Order Global events and banners. Estimate Saint Quartz income and plan summons over the next two years.",
+    "2-year Fate/Grand Order Global banner schedule, Saint Quartz and Summon Ticket forecast, summon budgeting, and 330-pull pity odds.",
   alternates: {
     canonical: "/",
   },
@@ -25,15 +25,22 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     siteName: "FGO Chronicle",
-    title: "FGO Chronicle | Global schedule and Saint Quartz planner",
+    title: "FGO Chronicle - Global Banner Schedule & SQ Planner",
     description:
-      "View upcoming FGO Global events and banners, estimate your income, and plan summons.",
+      "Track 2 years of FGO Global banners, forecast Saint Quartz and Summon Tickets, and plan for 330-pull pity.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: "FGO Chronicle - 2-year FGO Global summon planner preview",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "FGO Chronicle | Global schedule and Saint Quartz planner",
-    description:
-      "View upcoming FGO Global events and banners, estimate your income, and plan summons.",
+    images: ["/og-image.png"],
   },
   icons: {
     icon: [
@@ -52,11 +59,21 @@ const geist = Geist({
   variable: "--font-geist-sans",
 });
 
+const roboto = Roboto({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-roboto",
+});
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geist.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${geist.variable} ${roboto.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
       </head>
