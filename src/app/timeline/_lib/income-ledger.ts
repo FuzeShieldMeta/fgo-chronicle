@@ -576,7 +576,7 @@ export function summonSessionBalances({
 }
 
 export function findEarliestAffordableSummonDay(
-  cells: Map<string, IncomeLedgerCell>,
+  cells: ReadonlyMap<string, IncomeLedgerCell>,
   profile: PlayerForecastProfile | null,
   forecastStartDay: string,
   days: string[],

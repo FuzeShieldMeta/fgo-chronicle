@@ -13,11 +13,16 @@ import {
 import {
   calculateSummonCost,
   forecastPullBudget,
+  standardSsrOdds,
+  summonPityThreshold,
 } from "../_lib/summon-cost";
-import { summonSessionBalances } from "../_lib/income-ledger";
+import {
+  findEarliestAffordableSummonDay,
+  summonSessionBalances,
+} from "../_lib/income-ledger";
 import type { IncomeLedgerCell } from "../_lib/income-ledger";
 import { englishRewardLabel } from "../_lib/reward-labels";
-import { calendarDayKey } from "../_lib/schedule-layout";
+import { calendarDayKey, calendarDays } from "../_lib/schedule-layout";
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import {
@@ -27,6 +32,8 @@ import {
 import type { PlayerForecastProfile } from "../_lib/player-forecast";
 import { ServantIdentity } from "./servant-thumbnail";
 import { timelineLayout } from "../_lib/timeline-layout-config";
+import { exportPullRoadmapPng } from "../_lib/roadmap-export";
+import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
 
 export function PlannerChangesDetails({
   sessions,
@@ -51,6 +58,9 @@ export function PlannerChangesDetails({
   onToggleMuted,
   onOpenReward,
   onResetReward,
+  wishlist = [],
+  onOpenWishlistItem,
+  onRemoveWishlistItem,
   onClose,
 }: {
   sessions: readonly SummonSession[];
@@ -87,10 +97,18 @@ export function PlannerChangesDetails({
     event: NonNullable<RewardChoiceDetails["event"]>,
   ) => Promise<void>;
   onResetReward: (id: string) => void;
+  wishlist?: readonly WishlistItem[];
+  onOpenWishlistItem?: (item: WishlistItem) => Promise<void>;
+  onRemoveWishlistItem?: (key: string) => void;
   onClose: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState(false);
+  const [exportingImage, setExportingImage] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const [wishlistFilter, setWishlistFilter] = useState<"ALL" | WishlistTier>(
+    "ALL",
+  );
   const sessionBalances = useMemo(
     () =>
       forecast?.ready
@@ -172,7 +190,192 @@ export function PlannerChangesDetails({
       {opening ? <p role="status">Opening the timeline…</p> : null}
       {error ? <p role="alert">This entry could not open. Try again.</p> : null}
       <section className="timeline-detail-section">
-        <h3>Summons ({sessions.length})</h3>
+        <div className="timeline-plans-section-header">
+          <h3>Summons ({sessions.length})</h3>
+          {sessions.length > 0 || wishlist.length > 0 ? (
+            <button
+              type="button"
+              className="timeline-tonal-button timeline-export-roadmap-button"
+              disabled={exportingImage}
+              aria-busy={exportingImage || undefined}
+              onClick={() => {
+                if (exportingImage) return;
+                setExportingImage(true);
+                setExportError(false);
+                const sorted = [...sessions].sort(compareSummonSessions);
+                const activeTheme =
+                  document.documentElement.dataset.theme === "dark"
+                    ? "dark"
+                    : "light";
+                const starting = {
+                  quartz:
+                    forecast?.profile?.snapshot.balances.SAINT_QUARTZ ?? 0,
+                  tickets:
+                    forecast?.profile?.snapshot.balances.SUMMON_TICKET ?? 0,
+                  fragments:
+                    forecast?.profile?.snapshot.balances
+                      .SAINT_QUARTZ_FRAGMENT ?? 0,
+                };
+                const expenses = { quartz: 0, tickets: 0, fragments: 0 };
+                let totalPlannedMultis = 0;
+                let totalPlannedSingles = 0;
+                const reservePulls = forecast?.profile?.reservePulls ?? 0;
+                const forecastDays = forecast?.ready
+                  ? calendarDays(fromDay, forecast.throughDay)
+                  : [];
+                const exportItems = sorted.map((session) => {
+                  const cost = calculateSummonCost({
+                    ...session.spending,
+                    startingBonusCount: session.startingBonusCount,
+                  });
+                  const sessionSingles =
+                    session.spending.quartzSingles + session.spending.tickets;
+                  if (
+                    !unavailableSessionIds?.has(session.id) &&
+                    (session.status !== "PLANNED" || !session.muted)
+                  ) {
+                    expenses.quartz += cost.quartzSpent;
+                    expenses.tickets += cost.ticketsSpent;
+                    expenses.fragments += cost.fragmentsConverted;
+                    totalPlannedMultis += session.spending.multis;
+                    totalPlannedSingles += sessionSingles;
+                  }
+                  const balances = sessionBalances.get(session.id);
+                  const hasShortfall = balances
+                    ? balances.after.SAINT_QUARTZ < 0 ||
+                      balances.after.SUMMON_TICKET < 0 ||
+                      balances.after.SAINT_QUARTZ_FRAGMENT < 0
+                    : false;
+                  const remainingPulls = balances
+                    ? forecastPullBudget(
+                        balances.after.SAINT_QUARTZ,
+                        balances.after.SUMMON_TICKET,
+                        autoConvertFragments
+                          ? balances.after.SAINT_QUARTZ_FRAGMENT
+                          : 0,
+                      ).total
+                    : null;
+                  const reserveWarning =
+                    balances !== undefined &&
+                    !hasShortfall &&
+                    reservePulls > 0 &&
+                    remainingPulls !== null &&
+                    remainingPulls < reservePulls
+                      ? { reservePulls, remainingPulls }
+                      : undefined;
+                  const earliestAffordableDay =
+                    hasShortfall && forecast?.ready && forecastDays.length > 0
+                      ? findEarliestAffordableSummonDay(
+                          ledgerCells,
+                          forecast.profile,
+                          fromDay,
+                          forecastDays,
+                          session.day,
+                          {
+                            ...session.spending,
+                            startingBonusCount: session.startingBonusCount,
+                            autoConvertFragments,
+                          },
+                          session,
+                        )
+                      : null;
+                  const status =
+                    session.target.guaranteedEligible &&
+                    cost.totalResults + session.startingGuaranteedCount >=
+                      summonPityThreshold
+                      ? ("Pity ready" as const)
+                      : hasShortfall
+                        ? ("Shortfall" as const)
+                        : ("Odds" as const);
+                  const banner = events.get(`banner:${session.banner.id}`);
+                  const servant =
+                    (session.target.servantId === null
+                      ? undefined
+                      : servantById.get(session.target.servantId)) ??
+                    banner?.featuredServants?.find(
+                      (s) => s.id === session.target.servantId,
+                    );
+                  const rawOddsPercent =
+                    standardSsrOdds(cost.totalResults, session.target.rate) *
+                    100;
+                  return {
+                    day: session.day,
+                    targetName: session.target.name,
+                    targetRarity: servant?.rarity,
+                    targetNextNp: Math.min(6, session.target.startingNp + 1),
+                    servantClass: servant?.className,
+                    thumbnailUrl: servant?.thumbnailUrl,
+                    bannerName: session.banner.name,
+                    totalPulls: cost.totalResults,
+                    multis: session.spending.multis,
+                    singles: sessionSingles,
+                    np1OddsPercent: Number(rawOddsPercent.toFixed(1)),
+                    quartzSpent: cost.quartzSpent,
+                    ticketsSpent: cost.ticketsSpent,
+                    fragmentsConverted: cost.fragmentsConverted,
+                    before: balances
+                      ? {
+                          quartz: balances.before.SAINT_QUARTZ,
+                          tickets: balances.before.SUMMON_TICKET,
+                          fragments: balances.before.SAINT_QUARTZ_FRAGMENT,
+                        }
+                      : undefined,
+                    after: balances
+                      ? {
+                          quartz: balances.after.SAINT_QUARTZ,
+                          tickets: balances.after.SUMMON_TICKET,
+                          fragments: balances.after.SAINT_QUARTZ_FRAGMENT,
+                        }
+                      : undefined,
+                    shortfallQuartz:
+                      balances && balances.after.SAINT_QUARTZ < 0
+                        ? Math.abs(balances.after.SAINT_QUARTZ)
+                        : undefined,
+                    earliestAffordableDay,
+                    reserveWarning,
+                    status,
+                  };
+                });
+                const itemsWithBalances = exportItems.filter(
+                  (item) => item.before !== undefined && item.after !== undefined,
+                );
+                const firstBalanced = itemsWithBalances[0];
+                const lastBalanced =
+                  itemsWithBalances[itemsWithBalances.length - 1];
+                const beforeFirst = firstBalanced?.before ?? starting;
+                const beforeFirstDay = firstBalanced?.day ?? exportItems[0]?.day;
+                const afterFinal = lastBalanced?.after ?? starting;
+                const afterFinalDay =
+                  lastBalanced?.day ?? exportItems[exportItems.length - 1]?.day;
+                void exportPullRoadmapPng({
+                  theme: activeTheme,
+                  items: exportItems,
+                  wishlist,
+                  beforeFirst,
+                  beforeFirstDay,
+                  expenses,
+                  totalPlannedMultis,
+                  totalPlannedSingles,
+                  afterFinal,
+                  afterFinalDay,
+                })
+                  .catch(() => {
+                    setExportError(true);
+                  })
+                  .finally(() => {
+                    setExportingImage(false);
+                  });
+              }}
+            >
+              {exportingImage ? "Exporting image…" : "Export plan image"}
+            </button>
+          ) : null}
+        </div>
+        {exportError ? (
+          <p className="timeline-details-message" role="alert">
+            Could not export the plan image. Try again.
+          </p>
+        ) : null}
         {servantLookupFailed ? (
           <div className="timeline-details-message" role="alert">
             <p>
@@ -509,6 +712,92 @@ export function PlannerChangesDetails({
         ) : (
           <p>No reward overrides.</p>
         )}
+      </section>
+
+      <section className="timeline-detail-section">
+        <div className="timeline-plans-section-header">
+          <h3>Wishlist ({wishlist.length})</h3>
+          {wishlist.length > 0 ? (
+            <div
+              className="timeline-wishlist-filter"
+              role="group"
+              aria-label="Filter wishlist by priority"
+            >
+              {(
+                [
+                  ["ALL", "All"],
+                  ["MUST_PULL", "Must-Pull"],
+                  ["MAYBE", "Maybe"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={wishlistFilter === value}
+                  onClick={() => setWishlistFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {(() => {
+          const filtered =
+            wishlistFilter === "ALL"
+              ? wishlist
+              : wishlist.filter((item) => item.tier === wishlistFilter);
+          if (filtered.length === 0) {
+            return (
+              <p>
+                {wishlist.length === 0
+                  ? "Mark summoning campaigns as Must-Pull or Maybe to track targets here."
+                  : "No wishlist items in this tier."}
+              </p>
+            );
+          }
+          return (
+            <ul className="timeline-wishlist-list">
+              {filtered.map((item) => (
+                <li key={item.key} className="timeline-change-row">
+                  <div className="timeline-wishlist-row-header">
+                    <span
+                      className="timeline-wishlist-tier-badge"
+                      data-tier={item.tier}
+                    >
+                      {item.tier === "MUST_PULL" ? "★ Must-Pull" : "☆ Maybe"}
+                    </span>
+                    <strong>{item.name}</strong>
+                    <small>
+                      {formatCalendarDay(item.startsAtIso.slice(0, 10))}
+                    </small>
+                  </div>
+                  <div className="timeline-reward-decision-actions">
+                    {onOpenWishlistItem ? (
+                      <button
+                        type="button"
+                        disabled={opening}
+                        onClick={() =>
+                          void open(() => onOpenWishlistItem(item))
+                        }
+                      >
+                        Open
+                      </button>
+                    ) : null}
+                    {onRemoveWishlistItem ? (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveWishlistItem(item.key)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
       </section>
     </TimelinePanel>
   );
