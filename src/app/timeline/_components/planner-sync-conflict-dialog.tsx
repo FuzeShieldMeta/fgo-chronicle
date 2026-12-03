@@ -14,6 +14,7 @@ function payloadSummary(payload: PlannerStatePayload) {
     rewardChoices: Object.keys(payload.rewardPreferences.includedByRewardId)
       .length,
     sessions: payload.summonSessions.length,
+    wishlist: payload.wishlist.length,
   };
 }
 
@@ -43,6 +44,9 @@ function CopySummary({
         <li>{summary.hasProfile ? "Balances entered" : "No balances"}</li>
         <li>{summary.rewardChoices} reward overrides</li>
         <li>{summary.sessions} summon sessions</li>
+        <li>
+          {summary.wishlist} wishlist {summary.wishlist === 1 ? "item" : "items"}
+        </li>
       </ul>
     </section>
   );

@@ -13,15 +13,21 @@ import {
   summonSessionSchema,
   type SummonSession,
 } from "~/app/timeline/_lib/summon-session";
+import {
+  wishlistItemSchema,
+  type WishlistItem,
+} from "~/app/timeline/_lib/wishlist";
 
 export const plannerStatePayloadSchema = z.object({
   version: z.literal(1),
   profile: playerForecastProfileSchema.nullable(),
   rewardPreferences: rewardPreferencesSchema,
   summonSessions: z.array(summonSessionSchema),
+  wishlist: z.array(wishlistItemSchema).default([]),
 });
 
 export type PlannerStatePayload = z.infer<typeof plannerStatePayloadSchema>;
+export type PlannerStatePayloadInput = z.input<typeof plannerStatePayloadSchema>;
 
 export type PlannerCloudSnapshot = {
   payload: PlannerStatePayload;
@@ -44,16 +50,19 @@ export function createPlannerStatePayload({
   profile,
   rewardPreferences,
   summonSessions,
+  wishlist = [],
 }: {
   profile: PlayerForecastProfile | null;
   rewardPreferences: RewardPreferences;
   summonSessions: SummonSession[];
+  wishlist?: WishlistItem[];
 }): PlannerStatePayload {
   return plannerStatePayloadSchema.parse({
     version: 1,
     profile,
     rewardPreferences,
     summonSessions,
+    wishlist,
   });
 }
 
@@ -63,14 +72,16 @@ export function createEmptyPlannerStatePayload(): PlannerStatePayload {
     profile: null,
     rewardPreferences: createRewardPreferences(),
     summonSessions: [],
+    wishlist: [],
   };
 }
 
-export function hasMeaningfulPlannerData(payload: PlannerStatePayload) {
+export function hasMeaningfulPlannerData(payload: PlannerStatePayloadInput) {
   return (
     payload.profile !== null ||
     Object.keys(payload.rewardPreferences.includedByRewardId).length > 0 ||
-    payload.summonSessions.length > 0
+    payload.summonSessions.length > 0 ||
+    (payload.wishlist?.length ?? 0) > 0
   );
 }
 
@@ -85,11 +96,11 @@ function canonicalize(value: unknown): unknown {
   );
 }
 
-export function canonicalPlannerStateJson(payload: PlannerStatePayload) {
+export function canonicalPlannerStateJson(payload: PlannerStatePayloadInput) {
   return JSON.stringify(canonicalize(plannerStatePayloadSchema.parse(payload)));
 }
 
-export function prettyPlannerStateJson(payload: PlannerStatePayload) {
+export function prettyPlannerStateJson(payload: PlannerStatePayloadInput) {
   return JSON.stringify(
     canonicalize(plannerStatePayloadSchema.parse(payload)),
     null,
@@ -97,7 +108,7 @@ export function prettyPlannerStateJson(payload: PlannerStatePayload) {
   );
 }
 
-export async function hashPlannerState(payload: PlannerStatePayload) {
+export async function hashPlannerState(payload: PlannerStatePayloadInput) {
   const bytes = new TextEncoder().encode(canonicalPlannerStateJson(payload));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) =>

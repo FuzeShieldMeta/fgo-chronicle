@@ -61,6 +61,12 @@ export function PlannerBackupControls({
       ) {
         throw new Error("Duplicate summon plans");
       }
+      if (
+        new Set(backup.wishlist.map(({ key }) => key)).size !==
+        backup.wishlist.length
+      ) {
+        throw new Error("Duplicate wishlist items");
+      }
       setPending(backup);
     } catch {
       if (request !== importRequest.current) return;
@@ -103,9 +109,11 @@ export function PlannerBackupControls({
           <p>
             Replace the planner on this device? This file contains{" "}
             {pending.summonSessions.length} saved{" "}
-            {pending.summonSessions.length === 1 ? "summon" : "summons"} and{" "}
+            {pending.summonSessions.length === 1 ? "summon" : "summons"},{" "}
             {pendingRewardOverrideCount} reward{" "}
-            {pendingRewardOverrideCount === 1 ? "override" : "overrides"}.
+            {pendingRewardOverrideCount === 1 ? "override" : "overrides"}, and{" "}
+            {pending.wishlist.length} wishlist{" "}
+            {pending.wishlist.length === 1 ? "item" : "items"}.
           </p>
           {pending.profile ? (
             <p className="summon-helper-text">
