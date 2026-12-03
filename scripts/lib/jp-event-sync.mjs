@@ -11,6 +11,7 @@ import { z } from "zod";
 import { eventSourcePrecisionChanged } from "./event-source-precision.mjs";
 
 import {
+  atlasWarHasRaid,
   normalizeAtlasEvent,
   normalizeAtlasWarRewards,
 } from "./atlas-event-adapter.mjs";
@@ -520,6 +521,8 @@ export function buildProjectedEventDataset(rawEvents, options) {
           : null,
         lastSyncedAt: options.retrievedAt,
         sourceContentHash: options.contentHash,
+        hasLottery: Boolean(result.event.hasLottery),
+        hasRaid: [...eventWars.values()].some(atlasWarHasRaid),
       },
       sources: [result.source, ...warResults.map(({ source }) => source)],
       rewardSources: projectedRewards,

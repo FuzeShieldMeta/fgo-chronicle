@@ -489,6 +489,23 @@ function extractLotteryRewards(raw, eventSourceKey, evidenceSourceKey, url) {
 }
 
 /**
+ * @param {AtlasRecord | null | undefined} war
+ */
+export function atlasWarHasRaid(war) {
+  const spots = /** @type {AtlasRecord[]} */ (war?.spots ?? []);
+  return spots.some((spot) => {
+    const quests = /** @type {AtlasRecord[]} */ (spot?.quests ?? []);
+    return quests.some((quest) => {
+      if (quest?.type === "raid" || quest?.groupType === "raid") return true;
+      const flags = /** @type {unknown[]} */ (quest?.flags ?? []);
+      return flags.some(
+        (flag) => typeof flag === "string" && /raid/i.test(flag),
+      );
+    });
+  });
+}
+
+/**
  * @param {AtlasRecord} raw
  * @param {AtlasAdapterOptions} options
  */
@@ -572,6 +589,8 @@ export function normalizeAtlasEvent(raw, options) {
       status: "CURATED",
       sourceUrl: url,
       sourceRegion: options.region,
+      hasLottery: Array.isArray(raw.lotteries) && raw.lotteries.length > 0,
+      hasRaid: false,
     },
     rewardSources,
     issues: [...shop.issues, ...lottery.issues, ...structureIssues],

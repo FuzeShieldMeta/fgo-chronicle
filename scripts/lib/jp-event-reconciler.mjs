@@ -36,6 +36,8 @@ function eventData(event) {
     projectionMethod: event.projectionMethod,
     lastSyncedAt: toDate(event.lastSyncedAt),
     sourceContentHash: event.sourceContentHash,
+    hasLottery: Boolean(event.hasLottery),
+    hasRaid: Boolean(event.hasRaid),
   };
 }
 

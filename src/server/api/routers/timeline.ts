@@ -170,6 +170,8 @@ const eventSelect = {
   sourceEndsAt: true,
   projectionMethod: true,
   lastSyncedAt: true,
+  hasLottery: true,
+  hasRaid: true,
   updatedAt: true,
   family: { select: familySelect },
 } as const;
@@ -248,6 +250,8 @@ const relatedEventSelect = {
   sourceEndsAt: true,
   projectionMethod: true,
   lastSyncedAt: true,
+  hasLottery: true,
+  hasRaid: true,
   updatedAt: true,
 } as const;
 

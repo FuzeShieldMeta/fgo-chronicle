@@ -64,6 +64,8 @@ const eventSchema = z
       .optional(),
     lastSyncedAt: nullableDate.optional(),
     sourceContentHash: z.string().trim().min(1).nullable().optional(),
+    hasLottery: z.boolean().optional().default(false),
+    hasRaid: z.boolean().optional().default(false),
   })
   .refine(
     ({ startsAt, endsAt }) =>

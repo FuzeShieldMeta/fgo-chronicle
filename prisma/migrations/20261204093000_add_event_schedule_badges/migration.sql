@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Event"
+  ADD COLUMN "hasLottery" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "hasRaid" BOOLEAN NOT NULL DEFAULT false;

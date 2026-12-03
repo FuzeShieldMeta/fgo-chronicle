@@ -172,6 +172,8 @@ model Event {
   projectionMethod        ScheduleProjectionMethod?
   lastSyncedAt            DateTime?
   sourceContentHash       String?
+  hasLottery              Boolean                   @default(false)
+  hasRaid                 Boolean                   @default(false)
   family                  EventFamily?              @relation(fields: [familyId], references: [id], onDelete: SetNull)
   rewardSources           RewardSource[]
   curation                EventCuration?
