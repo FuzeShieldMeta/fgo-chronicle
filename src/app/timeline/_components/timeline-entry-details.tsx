@@ -31,6 +31,7 @@ import {
   artworkUrlAfterFailure,
   eventArtworkUrl,
 } from "~/app/timeline/_lib/timeline-rail-artwork";
+import { kofiSupportUrl } from "~/app/_lib/support";
 import { api, type RouterOutputs } from "~/trpc/react";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
@@ -214,6 +215,37 @@ export function TimelineDetailsPlaceholder({
           </div>
         </dl>
       </section>
+
+      <section className="timeline-overview-section timeline-detail-section">
+        <h3>Schedule confidence</h3>
+        <ul className="timeline-confidence-key" aria-label="Schedule confidence key">
+          <li data-status="OFFICIAL">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Official</strong> - Confirmed by FGO Global announcements
+            </span>
+          </li>
+          <li data-status="CURATED">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Curated</strong> - Verified or refined by maintainers
+            </span>
+          </li>
+          <li data-status="JP_PROJECTED">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Projected</strong> - Estimated from JP (+2 years)
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <footer className="timeline-support-footer">
+        Free, ad-free fan project ·{" "}
+        <a href={kofiSupportUrl} target="_blank" rel="noopener noreferrer">
+          Support hosting on Ko-fi
+        </a>
+      </footer>
     </TimelinePanel>
   );
 }
@@ -392,7 +424,7 @@ export function TimelineIncomeDetails({
                   <small>{contribution.inclusionReason}</small>
                 ) : null}
                 {englishRewardLabel(contribution.rewardSource.name) !==
-                contribution.rewardSource.name ? (
+                  contribution.rewardSource.name ? (
                   <details>
                     <summary>Japanese source name</summary>
                     {contribution.rewardSource.name}
@@ -735,7 +767,7 @@ export function TimelineEntryDetails({
                                 label={`${englishRewardLabel(source.name)}: ${reward.amount} ${incomeResourceLabels[reward.itemType]}`}
                                 override={
                                   rewardPreferences.includedByRewardId[
-                                    reward.id
+                                  reward.id
                                   ]
                                 }
                                 onSetRewardInclusion={onSetRewardInclusion}
@@ -802,7 +834,7 @@ export function TimelineEntryDetails({
               <dt>Region</dt>
               <dd>
                 {(data?.sourceRegion ?? entry.sourceRegion) === "JP" ||
-                (data?.sourceRegion ?? entry.sourceRegion) === "JP_PROJECTED"
+                  (data?.sourceRegion ?? entry.sourceRegion) === "JP_PROJECTED"
                   ? "Japan"
                   : (data?.sourceRegion ?? entry.sourceRegion) === "NA"
                     ? "Global / NA"

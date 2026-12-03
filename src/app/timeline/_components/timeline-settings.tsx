@@ -12,6 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AppearanceControl } from "~/app/_components/appearance-control";
+import { kofiSupportUrl } from "~/app/_lib/support";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
@@ -130,6 +131,37 @@ export function TimelineSettingsDetails({
         >
           How the forecast works
         </button>
+      </section>
+      <section className="timeline-detail-section">
+        <h3>About &amp; Support</h3>
+        <p>
+          FGO Chronicle is an independent, ad-free planner for the FGO Global
+          community. If it helps you save for your favourites, you can help
+          cover hosting and maintenance costs.
+        </p>
+        <a
+          href={kofiSupportUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="timeline-tonal-button timeline-kofi-button"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
+            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+            <path d="M9 12.5c0-1 1-1.5 1.7-.8l.3.3.3-.3c.7-.7 1.7-.2 1.7.8 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z" />
+          </svg>
+          Support on Ko-fi
+        </a>
       </section>
     </TimelinePanel>
   );

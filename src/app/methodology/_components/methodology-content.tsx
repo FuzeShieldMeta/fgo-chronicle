@@ -18,17 +18,27 @@ export function MethodologyContent({
           a source already gives a Global estimate, we use that date without
           adding another two years.
         </p>
-        <ul className="content-source-list">
-          <li>
-            <strong>Official:</strong> Based on official Global release
-            information.
+        <ul className="timeline-confidence-key" aria-label="Schedule confidence key">
+          <li data-status="OFFICIAL">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Official:</strong> Based on official Global release
+              information.
+            </span>
           </li>
-          <li>
-            <strong>Curated:</strong> Entered or corrected by a curator. This
-            does not mean the date is officially confirmed.
+          <li data-status="CURATED">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Curated:</strong> Entered or corrected by a curator. This
+              does not mean the date is officially confirmed.
+            </span>
           </li>
-          <li>
-            <strong>Projected:</strong> Estimated from the Japanese schedule.
+          <li data-status="JP_PROJECTED">
+            <i aria-hidden="true" />
+            <span>
+              <strong>Projected:</strong> Estimated from the Japanese schedule
+              (+2 years).
+            </span>
           </li>
         </ul>
         <p>
