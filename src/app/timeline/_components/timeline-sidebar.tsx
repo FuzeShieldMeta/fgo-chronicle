@@ -29,6 +29,7 @@ import {
 import type { RewardPreferences } from "../_lib/reward-preferences";
 import { formatCalendarDay } from "../_lib/schedule-date";
 import type { SummonSession } from "../_lib/summon-session";
+import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
 import { BannerCampaignDetails } from "./banner-campaign-details";
 import { PlannerBackupControls } from "./planner-backup-controls";
 import { PlannerChangesDetails } from "./planner-changes-details";
@@ -64,7 +65,7 @@ const pullDisplayOptions = [
   {
     value: "hybrid",
     label: "Total + multis",
-    example: "24 · 2m + 2s",
+    example: "24 · 2m+2s",
   },
   {
     value: "total",
@@ -74,7 +75,7 @@ const pullDisplayOptions = [
   {
     value: "multis",
     label: "Multis + singles",
-    example: "2m + 2s",
+    example: "2m+2s",
   },
 ] as const;
 
@@ -150,6 +151,13 @@ export interface TimelineSidebarProps {
     entry: Pick<TimelineSearchEntry, "key" | "startsAt" | "startsAtPrecision">,
   ) => Promise<void>;
   onResetReward: (id: string) => void;
+  wishlist?: readonly WishlistItem[];
+  onSetWishlistTier?: (
+    item: Omit<WishlistItem, "tier">,
+    tier: WishlistTier | null,
+  ) => void;
+  onRemoveWishlistItem?: (key: string) => void;
+  onOpenWishlistItem?: (item: WishlistItem) => Promise<void>;
 
   // Search
   pullEstimateForEntry: (
@@ -160,6 +168,10 @@ export interface TimelineSidebarProps {
   searchScrollPosition: MutableRefObject<number>;
   searchResultKey: string | null;
   onSelectSearchEntry: (entry: TimelineSearchEntry) => Promise<void>;
+  onPlanSearchEntry?: (
+    entry: TimelineSearchEntry,
+    servantId?: number,
+  ) => Promise<void>;
   onReturnToSearchFromEntry: () => void;
   onReturnToSearchFromEvent: () => void;
 
@@ -259,12 +271,17 @@ export function TimelineSidebar({
   onToggleMuted,
   onOpenEntry,
   onResetReward,
+  wishlist,
+  onSetWishlistTier,
+  onRemoveWishlistItem,
+  onOpenWishlistItem,
   pullEstimateForEntry,
   searchState,
   onSearchStateChange,
   searchScrollPosition,
   searchResultKey,
   onSelectSearchEntry,
+  onPlanSearchEntry,
   onReturnToSearchFromEntry,
   onReturnToSearchFromEvent,
   selectedDay,
@@ -434,6 +451,9 @@ export function TimelineSidebar({
           onToggleMuted={onToggleMuted}
           onOpenReward={onOpenEntry}
           onResetReward={onResetReward}
+          wishlist={wishlist}
+          onOpenWishlistItem={onOpenWishlistItem}
+          onRemoveWishlistItem={onRemoveWishlistItem}
           onClose={onClose}
         />
       ) : searchPanelOpen ? (
@@ -445,6 +465,7 @@ export function TimelineSidebar({
           scheduleStartDay={scheduleStartDay}
           timeZone={timeZone}
           onSelect={onSelectSearchEntry}
+          onPlan={onPlanSearchEntry}
           onClose={onClose}
         />
       ) : methodologyPanelOpen ? (
@@ -526,6 +547,7 @@ export function TimelineSidebar({
           key={selectedKey}
           entry={selectedCampaignEntry}
           pullEstimate={pullEstimateForEntry(selectedCampaignEntry)}
+          pullEstimateForPickup={pullEstimateForEntry}
           searchQuery={
             searchResultKey === selectedKey ? searchState.query : undefined
           }
@@ -534,6 +556,23 @@ export function TimelineSidebar({
           onPlan={onPlanPickup}
           today={today}
           endDay={scheduleEndDay}
+          wishlistTier={
+            wishlist?.find((item) => item.key === selectedCampaignEntry.key)
+              ?.tier ?? null
+          }
+          onSetWishlistTier={
+            onSetWishlistTier
+              ? (tier) =>
+                  onSetWishlistTier(
+                    {
+                      key: selectedCampaignEntry.key,
+                      name: selectedCampaignEntry.name,
+                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                    },
+                    tier,
+                  )
+              : undefined
+          }
           onClose={onClose}
           selectedKey={selectedKey}
           onBack={

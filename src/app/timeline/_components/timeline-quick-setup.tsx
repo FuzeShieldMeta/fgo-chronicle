@@ -46,7 +46,7 @@ export function TimelineQuickSetup({
       <div className="timeline-start-inline-setup">
         <p className="timeline-start-eyebrow">Quick setup</p>
         <label className="timeline-start-field">
-          <span>Main story</span>
+          <span>Main story progress</span>
           <select
             value={mainStoryWarId ?? ""}
             onChange={(event) =>

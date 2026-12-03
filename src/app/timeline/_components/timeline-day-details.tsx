@@ -3,7 +3,7 @@ import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { formatCalendarDay } from "../_lib/schedule-date";
 
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   SummonPlanPanel,
@@ -106,10 +106,16 @@ export function TimelineDayDetails({
     (session) => session.id === initialSessionId && session.day === day,
   );
   const [tab, setTab] = useState<SummonTab>("PLAN");
+  const panelRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<SummonTab, HTMLButtonElement | null>>({
     PLAN: null,
     PROBABILITY: null,
   });
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel) panel.scrollTop = 0;
+  }, [tab]);
   const [selectedBannerId, setSelectedBannerId] = useState(
     initialSession?.banner.id ?? initialBannerId ?? banners[0]?.id ?? "",
   );
@@ -394,6 +400,7 @@ export function TimelineDayDetails({
 
   return (
     <TimelinePanel
+      ref={panelRef}
       className="timeline-day-details"
       aria-labelledby="timeline-day-heading"
     >

@@ -11,13 +11,17 @@ export function ServantThumbnail({
   size: number;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const hasImage = Boolean(url && failedUrl !== url);
+  const isLoading = hasImage && loadedUrl !== url;
   return (
     <span
       className="servant-thumbnail"
+      data-loading={isLoading ? "true" : "false"}
       aria-hidden="true"
       style={{ width: size, height: size }}
     >
-      {url && failedUrl !== url ? (
+      {hasImage && url ? (
         <Image
           src={url}
           alt=""
@@ -25,6 +29,7 @@ export function ServantThumbnail({
           height={size}
           sizes={`${size}px`}
           loading="lazy"
+          onLoad={() => setLoadedUrl(url)}
           onError={() => setFailedUrl(url)}
         />
       ) : null}

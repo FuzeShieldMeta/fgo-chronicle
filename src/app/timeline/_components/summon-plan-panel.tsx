@@ -47,6 +47,10 @@ export type SummonPlanBanner = {
 };
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
+const baseOddsPresets = [
+  { label: "50% (~87)", multis: 8 },
+  { label: "75% (~173)", multis: 16 },
+] as const;
 const pullBudgets = [
   { label: "Quartz only", useFragments: false, useTickets: false },
   { label: "Quartz + fragments", useFragments: true, useTickets: false },
@@ -337,6 +341,49 @@ export function SummonPlanPanel({
         </label>
       </div>
 
+      <div
+        className="summon-quick-add"
+        role="group"
+        aria-labelledby="summon-odds-presets-heading"
+      >
+        <h4 id="summon-odds-presets-heading">Solo SSR (0.8%) odds presets</h4>
+        <div className="summon-preset-actions">
+          {[
+            ...baseOddsPresets,
+            (() => {
+              const remainingPityPulls = Math.max(
+                0,
+                summonPityThreshold - (target?.startingGuaranteedCount ?? 0),
+              );
+              return {
+                label: `Pity (${remainingPityPulls})`,
+                multis: Math.ceil(remainingPityPulls / 11),
+              };
+            })(),
+          ].map(({ label, multis }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={
+                spending.multis === multis &&
+                spending.quartzSingles === 0 &&
+                spending.tickets === 0
+              }
+              onClick={() =>
+                onSpendingChange({
+                  ...spending,
+                  multis,
+                  quartzSingles: 0,
+                  tickets: 0,
+                })
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <details className="summon-multi-presets">
         <summary>Multi presets</summary>
         <div className="summon-preset-actions">
@@ -404,15 +451,22 @@ export function SummonPlanPanel({
               </div>
             ) : null}
           </dl>
-          {(!target ||
-            (target.guaranteedEligible && target.startingNp === 0)) &&
-          onShowOdds ? (
+          {(!target || target.guaranteedEligible) && onShowOdds ? (
             <p className="summon-inline-odds">
               <span>
-                {cost.totalResults + (target?.startingGuaranteedCount ?? 0) >=
-                summonPityThreshold
-                  ? "100% · Pity"
-                  : `~${(standardSsrOdds(cost.totalResults, target?.rate) * 100).toFixed(1)}% for NP1 SSR`}
+                {(() => {
+                  const startingNp = target?.startingNp ?? 0;
+                  const nextNp = Math.min(6, startingNp + 1);
+                  const reachesPity =
+                    cost.totalResults + (target?.startingGuaranteedCount ?? 0) >=
+                    summonPityThreshold;
+                  if (reachesPity) {
+                    return startingNp > 0
+                      ? `100% · Pity (NP${nextNp})`
+                      : "100% · Pity";
+                  }
+                  return `~${(standardSsrOdds(cost.totalResults, target?.rate) * 100).toFixed(1)}% for NP${nextNp} SSR`;
+                })()}
               </span>
               <button type="button" onClick={onShowOdds}>
                 Full NP1–NP6 odds

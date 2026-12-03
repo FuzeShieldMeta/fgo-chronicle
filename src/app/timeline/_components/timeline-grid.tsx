@@ -38,6 +38,7 @@ import {
 } from "../_lib/schedule-layout";
 import type { SummonSession } from "../_lib/summon-session";
 import { timelineLayout } from "../_lib/timeline-layout-config";
+import type { WishlistTier } from "../_lib/wishlist";
 import {
   artworkUrlAfterFailure,
   railArtworkUrl,
@@ -109,6 +110,7 @@ const Rail = memo(function Rail({
   entry,
   selected,
   marker,
+  wishlistTier,
   timeZone,
   onSelect,
   availability,
@@ -117,6 +119,7 @@ const Rail = memo(function Rail({
   entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
   selected: boolean;
   marker?: PersonalChangeMarker;
+  wishlistTier?: WishlistTier;
   timeZone: string;
   availability?: {
     campaignKey: string;
@@ -165,6 +168,7 @@ const Rail = memo(function Rail({
       data-status={entry.status}
       data-selected={selected ? "true" : "false"}
       data-density={density}
+      data-wishlist={wishlistTier}
       style={style}
     >
       <button
@@ -231,6 +235,19 @@ const Rail = memo(function Rail({
             />
           ) : null}
           <span ref={labelTitleRef} className="timeline-rail-name-text">
+            {wishlistTier ? (
+              <span
+                className="timeline-rail-wishlist-star"
+                data-tier={wishlistTier}
+                title={
+                  wishlistTier === "MUST_PULL"
+                    ? "Wishlist: Must-Pull"
+                    : "Wishlist: Maybe"
+                }
+              >
+                {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
+              </span>
+            ) : null}
             {entry.name}
             {hasJapaneseScheduleTitle(entry.name) ? (
               <>
@@ -288,6 +305,7 @@ const CategoryRow = memo(function CategoryRow({
   layout,
   selectedKey,
   markers,
+  wishlistByKey,
   timeZone,
   onSelect,
   onPlan,
@@ -296,6 +314,7 @@ const CategoryRow = memo(function CategoryRow({
   layout: ScheduleCategoryLayout<LedgerEntry>;
   selectedKey: string | null;
   markers: Map<string, PersonalChangeMarker>;
+  wishlistByKey?: ReadonlyMap<string, WishlistTier>;
   timeZone: string;
   availability?: {
     campaignKey: string;
@@ -317,6 +336,12 @@ const CategoryRow = memo(function CategoryRow({
             entry={entry}
             selected={campaignContainsEntry(entry, selectedKey)}
             marker={campaignMarker(entry, markers)}
+            wishlistTier={
+              wishlistByKey?.get(entry.key) ??
+              campaignEntryKeys(entry)
+                .map((key) => wishlistByKey?.get(key))
+                .find((tier): tier is WishlistTier => Boolean(tier))
+            }
             timeZone={timeZone}
             availability={
               availability?.campaignKey === entry.key ? availability : undefined
@@ -473,6 +498,7 @@ export interface TimelineGridProps {
   onSelectIncomeCell: (cell: IncomeLedgerCell) => void;
   visibleMonth: string;
   onToggleResourceDetails: (enabled: boolean) => void;
+  wishlistByKey?: ReadonlyMap<string, WishlistTier>;
 }
 
 export function TimelineGrid({
@@ -527,6 +553,7 @@ export function TimelineGrid({
   onSelectIncomeCell,
   visibleMonth,
   onToggleResourceDetails,
+  wishlistByKey,
 }: TimelineGridProps) {
   const pan = useRef<{ pointerId: number; x: number; left: number } | null>(
     null,
@@ -680,6 +707,7 @@ export function TimelineGrid({
                 layout={layout}
                 selectedKey={selectedKey}
                 markers={changeMarkers.entries}
+                wishlistByKey={wishlistByKey}
                 availability={
                   layout.category === "SUMMONING_CAMPAIGN"
                     ? availability

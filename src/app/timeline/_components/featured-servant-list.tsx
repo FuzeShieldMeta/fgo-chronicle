@@ -80,6 +80,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
             id={`${filterId}-name`}
             type="search"
             value={query}
+            placeholder="Filter by servant name…"
             onChange={(event) =>
               setFilters({ ...selectedFilters, query: event.target.value })
             }

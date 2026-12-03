@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 export type TimelineMonthJump = {
   day: string;
@@ -10,19 +10,31 @@ export type TimelineMonthJump = {
 };
 
 export function TimelineToolbar({
-  statusLegend,
   monthJumps,
   visibleMonth,
   onToday,
   onJumpToMonth,
 }: {
-  statusLegend: readonly (readonly [string, string])[];
   monthJumps: readonly TimelineMonthJump[];
   visibleMonth: string;
   onToday: () => void;
   onJumpToMonth: (day: string) => void;
 }) {
   const monthJumpRef = useRef<HTMLElement | null>(null);
+
+  const yearGroups = useMemo(() => {
+    const groups: { year: string; items: TimelineMonthJump[] }[] = [];
+    for (const item of monthJumps) {
+      const year = String(item.year);
+      const current = groups.at(-1);
+      if (current?.year === year) {
+        current.items.push(item);
+      } else {
+        groups.push({ year, items: [item] });
+      }
+    }
+    return groups;
+  }, [monthJumps]);
 
   useEffect(() => {
     const active = monthJumpRef.current?.querySelector<HTMLButtonElement>(
@@ -36,39 +48,34 @@ export function TimelineToolbar({
   }, [visibleMonth]);
 
   return (
-    <div className="timeline-toolbar">
-      <div className="timeline-legend" aria-label="Schedule status legend">
-        {statusLegend.map(([status, name]) => (
-          <span key={status} data-status={status}>
-            <i aria-hidden="true" />
-            {name}
+    <header className="timeline-app-bar timeline-header-merged">
+      <div className="timeline-header-brand">
+        <span className="timeline-brand-mark" aria-hidden="true" />
+        <h1 className="timeline-app-title">
+          <span className="timeline-brand-full">FGO Chronicle</span>
+          <span className="timeline-brand-short" aria-hidden="true">
+            FGO
           </span>
-        ))}
+        </h1>
       </div>
 
-      <div className="timeline-month-nav">
-        <button
-          type="button"
-          className="timeline-tonal-button timeline-today-button"
-          aria-label="Jump to today"
-          onClick={onToday}
-        >
-          Today
-        </button>
-
-        <nav
-          ref={monthJumpRef}
-          className="timeline-month-jump"
-          aria-label="Jump to month"
-        >
-          {monthJumps.map(({ day, month, year, startsYear }) => (
-            <span className="timeline-month-jump-item" key={day}>
-              {startsYear ? (
-                <span className="timeline-month-year" aria-hidden="true">
-                  {year}
-                </span>
-              ) : null}
+      <nav
+        ref={monthJumpRef}
+        className="timeline-month-jump"
+        aria-label="Jump to month"
+      >
+        {yearGroups.map((group, groupIndex) => (
+          <div
+            key={group.year}
+            className="timeline-year-group"
+            data-year-parity={groupIndex % 2 === 0 ? "even" : "odd"}
+          >
+            <span className="timeline-month-year" aria-hidden="true">
+              {group.year}
+            </span>
+            {group.items.map(({ day, month, year }) => (
               <button
+                key={day}
                 type="button"
                 aria-label={`${month} ${year}`}
                 aria-current={day.startsWith(visibleMonth) ? "date" : undefined}
@@ -76,10 +83,21 @@ export function TimelineToolbar({
               >
                 {month}
               </button>
-            </span>
-          ))}
-        </nav>
+            ))}
+          </div>
+        ))}
+      </nav>
+
+      <div className="timeline-header-actions">
+        <button
+          type="button"
+          className="timeline-header-today-button"
+          aria-label="Jump to today"
+          onClick={onToday}
+        >
+          Today
+        </button>
       </div>
-    </div>
+    </header>
   );
 }

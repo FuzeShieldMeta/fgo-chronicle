@@ -19,12 +19,14 @@ import {
 import { ServantIdentity } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
+import { PullEstimateFormatted } from "./timeline-pull-forecast";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
   scheduleStatusNames as statuses,
   formatScheduleDate,
   formatSearchAvailability,
 } from "../_lib/schedule-date";
+import { calendarDayKey } from "../_lib/schedule-layout";
 
 export type TimelineSearchState = { query: string; expanded: string[] };
 
@@ -56,6 +58,31 @@ function SearchServants({
   );
 }
 
+function computeRerunLabel(
+  entry: TimelineSearchEntry,
+  allBanners: readonly TimelineSearchEntry[],
+  primaryServantId?: number,
+): string | null {
+  if (entry.kind !== "BANNER" || !primaryServantId) return null;
+  const entryStartMs = entry.startsAt.getTime();
+  let earliestNextMs: number | null = null;
+  for (const candidate of allBanners) {
+    if (candidate.key === entry.key) continue;
+    const candidateMs = candidate.startsAt.getTime();
+    if (candidateMs <= entryStartMs + 24 * 60 * 60 * 1000) continue;
+    if (!candidate.servants.some((s) => s.id === primaryServantId)) continue;
+    if (earliestNextMs === null || candidateMs < earliestNextMs) {
+      earliestNextMs = candidateMs;
+    }
+  }
+  if (earliestNextMs === null) return "No known rerun in 2y";
+  const months = Math.max(
+    1,
+    Math.round((earliestNextMs - entryStartMs) / (30 * 24 * 60 * 60 * 1000)),
+  );
+  return `Next rerun: ~${months} mo`;
+}
+
 export function TimelineSearchResult({
   entry,
   query,
@@ -67,19 +94,23 @@ export function TimelineSearchResult({
   expanded,
   onExpandedChange,
   onSelect,
+  onPlan,
   pullEstimate,
+  rerunLabel,
 }: {
   entry: TimelineSearchEntry;
   query: string;
   timeZone: string;
   disabled: boolean;
   pullEstimate?: string;
+  rerunLabel?: string | null;
   opening?: boolean;
   failed?: boolean;
   now: Date;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onSelect: () => void;
+  onPlan?: (servantId?: number) => void;
 }) {
   const matching = entry.servants.filter((servant) =>
     servantMatchesSearch(servant, query),
@@ -92,6 +123,7 @@ export function TimelineSearchResult({
     ? matching
     : others.slice(0, timelineLayout.servantSearchPreviewCount);
   const remaining = matching.length ? others : others.slice(preview.length);
+  const primaryServantId = matching[0]?.id ?? entry.servants[0]?.id;
   return (
     <li className="timeline-search-result-row">
       <button
@@ -102,21 +134,30 @@ export function TimelineSearchResult({
         aria-busy={opening || undefined}
         onClick={onSelect}
       >
-        <strong className="timeline-search-result-title">
-          {entry.name}
-          {hasJapaneseScheduleTitle(entry.name) ? (
-            <>
-              {" "}
-              <span className="timeline-jp-title" title="Japanese title">
-                JP
-              </span>
-            </>
-          ) : null}
-        </strong>
-        <span className="timeline-search-availability">
-          {formatSearchAvailability(entry, now, timeZone)}
+        <span className="timeline-search-card-header">
+          <strong className="timeline-search-result-title">
+            {entry.name}
+            {hasJapaneseScheduleTitle(entry.name) ? (
+              <>
+                {" "}
+                <span className="timeline-jp-title" title="Japanese title">
+                  JP
+                </span>
+              </>
+            ) : null}
+          </strong>
+          <span
+            className="timeline-status-chip timeline-search-result-status"
+            data-status={entry.status}
+          >
+            {statuses[entry.status]}
+          </span>
         </span>
         <span className="timeline-search-result-meta">
+          <strong className="timeline-search-availability">
+            {formatSearchAvailability(entry, now, timeZone)}
+          </strong>
+          {" · "}
           {formatScheduleDate(
             entry.startsAt,
             entry.startsAtPrecision,
@@ -125,20 +166,36 @@ export function TimelineSearchResult({
           {entry.endsAt
             ? ` – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`
             : ""}
-          <span
-            className="timeline-status-chip timeline-search-result-status"
-            data-status={entry.status}
-          >
-            {statuses[entry.status]}
-          </span>
         </span>
         {pullEstimate ? (
-          <span className="timeline-pull-estimate">{pullEstimate}</span>
+          <span className="timeline-pull-estimate">
+            <PullEstimateFormatted text={pullEstimate} />
+          </span>
         ) : null}
         {preview.length ? (
           <SearchServants servants={preview} matching={matching.length > 0} />
         ) : null}
       </button>
+      {entry.kind === "BANNER" && (rerunLabel || onPlan) ? (
+        <div className="timeline-search-card-footer">
+          {rerunLabel ? (
+            <span className="timeline-rerun-pill">{rerunLabel}</span>
+          ) : (
+            <span />
+          )}
+          {onPlan ? (
+            <button
+              type="button"
+              className="timeline-primary-button timeline-search-plan-button"
+              disabled={disabled}
+              onClick={() => onPlan(primaryServantId)}
+              aria-label={`Plan summons on ${entry.name}`}
+            >
+              Plan
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {opening ? (
         <p className="timeline-search-row-message" role="status">
           Opening {entry.kind === "BANNER" ? "campaign" : "event"}…
@@ -173,6 +230,7 @@ export function TimelineSearchDetails({
   scheduleStartDay,
   timeZone,
   onSelect,
+  onPlan,
   onClose,
   state,
   onStateChange,
@@ -182,6 +240,7 @@ export function TimelineSearchDetails({
   scheduleStartDay: string;
   timeZone: string;
   onSelect: (entry: TimelineSearchEntry) => Promise<void>;
+  onPlan?: (entry: TimelineSearchEntry, servantId?: number) => Promise<void>;
   onClose: () => void;
   state: TimelineSearchState;
   onStateChange: Dispatch<SetStateAction<TimelineSearchState>>;
@@ -271,6 +330,7 @@ export function TimelineSearchDetails({
             id="timeline-search-input"
             type="search"
             value={query}
+            placeholder="Search servants, events, or banners…"
             maxLength={timelineSearchLimits.maximumQueryCharacters}
             autoComplete="off"
             onChange={(event) => {
@@ -336,6 +396,21 @@ export function TimelineSearchDetails({
                   <ul>
                     {entries.map((entry) => {
                       const resultKey = entry.resultKey ?? entry.key;
+                      const matchedServant = entry.servants.find((servant) =>
+                        servantMatchesSearch(servant, debounced),
+                      );
+                      const rerunLabel =
+                        kind === "BANNER" && matchedServant
+                          ? computeRerunLabel(entry, entries, matchedServant.id)
+                          : null;
+                      const ended = Boolean(
+                        entry.endsAt &&
+                          calendarDayKey(
+                            entry.endsAt,
+                            entry.endsAtPrecision ?? "DATE_ONLY",
+                            timeZone,
+                          ) < scheduleStartDay,
+                      );
                       return (
                         <TimelineSearchResult
                           key={resultKey}
@@ -351,6 +426,7 @@ export function TimelineSearchDetails({
                               ? pullEstimateForEntry?.(entry)
                               : undefined
                           }
+                          rerunLabel={rerunLabel}
                           expanded={state.expanded.includes(resultKey)}
                           onExpandedChange={(expanded) =>
                             onStateChange((current) => ({
@@ -363,6 +439,11 @@ export function TimelineSearchDetails({
                             }))
                           }
                           onSelect={() => void select(entry)}
+                          onPlan={
+                            kind === "BANNER" && onPlan && !ended
+                              ? (servantId) => void onPlan(entry, servantId)
+                              : undefined
+                          }
                         />
                       );
                     })}

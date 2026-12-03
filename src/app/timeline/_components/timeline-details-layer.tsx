@@ -80,6 +80,12 @@ export function TimelineDetailsLayer({
   }, [onClose]);
 
   useEffect(() => {
+    if (selectionKey === "search") return;
+    const panel = document.querySelector<HTMLElement>(".timeline-details");
+    if (panel) panel.scrollTop = 0;
+  }, [selectionKey]);
+
+  useEffect(() => {
     if (!isModal) return;
 
     const opener =

@@ -2,10 +2,8 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  emptyServantRosterFilters,
-  hasServantRosterFilters,
-  servantMatchesRosterFilters,
-  type ServantRosterFilters,
+  servantAtlasUrl,
+  sortFeaturedServants,
 } from "~/shared/featured-servants";
 import type {
   CampaignEntry,
@@ -19,9 +17,12 @@ import {
   formatScheduleDayRange,
 } from "../_lib/schedule-date";
 import { pickupPlanningDay } from "../_lib/banner-campaign";
-import { FeaturedServantList } from "./featured-servant-list";
+import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
+import { PullEstimateFormatted } from "./timeline-pull-forecast";
+import { timelineLayout } from "../_lib/timeline-layout-config";
+import type { WishlistTier } from "../_lib/wishlist";
 
 function CampaignFacts({
   entry,
@@ -72,6 +73,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   timeZone,
   searchQuery,
   pullEstimate,
+  pullEstimateForPickup,
   onPlan,
   onClose,
   onBack,
@@ -79,11 +81,14 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   today,
   endDay,
   onPreview,
+  wishlistTier,
+  onSetWishlistTier,
 }: {
   entry: CampaignEntry & { kind: "BANNER" };
   timeZone: string;
   searchQuery?: string;
   pullEstimate?: string;
+  pullEstimateForPickup?: (pickup: CampaignPickup) => string | undefined;
   onPlan: (pickup: CampaignPickup, servantId?: number) => Promise<boolean>;
   onClose: () => void;
   onBack?: () => void;
@@ -91,144 +96,79 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   today: string;
   endDay: string;
   onPreview?: (preview: CampaignAvailabilityPreview | null) => void;
+  wishlistTier?: WishlistTier | null;
+  onSetWishlistTier?: (tier: WishlistTier | null) => void;
 }) {
-  const [rosterFilters, setRosterFilters] = useState(emptyServantRosterFilters);
-  const [servantId, setServantId] = useState<number | null>(null);
-  const scheduleRef = useRef<HTMLHeadingElement>(null);
+  const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
   const selectedPickupRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     const pickup = selectedPickupRef.current;
     pickup?.focus({ preventScroll: true });
     pickup?.scrollIntoView?.({ block: "nearest" });
   }, [selectedKey]);
+
   const [opening, setOpening] = useState(false);
   const [planError, setPlanError] = useState(false);
-  const pickups = useMemo(() => entry.pickups ?? [], [entry.pickups]);
-  const featured = useMemo(
-    () =>
-      (entry.featuredServants ?? []).map((servant) => ({
-        servant: {
-          ...servant,
-          className: servant.className ?? "Unknown class",
-        },
-      })),
-    [entry.featuredServants],
+  const pickups = useMemo(
+    () => (entry.pickups?.length ? entry.pickups : [entry]),
+    [entry],
   );
-  const pickupsByServant = useMemo(() => {
-    const result = new Map<number, CampaignPickup[]>();
-    for (const pickup of pickups)
-      for (const servant of pickup.featuredServants ?? []) {
-        const matches = result.get(servant.id) ?? [];
-        matches.push(pickup);
-        result.set(servant.id, matches);
-      }
-    return result;
-  }, [pickups]);
-  const detailsByServant = useMemo(
-    () =>
-      new Map(
-        featured.map(({ servant }) => {
-          const periods = new Map(
-            (pickupsByServant.get(servant.id) ?? []).map((pickup) => [
-              `${pickup.status}:${pickup.startsAt.toISOString()}:${pickup.startsAtPrecision}:${pickup.endsAt?.toISOString()}:${pickup.endsAtPrecision}`,
-              pickup,
-            ]),
-          );
-          return [
-            servant.id,
-            periods.size ? (
-              <ul
-                className="timeline-servant-periods"
-                aria-label={`Pickup dates for ${servant.name}`}
-              >
-                {[...periods.values()].map((pickup) => (
-                  <li key={pickup.key}>
-                    <span
-                      className="timeline-status-chip"
-                      data-status={pickup.status}
-                    >
-                      {statusNames[pickup.status]}
-                    </span>
-                    <span
-                      title={`${formatScheduleDate(pickup.startsAt, pickup.startsAtPrecision, timeZone)} – ${formatScheduleDate(pickup.endsAt, pickup.endsAtPrecision, timeZone)}`}
-                    >
-                      {formatScheduleDayRange(pickup, timeZone)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span>Pickup dates and status unavailable</span>
-            ),
-          ];
-        }),
-      ),
-    [featured, pickupsByServant, timeZone],
-  );
-  type Target = { servantId?: number; pickupKey?: string };
-  const [pinned, setPinned] = useState<Target | null>(null);
-  const pinnedRef = useRef<Target | null>(null);
-  const focusedRef = useRef<Target | null>(null);
-  const hoveredRef = useRef<Target | null>(null);
+  const showScheduleFilter = pickups.length > 6;
+
+  const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  const pinnedRef = useRef<string | null>(null);
+  const focusedRef = useRef<string | null>(null);
+  const hoveredRef = useRef<string | null>(null);
   const lastPreviewSignatureRef = useRef("");
+
   const emitPreview = useCallback(
     (
-      nextPinned: Target | null,
-      nextFocused: Target | null,
-      nextHovered: Target | null,
+      nextPinned: string | null,
+      nextFocused: string | null,
+      nextHovered: string | null,
     ) => {
       const nextActive = nextPinned ?? nextFocused ?? nextHovered;
-      const pickupKeys = nextActive
-        ? nextActive.pickupKey
-          ? pickups
-              .filter((pickup) => pickup.key === nextActive.pickupKey)
-              .map((pickup) => pickup.key)
-          : (pickupsByServant.get(nextActive.servantId!) ?? []).map(
-              (pickup) => pickup.key,
-            )
-        : [];
-      const signature = nextActive
-        ? `${entry.key}:${pickupKeys.join(",")}`
-        : "";
+      const pickupKeys = nextActive ? [nextActive] : [];
+      const signature = nextActive ? `${entry.key}:${nextActive}` : "";
       if (signature === lastPreviewSignatureRef.current) return;
       lastPreviewSignatureRef.current = signature;
       onPreview?.(nextActive ? { campaignKey: entry.key, pickupKeys } : null);
     },
-    [entry.key, onPreview, pickups, pickupsByServant],
+    [entry.key, onPreview],
   );
+
   const clearPreview = useCallback(() => {
     pinnedRef.current = null;
     focusedRef.current = null;
     hoveredRef.current = null;
-    setPinned(null);
+    setPinnedKey(null);
     emitPreview(null, null, null);
   }, [emitPreview]);
+
   const changePreview = useCallback(
-    (target: Target, action: AvailabilityAction) => {
+    (pickupKey: string, action: AvailabilityAction) => {
       if (action === "hover") {
-        hoveredRef.current = target;
+        hoveredRef.current = pickupKey;
       } else if (action === "leave") {
         hoveredRef.current = null;
       } else if (action === "focus") {
-        focusedRef.current = target;
+        focusedRef.current = pickupKey;
       } else if (action === "blur") {
         focusedRef.current = null;
-      } else if (
-        pinnedRef.current?.servantId === target.servantId &&
-        pinnedRef.current?.pickupKey === target.pickupKey
-      ) {
+      } else if (pinnedRef.current === pickupKey) {
         clearPreview();
         return;
       } else {
-        pinnedRef.current = target;
+        pinnedRef.current = pickupKey;
         focusedRef.current = null;
         hoveredRef.current = null;
-        setPinned(target);
+        setPinnedKey(pickupKey);
       }
       emitPreview(pinnedRef.current, focusedRef.current, hoveredRef.current);
     },
     [clearPreview, emitPreview],
   );
+
   useEffect(
     () => () => {
       lastPreviewSignatureRef.current = "";
@@ -236,11 +176,13 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     },
     [onPreview],
   );
+
   const canPlan = useCallback(
     (pickup: CampaignPickup) =>
       pickupPlanningDay(pickup, today, endDay, timeZone) !== null,
     [today, endDay, timeZone],
   );
+
   const openPlan = useCallback(
     async (pickup: CampaignPickup, id?: number) => {
       if (opening) return;
@@ -256,67 +198,52 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     },
     [onPlan, opening],
   );
-  const matchingPickups = useMemo(
-    () =>
-      hasServantRosterFilters(rosterFilters)
-        ? pickups.filter((pickup) =>
-            pickup.featuredServants?.some((servant) =>
-              servantMatchesRosterFilters(servant, rosterFilters),
-            ),
-          )
-        : pickups,
-    [pickups, rosterFilters],
-  );
-  const shownPickups = useMemo(
-    () =>
-      servantId === null
-        ? matchingPickups
-        : matchingPickups.filter((pickup) =>
-            pickup.featuredServants?.some(
-              (servant) => servant.id === servantId,
-            ),
-          ),
-    [matchingPickups, servantId],
-  );
-  const changeRosterFilters = useCallback(
-    (filters: ServantRosterFilters) => {
-      setRosterFilters(filters);
-      setServantId(null);
+
+  const normalizedFilter = servantFilter.trim().toLowerCase();
+  const shownPickups = useMemo(() => {
+    if (!showScheduleFilter || !normalizedFilter) return pickups;
+    return pickups.filter(
+      (pickup) =>
+        pickup.name.toLowerCase().includes(normalizedFilter) ||
+        pickup.featuredServants?.some(
+          (servant) =>
+            servant.name.toLowerCase().includes(normalizedFilter) ||
+            (servant.className?.toLowerCase().includes(normalizedFilter) ??
+              false),
+        ),
+    );
+  }, [normalizedFilter, pickups, showScheduleFilter]);
+
+  useEffect(() => {
+    const activeKey =
+      pinnedRef.current ?? focusedRef.current ?? hoveredRef.current;
+    if (
+      activeKey &&
+      !shownPickups.some((pickup) => pickup.key === activeKey)
+    ) {
       clearPreview();
-    },
-    [clearPreview],
-  );
-  const filterControl = useMemo(
-    () => ({ value: rosterFilters, onChange: changeRosterFilters }),
-    [rosterFilters, changeRosterFilters],
-  );
-  const selectedServant = entry.featuredServants?.find(
-    (servant) => servant.id === servantId,
-  );
-  const planServant = useCallback(
-    (id: number) => {
-      const choices = (pickupsByServant.get(id) ?? []).filter(canPlan);
-      if (choices.length === 1) {
-        void openPlan(choices[0]!, id);
-        return;
-      }
-      setServantId(id);
-      requestAnimationFrame(() => scheduleRef.current?.focus());
-    },
-    [canPlan, openPlan, pickupsByServant],
-  );
-  const canPlanServant = useCallback(
-    (id: number) => !opening && (pickupsByServant.get(id) ?? []).some(canPlan),
-    [canPlan, opening, pickupsByServant],
-  );
-  const handleServantAvailabilityChange = useMemo(
-    () =>
-      onPreview
-        ? (id: number, action: AvailabilityAction) =>
-            changePreview({ servantId: id }, action)
-        : undefined,
-    [changePreview, onPreview],
-  );
+    }
+  }, [clearPreview, shownPickups]);
+
+  const uniqueSources = useMemo(() => {
+    const seen = new Set<string>();
+    const links: { url: string; label: string }[] = [];
+    for (const pickup of pickups) {
+      if (!pickup.sourceUrl || seen.has(pickup.sourceUrl)) continue;
+      seen.add(pickup.sourceUrl);
+      links.push({
+        url: pickup.sourceUrl,
+        label:
+          pickups.length === 1
+            ? "Official announcement"
+            : pickup.name.startsWith(`${entry.name}: `)
+              ? pickup.name.slice(entry.name.length + 2)
+              : pickup.name,
+      });
+    }
+    return links;
+  }, [entry.name, pickups]);
+
   return (
     <TimelinePanel
       aria-labelledby="timeline-details-heading"
@@ -341,88 +268,126 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
           onBack ? { label: "Back to results", onClick: onBack } : undefined
         }
       />
+      {onSetWishlistTier ? (
+        <div className="timeline-campaign-meta-bar">
+          <div
+            className="timeline-wishlist-toggles"
+            role="group"
+            aria-label="Wishlist priority"
+          >
+            <button
+              type="button"
+              className="timeline-wishlist-chip"
+              data-tier="MUST_PULL"
+              aria-pressed={wishlistTier === "MUST_PULL"}
+              onClick={() =>
+                onSetWishlistTier(
+                  wishlistTier === "MUST_PULL" ? null : "MUST_PULL",
+                )
+              }
+            >
+              ★ Must-Pull
+            </button>
+            <button
+              type="button"
+              className="timeline-wishlist-chip"
+              data-tier="MAYBE"
+              aria-pressed={wishlistTier === "MAYBE"}
+              onClick={() =>
+                onSetWishlistTier(
+                  wishlistTier === "MAYBE" ? null : "MAYBE",
+                )
+              }
+            >
+              ☆ Maybe
+            </button>
+          </div>
+        </div>
+      ) : null}
       <CampaignFacts entry={entry} timeZone={timeZone} />
       {pullEstimate ? (
-        <p className="timeline-pull-estimate">{pullEstimate}</p>
+        <p className="timeline-pull-estimate">
+          <PullEstimateFormatted text={pullEstimate} />
+        </p>
       ) : null}
       {opening ? <p role="status">Opening plan…</p> : null}
       {planError ? (
         <p role="alert">Could not open the summon planner. Try again.</p>
       ) : null}
+
       <section className="timeline-detail-section">
-        <h3>Featured servants</h3>
-        <FeaturedServantList
-          featured={featured}
-          filterControl={filterControl}
-          canPlanServant={canPlanServant}
-          searchQuery={searchQuery}
-          onPlanSummons={planServant}
-          pinnedServantId={pinned?.servantId}
-          detailsByServant={detailsByServant}
-          onAvailabilityChange={handleServantAvailabilityChange}
-        />
-      </section>
-      <section className="timeline-detail-section">
-        <h3 ref={scheduleRef} tabIndex={-1}>
-          Pickup schedule ({shownPickups.length}
-          {shownPickups.length !== pickups.length
-            ? ` of ${pickups.length}`
-            : ""}
-          )
-        </h3>
-        {selectedServant ? (
-          <p>
-            {shownPickups.some(canPlan)
-              ? `Choose a pickup for ${selectedServant.name}.`
-              : `${selectedServant.name} has no pickups in this forecast.`}{" "}
-            <button
-              type="button"
-              className="timeline-tonal-button"
-              onClick={() => changeRosterFilters(emptyServantRosterFilters)}
-            >
-              Show all pickups
-            </button>
+        <div className="timeline-schedule-header">
+          <h3>
+            Pickup schedule ({shownPickups.length}
+            {shownPickups.length !== pickups.length
+              ? ` of ${pickups.length}`
+              : ""}
+            )
+          </h3>
+        </div>
+
+        {showScheduleFilter ? (
+          <label className="timeline-schedule-filter">
+            <span className="sr-only">Filter schedule by servant</span>
+            <input
+              type="search"
+              value={servantFilter}
+              placeholder="Filter schedule by servant…"
+              onChange={(event) => setServantFilter(event.target.value)}
+            />
+          </label>
+        ) : null}
+
+        {shownPickups.length === 0 ? (
+          <p className="timeline-details-message">
+            No pickup rotations match “{servantFilter}”.
           </p>
         ) : null}
-        {shownPickups.length === 0 ? (
-          <p>No pickups match these filters.</p>
-        ) : null}
-        <ul className="timeline-campaign-pickups">
+
+        <ul className="timeline-campaign-pickups timeline-schedule-rows">
           {shownPickups.map((pickup) => {
             const title = pickup.name.startsWith(`${entry.name}: `)
               ? pickup.name.slice(entry.name.length + 2)
               : pickup.name;
+            const sortedServants = pickup.featuredServants?.length
+              ? sortFeaturedServants(pickup.featuredServants)
+              : [];
             const repeatsRoster =
+              title === sortedServants.map((servant) => servant.name).join(" / ") ||
               title ===
-              pickup.featuredServants
-                ?.map((servant) => servant.name)
-                .join(" / ");
+                pickup.featuredServants
+                  ?.map((servant) => servant.name)
+                  .join(" / ");
+            const rotationPulls = pullEstimateForPickup?.(pickup);
+            const firstServantId = sortedServants[0]?.id;
+
             return (
               <li
                 key={pickup.id}
+                className="timeline-pickup-row"
                 onPointerEnter={
                   onPreview
                     ? (event) => {
                         if (event.pointerType !== "touch")
-                          changePreview({ pickupKey: pickup.key }, "hover");
+                          changePreview(pickup.key, "hover");
                       }
                     : undefined
                 }
                 onPointerLeave={
                   onPreview
-                    ? () => changePreview({ pickupKey: pickup.key }, "leave")
+                    ? () => changePreview(pickup.key, "leave")
                     : undefined
                 }
                 onFocus={
                   onPreview
-                    ? () => changePreview({ pickupKey: pickup.key }, "focus")
+                    ? () => changePreview(pickup.key, "focus")
                     : undefined
                 }
                 onBlur={
                   onPreview
                     ? (event) => {
                         if (!event.currentTarget.contains(event.relatedTarget))
-                          changePreview({ pickupKey: pickup.key }, "blur");
+                          changePreview(pickup.key, "blur");
                       }
                     : undefined
                 }
@@ -430,67 +395,134 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                 tabIndex={-1}
                 data-focused={selectedKey === pickup.key ? "true" : undefined}
               >
-                <h4 className={repeatsRoster ? "sr-only" : undefined}>
-                  {title}
-                </h4>
-                <CampaignFacts entry={pickup} timeZone={timeZone} />
-                {pickup.featuredServants?.length ? (
-                  <div className="timeline-pickup-roster">
-                    <FeaturedServantList
-                      showFilterControls={false}
-                      filterControl={filterControl}
-                      searchQuery={searchQuery}
-                      featured={pickup.featuredServants.map((servant) => ({
-                        servant: {
-                          ...servant,
-                          className: servant.className ?? "Unknown class",
-                        },
-                      }))}
-                    />
+                <div className="timeline-pickup-row-top">
+                  <div className="timeline-pickup-row-dates">
+                    <strong
+                      className="timeline-pickup-window"
+                      title={`${formatScheduleDate(pickup.startsAt, pickup.startsAtPrecision, timeZone)} – ${formatScheduleDate(pickup.endsAt, pickup.endsAtPrecision, timeZone)}`}
+                    >
+                      {formatScheduleDayRange(pickup, timeZone)}
+                    </strong>
+                    {entry.mixedStatus ? (
+                      <span
+                        className="timeline-status-chip"
+                        data-status={pickup.status}
+                      >
+                        {statusNames[pickup.status]}
+                      </span>
+                    ) : null}
                   </div>
-                ) : null}
-                <div className="timeline-campaign-pickup-actions">
-                  {onPreview ? (
+                  <div className="timeline-pickup-row-actions">
+                    {onPreview ? (
+                      <button
+                        type="button"
+                        className="timeline-tonal-button timeline-pickup-action-btn"
+                        aria-label={`Show pickup dates for ${pickup.name}`}
+                        aria-pressed={pinnedKey === pickup.key}
+                        onClick={() => changePreview(pickup.key, "pin")}
+                      >
+                        Dates
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      className="timeline-tonal-button timeline-servant-action-button"
-                      aria-label={`Show pickup dates for ${pickup.name}`}
-                      aria-pressed={pinned?.pickupKey === pickup.key}
-                      onClick={() =>
-                        changePreview({ pickupKey: pickup.key }, "pin")
-                      }
+                      className="timeline-primary-button timeline-pickup-action-btn"
+                      disabled={opening || !canPlan(pickup)}
+                      onClick={() => void openPlan(pickup, firstServantId)}
+                      aria-label={`Plan summons on ${pickup.name}`}
                     >
-                      Dates
+                      Plan
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="timeline-tonal-button timeline-servant-action-button"
-                    disabled={opening || !canPlan(pickup)}
-                    onClick={() =>
-                      void openPlan(pickup, servantId ?? undefined)
-                    }
-                    aria-label={`Plan summons on ${pickup.name}`}
-                  >
-                    Plan
-                  </button>
+                  </div>
                 </div>
-                {pickup.sourceUrl ? (
-                  <a
-                    className="timeline-pickup-source"
-                    href={pickup.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Official announcement
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+
+                {!repeatsRoster && title !== entry.name ? (
+                  <h4 className="timeline-pickup-row-title">{title}</h4>
+                ) : null}
+
+                {sortedServants.length > 0 ? (
+                  <ul className="timeline-pickup-servants">
+                    {sortedServants.map((servant) => {
+                      const atlasUrl = servantAtlasUrl(servant);
+                      const inner = (
+                        <>
+                          <ServantThumbnail
+                            url={servant.thumbnailUrl}
+                            size={timelineLayout.servantSearchThumbnailSize}
+                          />
+                          <span className="timeline-pickup-servant-info">
+                            <strong>{servant.name}</strong>
+                            <small>
+                              {servant.rarity ? (
+                                <span
+                                  className="timeline-rarity-tag"
+                                  data-rarity={servant.rarity}
+                                >
+                                  ★{servant.rarity}
+                                </span>
+                              ) : null}
+                              <span>{servant.className ?? "Unknown class"}</span>
+                            </small>
+                          </span>
+                        </>
+                      );
+                      return (
+                        <li
+                          key={servant.id}
+                          className="timeline-pickup-servant"
+                        >
+                          {atlasUrl ? (
+                            <a
+                              className="timeline-pickup-servant-link"
+                              href={atlasUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                            >
+                              {inner}
+                            </a>
+                          ) : (
+                            <span className="timeline-pickup-servant-link">
+                              {inner}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+
+                {rotationPulls ? (
+                  <p className="timeline-pull-estimate timeline-pickup-pulls">
+                    <PullEstimateFormatted text={rotationPulls} />
+                  </p>
                 ) : null}
               </li>
             );
           })}
         </ul>
       </section>
+
+      {uniqueSources.length > 0 ? (
+        <section className="timeline-detail-section">
+          <h3>Sources</h3>
+          <ul className="timeline-source-links">
+            {uniqueSources.map((source) => (
+              <li key={source.url}>
+                <a
+                  className="timeline-pickup-source"
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {source.label}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </TimelinePanel>
   );
 });

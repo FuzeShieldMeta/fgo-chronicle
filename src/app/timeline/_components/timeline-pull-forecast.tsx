@@ -40,7 +40,7 @@ export function pullBreakdown(budget: PullBudget) {
   const pity = pitySummary(budget.total);
   if (pity.label) return `${budget.multis}m · ${pity.label}`;
   return budget.singles
-    ? `${budget.multis}m + ${budget.singles}s`
+    ? `${budget.multis}m+${budget.singles}s`
     : `${budget.multis}m`;
 }
 
@@ -60,6 +60,40 @@ export function pullForecastLabel(budget: PullBudget) {
   const probability =
     budget.total >= summonPityThreshold ? "100%" : `~${odds}%`;
   return `${count} ${unit} · ${pullBreakdownLong(budget)} · ${probability} NP1 SSR`;
+}
+
+export function pullForecastTemporalLabel(
+  budget: PullBudget,
+  activeNow: boolean,
+) {
+  const count = budget.total.toLocaleString("en-NZ");
+  const unit = budget.total === 1 ? "pull" : "pulls";
+  const timing = activeNow ? "available now" : "by then";
+  const pity = pitySummary(budget.total);
+  if (pity.label) {
+    const pityText = pity.count >= 2 ? `${pity.label} ready` : "Pity ready";
+    return `${count} ${unit} ${timing} (${budget.multis}m · ${pityText})`;
+  }
+  const odds = Math.round(standardSsrOdds(budget.total) * 100);
+  return `${count} ${unit} ${timing} (${pullBreakdown(budget)} · ~${odds}% NP1 SSR)`;
+}
+
+export function PullEstimateFormatted({ text }: { text: string }) {
+  const match = /^([\d,]+\s+pulls?)(\s+(?:by then|available now)\s+\()([^·]+?)( · )([^)]+)(\))$/.exec(
+    text,
+  );
+  if (!match) return <>{text}</>;
+  const [, count, middle, breakdown, sep, highlight, close] = match;
+  return (
+    <>
+      <strong>{count}</strong>
+      {middle}
+      {breakdown}
+      {sep}
+      <strong>{highlight}</strong>
+      {close}
+    </>
+  );
 }
 
 function pullForecastTooltipLine(budget: PullBudget) {
