@@ -3,21 +3,39 @@
 import Image from "next/image";
 import { useState } from "react";
 
+function servantInitials(name?: string | null): string {
+  if (!name) return "?";
+  const parts = name
+    .replace(/\(.*?\)/g, " ")
+    .trim()
+    .split(/[\s\-·]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+}
+
 export function ServantThumbnail({
   url,
+  name,
   size,
+  priority,
 }: {
   url?: string | null;
+  name?: string | null;
   size: number;
+  priority?: "low" | "auto";
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const hasImage = Boolean(url && failedUrl !== url);
   const isLoading = hasImage && loadedUrl !== url;
+  const showFallback = !hasImage;
   return (
     <span
       className="servant-thumbnail"
       data-loading={isLoading ? "true" : "false"}
+      data-fallback={showFallback ? "true" : undefined}
       aria-hidden="true"
       style={{ width: size, height: size }}
     >
@@ -29,10 +47,16 @@ export function ServantThumbnail({
           height={size}
           sizes={`${size}px`}
           loading="lazy"
+          decoding="async"
+          fetchPriority={priority === "low" ? "low" : undefined}
           onLoad={() => setLoadedUrl(url)}
           onError={() => setFailedUrl(url)}
         />
-      ) : null}
+      ) : (
+        <span className="servant-thumbnail-fallback">
+          {servantInitials(name)}
+        </span>
+      )}
     </span>
   );
 }
@@ -52,7 +76,7 @@ export function ServantIdentity({
 }) {
   return (
     <>
-      <ServantThumbnail url={thumbnailUrl} size={size} />
+      <ServantThumbnail url={thumbnailUrl} name={name} size={size} />
       <span className="timeline-servant-description">
         {highlighted ? <strong>{name}</strong> : <span>{name}</span>}
         {className ? <small>{className}</small> : null}

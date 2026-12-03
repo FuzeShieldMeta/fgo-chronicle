@@ -2,78 +2,53 @@
 
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
-  fitServantThumbnailGrid,
+  fitServantThumbnails,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { ServantThumbnail } from "./servant-thumbnail";
 
-// One passive scroll listener per viewport, rather than one per campaign.
-const viewportMeasurements = new WeakMap<
+// One shared IntersectionObserver per scroll viewport so rails only mount
+// portraits once they approach or enter view — never measuring on scroll.
+const viewportObservers = new WeakMap<
   HTMLElement,
   {
     callbacks: Map<Element, () => void>;
-    visible: Set<Element>;
     observer: IntersectionObserver;
-    resizeObserver: ResizeObserver;
-    listener: () => void;
-    frame: number | null;
   }
 >();
 
-function subscribeViewport(
+function observeRailVisibility(
   viewport: HTMLElement,
   rail: Element,
-  measure: () => void,
+  onVisible: () => void,
 ) {
-  let entry = viewportMeasurements.get(viewport);
+  let entry = viewportObservers.get(viewport);
   if (!entry) {
     const callbacks = new Map<Element, () => void>();
-    const visible = new Set<Element>();
     const observer = new IntersectionObserver(
       (entries) => {
         for (const change of entries) {
           if (change.isIntersecting) {
-            visible.add(change.target);
             callbacks.get(change.target)?.();
-          } else visible.delete(change.target);
+          }
         }
       },
-      { root: viewport },
+      { root: viewport, rootMargin: "0px 300px" },
     );
-    const record = {
-      callbacks,
-      visible,
-      observer,
-      resizeObserver: new ResizeObserver(() => record.listener()),
-      frame: null as number | null,
-      listener: () => {
-        if (record.frame !== null) return;
-        record.frame = requestAnimationFrame(() => {
-          record.frame = null;
-          for (const element of visible) callbacks.get(element)?.();
-        });
-      },
-    };
-    entry = record;
-    viewportMeasurements.set(viewport, entry);
-    viewport.addEventListener("scroll", entry.listener, { passive: true });
-    entry.resizeObserver.observe(viewport);
+    entry = { callbacks, observer };
+    viewportObservers.set(viewport, entry);
   }
   const subscribed = entry;
-  subscribed.callbacks.set(rail, measure);
+  subscribed.callbacks.set(rail, onVisible);
   subscribed.observer.observe(rail);
   return () => {
     subscribed.callbacks.delete(rail);
-    subscribed.visible.delete(rail);
     subscribed.observer.unobserve(rail);
     if (!subscribed.callbacks.size) {
-      viewport.removeEventListener("scroll", subscribed.listener);
-      if (subscribed.frame !== null) cancelAnimationFrame(subscribed.frame);
       subscribed.observer.disconnect();
-      subscribed.resizeObserver.disconnect();
-      viewportMeasurements.delete(viewport);
+      viewportObservers.delete(viewport);
     }
   };
 }
@@ -92,97 +67,82 @@ export function RailServantThumbnails({
     count: number;
     mountedCount: number;
     size: number;
-    rows: number;
-    width: number;
   }>({
     count: 0,
     mountedCount: 0,
     size: timelineLayout.servantThumbnailSize,
-    rows: 1,
-    width: 0,
   });
+
   // The track is an ancestor owned by Rail: its ref attaches after child
-  // layout effects. Start observation after the full commit instead.
+  // layout effects. Measure once on first intersection and again only when
+  // the rail track or title resizes — never on horizontal scroll events.
   useEffect(() => {
     const track = trackRef.current;
     const title = titleRef.current;
     const viewport = track?.closest<HTMLElement>(".timeline-scroll");
     if (!track || !title || !viewport) return;
     const rail = track.closest(".timeline-rail") ?? track;
+    let activated = false;
+
     const measure = () => {
-      // Avoid measuring content in offscreen rails.
-      const viewportBounds = viewport.getBoundingClientRect();
-      const railBounds = rail.getBoundingClientRect();
-      if (
-        railBounds.right <= viewportBounds.left ||
-        railBounds.left >= viewportBounds.right
-      )
-        return;
+      if (!activated) return;
       const availableHeight =
         Math.floor(track.clientHeight) -
         timelineLayout.servantThumbnailVerticalPadding * 2;
-      const bounds = track.getBoundingClientRect();
-      const titleBounds = title.getBoundingClientRect();
-      const freeWidth =
-        Math.min(bounds.right, viewportBounds.right) -
-        Math.max(bounds.left, viewportBounds.left, titleBounds.left) -
-        titleBounds.width -
-        timelineLayout.servantThumbnailLabelPadding;
-      const compactViewport =
-        viewportBounds.width > 0 &&
-        viewportBounds.width <= timelineLayout.servantThumbnailCompactViewportWidth;
-      const fitted = fitServantThumbnailGrid({
-        count: sorted.length,
-        freeWidth,
+      const size = Math.min(
+        timelineLayout.servantThumbnailMaximumSize,
         availableHeight,
-        minSize: timelineLayout.servantThumbnailMinimumSize,
-        claritySize: compactViewport
-          ? timelineLayout.servantThumbnailCompactClaritySize
-          : timelineLayout.servantThumbnailMinimumClaritySize,
-        maxSize: compactViewport
-          ? timelineLayout.servantThumbnailCompactMaximumSize
-          : timelineLayout.servantThumbnailMaximumSize,
-        gap: timelineLayout.servantThumbnailGap,
-        overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
-      });
+      );
+      const trackWidth =
+        track.clientWidth || Math.floor(track.getBoundingClientRect().width);
+      const titleWidth =
+        title.offsetWidth || Math.ceil(title.getBoundingClientRect().width);
+      const freeWidth =
+        trackWidth - titleWidth - timelineLayout.servantThumbnailLabelPadding;
+      const fittedCount =
+        size < timelineLayout.servantThumbnailMinimumSize
+          ? 0
+          : fitServantThumbnails({
+              count: sorted.length,
+              freeWidth,
+              size,
+              gap: timelineLayout.servantThumbnailGap,
+              overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
+            });
       setSpace((previous) => {
-        const fittedSize = fitted.count > 0 ? fitted.size : previous.size;
-        const fittedRows = fitted.count > 0 ? fitted.rows : previous.rows;
-        const fittedWidth = fitted.count > 0 ? fitted.width : previous.width;
-        return previous.count === fitted.count &&
-          previous.size === fittedSize &&
-          previous.rows === fittedRows &&
-          previous.width === fittedWidth
+        const fittedSize = fittedCount > 0 ? size : previous.size;
+        return previous.count === fittedCount && previous.size === fittedSize
           ? previous
           : {
-              count: fitted.count,
+              count: fittedCount,
               size: fittedSize,
-              rows: fittedRows,
-              width: fittedWidth,
-              mountedCount: Math.max(previous.mountedCount, fitted.count),
+              mountedCount: Math.max(previous.mountedCount, fittedCount),
             };
       });
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(track);
-    observer.observe(title);
-    const unsubscribe = subscribeViewport(viewport, rail, measure);
+
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(track);
+    resizeObserver.observe(title);
+
+    const unsubscribe = observeRailVisibility(viewport, rail, () => {
+      activated = true;
+      measure();
+    });
+
     return () => {
-      observer.disconnect();
+      resizeObserver.disconnect();
       unsubscribe();
     };
   }, [sorted.length, trackRef, titleRef]);
+
   if (!space.mountedCount) return null;
   return (
     <span
       className="timeline-rail-servants"
       hidden={space.count === 0}
       aria-hidden="true"
-      data-rows={space.rows > 1 ? space.rows : undefined}
-      style={{
-        gap: timelineLayout.servantThumbnailGap,
-        ...(space.rows > 1 ? { width: space.width } : undefined),
-      }}
+      style={{ gap: timelineLayout.servantThumbnailGap }}
     >
       {sorted.slice(0, space.mountedCount).map((servant, index) => (
         <span
@@ -190,7 +150,12 @@ export function RailServantThumbnails({
           hidden={index >= space.count}
           className="timeline-rail-servant-slot"
         >
-          <ServantThumbnail url={servant.thumbnailUrl} size={space.size} />
+          <ServantThumbnail
+            url={servant.thumbnailUrl}
+            name={servant.name}
+            size={space.size}
+            priority="low"
+          />
         </span>
       ))}
       {sorted.length > space.count ? (

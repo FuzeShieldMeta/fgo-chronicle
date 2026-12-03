@@ -13,6 +13,8 @@ const storageOrigin = servantStorageOrigin(process.env.SUPABASE_URL);
 const config = {
   outputFileTracingRoot: process.cwd(),
   images: {
+    formats: ["image/webp"],
+    minimumCacheTTL: 31536000,
     remotePatterns: [
       ...(storageOrigin
         ? [
