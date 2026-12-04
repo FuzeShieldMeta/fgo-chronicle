@@ -77,6 +77,23 @@ function restrictedSummonTerms(title: string) {
     "確定召喚",
   ].filter((term) => normalized.includes(term));
 }
+
+export function classifyPaidBannerFormat(title: string): {
+  format: "LUCKY_BAG" | "DESTINY_ORDER";
+  paidSqCost: 15 | 30;
+} | null {
+  const normalized = title.normalize("NFKC");
+  if (normalized.includes("デスティニーオーダー")) {
+    return { format: "DESTINY_ORDER", paidSqCost: 30 };
+  }
+  if (normalized.includes("ビーストオーダー")) {
+    return { format: "LUCKY_BAG", paidSqCost: 30 };
+  }
+  if (normalized.includes("福袋")) {
+    return { format: "LUCKY_BAG", paidSqCost: 15 };
+  }
+  return null;
+}
 type IndexEntry = {
   sourceRecordId: string;
   url: string;

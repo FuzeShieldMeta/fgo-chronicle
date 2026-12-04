@@ -1,0 +1,2147 @@
+{
+  "version": 1,
+  "campaigns": [
+    {
+      "campaignKey": "paid:na:2027-new-year-lucky-bag",
+      "name": "New Year 2027 Lucky Bag Summoning Campaign",
+      "startsAt": "2027-01-01T08:00:00.000Z",
+      "endsAt": "2027-01-15T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "LUCKY_BAG",
+      "paidSqCost": 15,
+      "maxSummons": 2,
+      "guaranteedSsrCount": 1,
+      "sourceUrl": "https://news.fate-go.jp/2025/luckybag2025/",
+      "pools": [
+        {
+          "poolId": "ny2027-pool-1",
+          "label": "RED · Quick Damage #1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            270,
+            68,
+            276,
+            70
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-2",
+          "label": "RED · Quick Damage #2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            317,
+            384,
+            368
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-3",
+          "label": "RED · Arts Damage #3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            90,
+            234,
+            91,
+            129,
+            216
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-4",
+          "label": "RED · Arts Damage #4",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            337,
+            402,
+            383,
+            312
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-5",
+          "label": "RED · Buster Damage #5",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            153,
+            142,
+            128,
+            88
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-6",
+          "label": "RED · Buster Damage #6",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            299,
+            196,
+            312,
+            280
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-7",
+          "label": "RED · Quick Damage #7",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            179,
+            327,
+            239,
+            86,
+            155
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-8",
+          "label": "RED · Quick Damage #8",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            406,
+            415,
+            365,
+            362
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-9",
+          "label": "RED · Arts Damage #9",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            253,
+            237,
+            127,
+            112
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-10",
+          "label": "RED · Arts Damage #10",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            349,
+            386,
+            355,
+            261
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-11",
+          "label": "RED · Buster Damage #11",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            136,
+            175,
+            139,
+            114
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-12",
+          "label": "RED · Buster Damage #12",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            385,
+            199,
+            314,
+            309
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-13",
+          "label": "RED · Support #13",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            241,
+            284,
+            215,
+            307
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-14",
+          "label": "RED · Quick Damage #14",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            305,
+            303,
+            297,
+            163,
+            324
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-15",
+          "label": "RED · Quick Damage #15",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            357,
+            403,
+            416,
+            426,
+            393
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-16",
+          "label": "RED · Arts Damage #16",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            268,
+            167,
+            198,
+            275
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-17",
+          "label": "RED · Arts Damage #17",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            374,
+            390,
+            321,
+            285
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-18",
+          "label": "RED · Arts Damage #18",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            400,
+            421,
+            413
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-19",
+          "label": "RED · Buster Damage #19",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            106,
+            209,
+            220,
+            195
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-20",
+          "label": "RED · Buster Damage #20",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            265,
+            250,
+            238,
+            289
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-21",
+          "label": "RED · Buster Damage #21",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            339,
+            351,
+            373,
+            334
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-22",
+          "label": "RED · Buster Damage #22",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            376,
+            418,
+            431
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-23",
+          "label": "RED · Support #23",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            229,
+            292,
+            336,
+            295
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-24",
+          "label": "RED · Support #24",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            421,
+            413,
+            353
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-25",
+          "label": "WHITE · Quick Damage #25",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            270,
+            343,
+            375
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-26",
+          "label": "WHITE · Arts Damage #26",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            302,
+            402,
+            427,
+            394,
+            329
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-27",
+          "label": "WHITE · Buster Damage #27",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            160,
+            12,
+            156
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-28",
+          "label": "WHITE · Buster Damage #28",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            213,
+            394,
+            280
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-29",
+          "label": "WHITE · Quick Damage #29",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            96,
+            297,
+            281
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-30",
+          "label": "WHITE · Quick Damage #30",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            409,
+            303,
+            393
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-31",
+          "label": "WHITE · Arts Damage #31",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            371,
+            346,
+            369
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-32",
+          "label": "WHITE · Buster Damage #32",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            108,
+            51,
+            93
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-33",
+          "label": "WHITE · Buster Damage #33",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            205,
+            154,
+            161
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-34",
+          "label": "WHITE · Buster Damage #34",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            397,
+            247,
+            316
+          ]
+        },
+        {
+          "poolId": "ny2027-pool-35",
+          "label": "WHITE · Support #35",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            272,
+            342,
+            150,
+            229,
+            173
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2027-10th-anniv-lucky-bag",
+      "name": "10th Anniversary Lucky Bag Summoning Campaign",
+      "startsAt": "2027-07-04T04:00:00.000Z",
+      "endsAt": "2027-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "LUCKY_BAG",
+      "paidSqCost": 15,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "sourceUrl": "https://news.fate-go.jp/2025/10th_luckybag/",
+      "pools": [
+        {
+          "poolId": "anniv10-pool-1",
+          "label": "Saber · Single Target (1)",
+          "groupTag": "Saber",
+          "ssrServantIds": [
+            68,
+            90,
+            153,
+            213
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-2",
+          "label": "Saber · Single Target (2)",
+          "groupTag": "Saber",
+          "ssrServantIds": [
+            234,
+            270,
+            337,
+            384
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-3",
+          "label": "Saber · AoE (1)",
+          "groupTag": "Saber",
+          "ssrServantIds": [
+            91,
+            160,
+            299,
+            302
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-4",
+          "label": "Saber · AoE (2)",
+          "groupTag": "Saber",
+          "ssrServantIds": [
+            317,
+            343,
+            402,
+            432
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-5",
+          "label": "Archer · Single Target/ Support",
+          "groupTag": "Archer",
+          "ssrServantIds": [
+            129,
+            156,
+            272,
+            427
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-6",
+          "label": "Archer · AoE (1)",
+          "groupTag": "Archer",
+          "ssrServantIds": [
+            12,
+            142,
+            216
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-7",
+          "label": "Archer · AoE (2)",
+          "groupTag": "Archer",
+          "ssrServantIds": [
+            276,
+            375,
+            383,
+            394
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-8",
+          "label": "Lancer · Single Target",
+          "groupTag": "Lancer",
+          "ssrServantIds": [
+            70,
+            88,
+            128,
+            312,
+            433
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-9",
+          "label": "Lancer · AoE (1)",
+          "groupTag": "Lancer",
+          "ssrServantIds": [
+            196,
+            280,
+            312
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-10",
+          "label": "Lancer · AoE (2)",
+          "groupTag": "Lancer",
+          "ssrServantIds": [
+            329,
+            368,
+            442
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-11",
+          "label": "Rider · Single Target/ Support",
+          "groupTag": "Rider",
+          "ssrServantIds": [
+            179,
+            241,
+            342
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-12",
+          "label": "Rider · AoE (1)",
+          "groupTag": "Rider",
+          "ssrServantIds": [
+            108,
+            205,
+            253
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-13",
+          "label": "Rider · AoE (2)",
+          "groupTag": "Rider",
+          "ssrServantIds": [
+            349,
+            397,
+            406
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-14",
+          "label": "Caster · Single Target/ Support (1)",
+          "groupTag": "Caster",
+          "ssrServantIds": [
+            136,
+            150,
+            215
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-15",
+          "label": "Caster · Single Target/ Support (2)",
+          "groupTag": "Caster",
+          "ssrServantIds": [
+            307,
+            284,
+            327
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-16",
+          "label": "Caster · AoE (1)",
+          "groupTag": "Caster",
+          "ssrServantIds": [
+            127,
+            175,
+            237
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-17",
+          "label": "Caster · AoE (2)",
+          "groupTag": "Caster",
+          "ssrServantIds": [
+            385,
+            415,
+            435
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-18",
+          "label": "Assassin · Single Target",
+          "groupTag": "Assassin",
+          "ssrServantIds": [
+            86,
+            154,
+            239
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-19",
+          "label": "Assassin · AoE (1)",
+          "groupTag": "Assassin",
+          "ssrServantIds": [
+            112,
+            139,
+            199
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-20",
+          "label": "Assassin · AoE (2)",
+          "groupTag": "Assassin",
+          "ssrServantIds": [
+            314,
+            365,
+            371
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-21",
+          "label": "Berserker · Single Target",
+          "groupTag": "Berserker",
+          "ssrServantIds": [
+            51,
+            155,
+            161,
+            386,
+            440
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-22",
+          "label": "Berserker · AoE (1)",
+          "groupTag": "Berserker",
+          "ssrServantIds": [
+            114,
+            247,
+            261
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-23",
+          "label": "Berserker · AoE (2)",
+          "groupTag": "Berserker",
+          "ssrServantIds": [
+            309,
+            355,
+            362
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-24",
+          "label": "Extra I · Single Target",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            106,
+            303,
+            400,
+            409,
+            418
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-25",
+          "label": "Extra I · Support",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            173,
+            229,
+            292,
+            421
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-26",
+          "label": "Extra I · AoE (1)",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            93,
+            96,
+            220
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-27",
+          "label": "Extra I · AoE (2)",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            250,
+            265,
+            268
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-28",
+          "label": "Extra I · AoE (3)",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            285,
+            305,
+            321
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-29",
+          "label": "Extra I · AoE (4)",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            346,
+            351,
+            357,
+            374
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-30",
+          "label": "Extra I · AoE (5)",
+          "groupTag": "Extra I",
+          "ssrServantIds": [
+            390,
+            403,
+            421,
+            438
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-31",
+          "label": "Extra II · Single Target (1)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            163,
+            195,
+            275
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-32",
+          "label": "Extra II · Single Target (2)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            339,
+            393,
+            431
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-33",
+          "label": "Extra II · Support",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            295,
+            336,
+            353,
+            413
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-34",
+          "label": "Extra II · AoE (1)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            167,
+            198,
+            209
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-35",
+          "label": "Extra II · AoE (2)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            238,
+            281,
+            289
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-36",
+          "label": "Extra II · AoE (3)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            297,
+            316,
+            324
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-37",
+          "label": "Extra II · AoE (4)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            334,
+            369,
+            373,
+            376
+          ]
+        },
+        {
+          "poolId": "anniv10-pool-38",
+          "label": "Extra II · AoE (5)",
+          "groupTag": "Extra II",
+          "ssrServantIds": [
+            413,
+            416,
+            426,
+            441
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2027-10th-anniv-destiny-order-seven",
+      "name": "10th Anniversary Destiny Order Summon (Seven Classes)",
+      "startsAt": "2027-07-04T04:00:00.000Z",
+      "endsAt": "2027-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "DESTINY_ORDER",
+      "paidSqCost": 30,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "siblingGroupKey": "anniv-10-destiny-order",
+      "sourceUrl": "https://news.fate-go.jp/2025/10th_destiny_1/",
+      "pools": [
+        {
+          "poolId": "anniv10-do7-saber",
+          "label": "Saber",
+          "slotIndex": 1,
+          "allowedClasses": [
+            "Saber"
+          ],
+          "ssrServantIds": [
+            2,
+            8,
+            76,
+            278,
+            68,
+            90,
+            91,
+            153,
+            160,
+            213,
+            234,
+            270,
+            299,
+            302,
+            317,
+            337,
+            343,
+            384,
+            402,
+            432
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-archer",
+          "label": "Archer",
+          "slotIndex": 2,
+          "allowedClasses": [
+            "Archer"
+          ],
+          "ssrServantIds": [
+            60,
+            84,
+            212,
+            350,
+            77,
+            12,
+            129,
+            142,
+            156,
+            216,
+            272,
+            276,
+            375,
+            383,
+            394,
+            427
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-lancer",
+          "label": "Lancer",
+          "slotIndex": 3,
+          "allowedClasses": [
+            "Lancer"
+          ],
+          "ssrServantIds": [
+            85,
+            143,
+            232,
+            300,
+            119,
+            381,
+            70,
+            88,
+            128,
+            196,
+            280,
+            312,
+            329,
+            368,
+            433,
+            442
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-rider",
+          "label": "Rider",
+          "slotIndex": 4,
+          "allowedClasses": [
+            "Rider"
+          ],
+          "ssrServantIds": [
+            65,
+            118,
+            206,
+            274,
+            277,
+            296,
+            331,
+            99,
+            144,
+            108,
+            179,
+            205,
+            241,
+            253,
+            342,
+            349,
+            397,
+            406
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-caster",
+          "label": "Caster",
+          "slotIndex": 5,
+          "allowedClasses": [
+            "Caster"
+          ],
+          "ssrServantIds": [
+            37,
+            62,
+            113,
+            169,
+            201,
+            127,
+            136,
+            150,
+            175,
+            215,
+            237,
+            284,
+            307,
+            327,
+            385,
+            415,
+            435
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-assassin",
+          "label": "Assassin",
+          "slotIndex": 6,
+          "allowedClasses": [
+            "Assassin"
+          ],
+          "ssrServantIds": [
+            75,
+            189,
+            380,
+            235,
+            86,
+            112,
+            139,
+            154,
+            199,
+            239,
+            314,
+            365,
+            371
+          ]
+        },
+        {
+          "poolId": "anniv10-do7-berserker",
+          "label": "Berserker",
+          "slotIndex": 7,
+          "allowedClasses": [
+            "Berserker"
+          ],
+          "ssrServantIds": [
+            52,
+            97,
+            226,
+            306,
+            429,
+            98,
+            51,
+            114,
+            155,
+            161,
+            247,
+            261,
+            309,
+            355,
+            362,
+            386,
+            440
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2027-10th-anniv-destiny-order-extra",
+      "name": "10th Anniversary Destiny Order Summon (Extra Classes)",
+      "startsAt": "2027-07-04T04:00:00.000Z",
+      "endsAt": "2027-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "DESTINY_ORDER",
+      "paidSqCost": 30,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "siblingGroupKey": "anniv-10-destiny-order",
+      "sourceUrl": "https://news.fate-go.jp/2025/10th_destiny_2/",
+      "pools": [
+        {
+          "poolId": "anniv10-doex-ruler",
+          "label": "Ruler",
+          "slotIndex": 1,
+          "allowedClasses": [
+            "Ruler"
+          ],
+          "ssrServantIds": [
+            59,
+            93,
+            173,
+            229,
+            265,
+            292,
+            305,
+            346,
+            357,
+            374,
+            390,
+            400,
+            438
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-avenger",
+          "label": "Avenger",
+          "slotIndex": 2,
+          "allowedClasses": [
+            "Avenger"
+          ],
+          "ssrServantIds": [
+            370,
+            407,
+            96,
+            106,
+            250,
+            268,
+            303,
+            321,
+            403,
+            409
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-moon-cancer",
+          "label": "Moon Cancer",
+          "slotIndex": 3,
+          "allowedClasses": [
+            "Moon Cancer"
+          ],
+          "ssrServantIds": [
+            244,
+            220,
+            285,
+            351,
+            418,
+            421
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-alter-ego",
+          "label": "Alter Ego",
+          "slotIndex": 4,
+          "allowedClasses": [
+            "Alter Ego"
+          ],
+          "ssrServantIds": [
+            224,
+            163,
+            167,
+            209,
+            238,
+            297,
+            336,
+            339,
+            369,
+            376,
+            416,
+            426
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-foreigner",
+          "label": "Foreigner",
+          "slotIndex": 5,
+          "allowedClasses": [
+            "Foreigner"
+          ],
+          "ssrServantIds": [
+            195,
+            198,
+            275,
+            281,
+            289,
+            295,
+            324,
+            334,
+            373,
+            393,
+            413
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-pretender",
+          "label": "Pretender",
+          "slotIndex": 6,
+          "allowedClasses": [
+            "Pretender"
+          ],
+          "ssrServantIds": [
+            437,
+            316,
+            353,
+            431,
+            441
+          ]
+        },
+        {
+          "poolId": "anniv10-doex-beast",
+          "label": "Beast",
+          "slotIndex": 7,
+          "allowedClasses": [
+            "Beast"
+          ],
+          "ssrServantIds": [
+            377,
+            417
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2028-new-year-lucky-bag",
+      "name": "New Year 2028 Lucky Bag Summoning Campaign",
+      "startsAt": "2028-01-01T08:00:00.000Z",
+      "endsAt": "2028-01-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "LUCKY_BAG",
+      "paidSqCost": 15,
+      "maxSummons": 2,
+      "guaranteedSsrCount": 1,
+      "sourceUrl": "https://news.fate-go.jp/2026/luckybag2026/",
+      "pools": [
+        {
+          "poolId": "ny2028-pool-1",
+          "label": "RED · Saber 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            90,
+            68,
+            91
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-2",
+          "label": "RED · Saber 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            153,
+            234,
+            270
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-3",
+          "label": "RED · Saber 3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            299,
+            317,
+            337
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-4",
+          "label": "RED · Saber 4",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            384,
+            402,
+            445
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-5",
+          "label": "RED · Archer 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            129,
+            142,
+            216
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-6",
+          "label": "RED · Archer 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            276,
+            383,
+            450
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-7",
+          "label": "RED · Lancer 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            70,
+            128,
+            88
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-8",
+          "label": "RED · Lancer 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            196,
+            280,
+            312
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-9",
+          "label": "RED · Lancer 3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            368,
+            433,
+            442,
+            457
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-10",
+          "label": "RED · Rider 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            179,
+            241,
+            253,
+            349,
+            406
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-11",
+          "label": "RED · Caster 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            127,
+            136,
+            175
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-12",
+          "label": "RED · Caster 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            215,
+            307,
+            284,
+            237
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-13",
+          "label": "RED · Caster 3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            327,
+            385,
+            415,
+            435
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-14",
+          "label": "RED · Assassin 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            86,
+            112,
+            139,
+            199
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-15",
+          "label": "RED · Assassin 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            239,
+            314,
+            365,
+            453
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-16",
+          "label": "RED · Berserker 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            114,
+            155,
+            261,
+            309
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-17",
+          "label": "RED · Berserker 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            355,
+            362,
+            386,
+            440
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-18",
+          "label": "RED · Extra I 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            106,
+            220,
+            229
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-19",
+          "label": "RED · Extra I 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            250,
+            265,
+            268
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-20",
+          "label": "RED · Extra I 3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            292,
+            303,
+            285
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-21",
+          "label": "RED · Extra I 4",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            305,
+            321,
+            351
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-22",
+          "label": "RED · Extra I 5",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            357,
+            390,
+            374
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-23",
+          "label": "RED · Extra I 6",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            400,
+            403,
+            418
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-24",
+          "label": "RED · Extra I 7",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            421,
+            438,
+            448
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-25",
+          "label": "RED · Extra II 1",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            163,
+            167,
+            195
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-26",
+          "label": "RED · Extra II 2",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            198,
+            209,
+            238
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-27",
+          "label": "RED · Extra II 3",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            275,
+            289,
+            295
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-28",
+          "label": "RED · Extra II 4",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            297,
+            324,
+            334
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-29",
+          "label": "RED · Extra II 5",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            336,
+            339,
+            353
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-30",
+          "label": "RED · Extra II 6",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            373,
+            376,
+            393,
+            413
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-31",
+          "label": "RED · Extra II 7",
+          "groupTag": "RED (Female)",
+          "ssrServantIds": [
+            416,
+            426,
+            431,
+            441
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-32",
+          "label": "WHITE · Saber 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            160,
+            213,
+            270,
+            302
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-33",
+          "label": "WHITE · Saber 2",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            343,
+            402,
+            432,
+            456
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-34",
+          "label": "WHITE · Archer 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            12,
+            156,
+            272
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-35",
+          "label": "WHITE · Archer 2",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            375,
+            394,
+            427
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-36",
+          "label": "WHITE · Lancer 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            280,
+            329,
+            442
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-37",
+          "label": "WHITE · Rider 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            108,
+            205,
+            342,
+            397,
+            452
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-38",
+          "label": "WHITE · Caster & Assassin 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            150,
+            154,
+            371
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-39",
+          "label": "WHITE · Berserker 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            51,
+            161,
+            247
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-40",
+          "label": "WHITE · Extra I 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            96,
+            93,
+            173
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-41",
+          "label": "WHITE · Extra I 2",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            229,
+            303,
+            346,
+            409
+          ]
+        },
+        {
+          "poolId": "ny2028-pool-42",
+          "label": "WHITE · Extra II 1",
+          "groupTag": "WHITE (Male)",
+          "ssrServantIds": [
+            281,
+            297,
+            316,
+            369,
+            393
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2028-11th-anniv-lucky-bag",
+      "name": "11th Anniversary Lucky Bag Summoning Campaign",
+      "startsAt": "2028-07-04T04:00:00.000Z",
+      "endsAt": "2028-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "LUCKY_BAG",
+      "paidSqCost": 15,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "sourceUrl": "https://news.fate-go.jp/2026/08/11th_luckybag/",
+      "pools": [
+        {
+          "poolId": "anniv11-club-1",
+          "label": "Student Council",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            153,
+            309,
+            346,
+            409
+          ]
+        },
+        {
+          "poolId": "anniv11-club-2",
+          "label": "Discipline Committee",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            383,
+            418,
+            160
+          ]
+        },
+        {
+          "poolId": "anniv11-club-3",
+          "label": "Kendo Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            456,
+            453,
+            448
+          ]
+        },
+        {
+          "poolId": "anniv11-club-4",
+          "label": "Kyūdō Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            470,
+            440,
+            305
+          ]
+        },
+        {
+          "poolId": "anniv11-club-5",
+          "label": "Tennis Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            312,
+            150,
+            353
+          ]
+        },
+        {
+          "poolId": "anniv11-club-6",
+          "label": "Basketball Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            368,
+            355,
+            220
+          ]
+        },
+        {
+          "poolId": "anniv11-club-7",
+          "label": "Art Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            307,
+            198,
+            316
+          ]
+        },
+        {
+          "poolId": "anniv11-club-8",
+          "label": "Science Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            253,
+            462,
+            173
+          ]
+        },
+        {
+          "poolId": "anniv11-club-9",
+          "label": "Café Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            466,
+            427,
+            136,
+            471
+          ]
+        },
+        {
+          "poolId": "anniv11-club-10",
+          "label": "Mechanic Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            375,
+            314,
+            51
+          ]
+        },
+        {
+          "poolId": "anniv11-club-11",
+          "label": "Magic Research Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            467,
+            357,
+            324
+          ]
+        },
+        {
+          "poolId": "anniv11-club-12",
+          "label": "Going-Home Club",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            276,
+            438,
+            321
+          ]
+        },
+        {
+          "poolId": "anniv11-club-13",
+          "label": "Academy Staff",
+          "groupTag": "Chaldea Academy",
+          "ssrServantIds": [
+            442,
+            465,
+            441
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2028-11th-anniv-destiny-order-seven",
+      "name": "11th Anniversary Destiny Order Summon (Seven Classes)",
+      "startsAt": "2028-07-04T04:00:00.000Z",
+      "endsAt": "2028-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "DESTINY_ORDER",
+      "paidSqCost": 30,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "siblingGroupKey": "anniv-11-destiny-order",
+      "sourceUrl": "https://news.fate-go.jp/2026/08/11th_destiny_1/",
+      "pools": [
+        {
+          "poolId": "anniv11-do7-saber",
+          "label": "Saber",
+          "slotIndex": 1,
+          "allowedClasses": [
+            "Saber"
+          ],
+          "ssrServantIds": [
+            2,
+            8,
+            76,
+            278,
+            68,
+            90,
+            91,
+            153,
+            160,
+            213,
+            234,
+            270,
+            299,
+            302,
+            317,
+            337,
+            343,
+            384,
+            402,
+            432,
+            445,
+            456,
+            461,
+            466
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-archer",
+          "label": "Archer",
+          "slotIndex": 2,
+          "allowedClasses": [
+            "Archer"
+          ],
+          "ssrServantIds": [
+            60,
+            84,
+            212,
+            350,
+            77,
+            12,
+            129,
+            142,
+            156,
+            216,
+            272,
+            276,
+            375,
+            383,
+            394,
+            427,
+            450,
+            470
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-lancer",
+          "label": "Lancer",
+          "slotIndex": 3,
+          "allowedClasses": [
+            "Lancer"
+          ],
+          "ssrServantIds": [
+            85,
+            143,
+            232,
+            300,
+            119,
+            381,
+            70,
+            88,
+            128,
+            196,
+            280,
+            312,
+            329,
+            368,
+            433,
+            442,
+            457,
+            465
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-rider",
+          "label": "Rider",
+          "slotIndex": 4,
+          "allowedClasses": [
+            "Rider"
+          ],
+          "ssrServantIds": [
+            65,
+            118,
+            206,
+            274,
+            277,
+            296,
+            331,
+            99,
+            144,
+            108,
+            179,
+            205,
+            241,
+            253,
+            342,
+            349,
+            397,
+            406,
+            452
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-caster",
+          "label": "Caster",
+          "slotIndex": 5,
+          "allowedClasses": [
+            "Caster"
+          ],
+          "ssrServantIds": [
+            37,
+            62,
+            113,
+            169,
+            201,
+            127,
+            136,
+            150,
+            175,
+            215,
+            237,
+            284,
+            307,
+            327,
+            385,
+            415,
+            435,
+            462,
+            467
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-assassin",
+          "label": "Assassin",
+          "slotIndex": 6,
+          "allowedClasses": [
+            "Assassin"
+          ],
+          "ssrServantIds": [
+            75,
+            189,
+            380,
+            235,
+            86,
+            112,
+            139,
+            154,
+            199,
+            239,
+            314,
+            365,
+            371,
+            453
+          ]
+        },
+        {
+          "poolId": "anniv11-do7-berserker",
+          "label": "Berserker",
+          "slotIndex": 7,
+          "allowedClasses": [
+            "Berserker"
+          ],
+          "ssrServantIds": [
+            52,
+            97,
+            226,
+            306,
+            429,
+            98,
+            51,
+            114,
+            155,
+            161,
+            247,
+            261,
+            309,
+            355,
+            362,
+            386,
+            440
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2028-11th-anniv-destiny-order-extra",
+      "name": "11th Anniversary Destiny Order Summon (Extra Classes)",
+      "startsAt": "2028-07-04T04:00:00.000Z",
+      "endsAt": "2028-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "DESTINY_ORDER",
+      "paidSqCost": 30,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "siblingGroupKey": "anniv-11-destiny-order",
+      "sourceUrl": "https://news.fate-go.jp/2026/08/11th_destiny_2/",
+      "pools": [
+        {
+          "poolId": "anniv11-doex-ruler",
+          "label": "Ruler",
+          "slotIndex": 1,
+          "allowedClasses": [
+            "Ruler"
+          ],
+          "ssrServantIds": [
+            59,
+            93,
+            173,
+            229,
+            265,
+            292,
+            305,
+            346,
+            357,
+            374,
+            390,
+            400,
+            438
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-avenger",
+          "label": "Avenger",
+          "slotIndex": 2,
+          "allowedClasses": [
+            "Avenger"
+          ],
+          "ssrServantIds": [
+            370,
+            407,
+            96,
+            106,
+            250,
+            268,
+            303,
+            321,
+            403,
+            409,
+            469
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-moon-cancer",
+          "label": "Moon Cancer",
+          "slotIndex": 3,
+          "allowedClasses": [
+            "Moon Cancer"
+          ],
+          "ssrServantIds": [
+            244,
+            220,
+            285,
+            351,
+            418,
+            421,
+            448
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-alter-ego",
+          "label": "Alter Ego",
+          "slotIndex": 4,
+          "allowedClasses": [
+            "Alter Ego"
+          ],
+          "ssrServantIds": [
+            224,
+            163,
+            167,
+            209,
+            238,
+            297,
+            336,
+            339,
+            369,
+            376,
+            416,
+            426,
+            471
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-foreigner",
+          "label": "Foreigner",
+          "slotIndex": 5,
+          "allowedClasses": [
+            "Foreigner"
+          ],
+          "ssrServantIds": [
+            195,
+            198,
+            275,
+            281,
+            289,
+            295,
+            324,
+            334,
+            373,
+            393,
+            413
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-pretender",
+          "label": "Pretender",
+          "slotIndex": 6,
+          "allowedClasses": [
+            "Pretender"
+          ],
+          "ssrServantIds": [
+            437,
+            316,
+            353,
+            431,
+            441
+          ]
+        },
+        {
+          "poolId": "anniv11-doex-beast",
+          "label": "Beast",
+          "slotIndex": 7,
+          "allowedClasses": [
+            "Beast"
+          ],
+          "ssrServantIds": [
+            377,
+            417,
+            444
+          ]
+        }
+      ]
+    },
+    {
+      "campaignKey": "paid:na:2028-11th-anniv-beast-order",
+      "name": "11th Anniversary Beast Order Summon",
+      "startsAt": "2028-07-04T04:00:00.000Z",
+      "endsAt": "2028-07-14T03:59:59.000Z",
+      "status": "PROJECTED",
+      "sourceRegion": "JP",
+      "format": "LUCKY_BAG",
+      "paidSqCost": 30,
+      "maxSummons": 1,
+      "guaranteedSsrCount": 1,
+      "sourceUrl": "https://news.fate-go.jp/2026/08/11th_beast/",
+      "pools": [
+        {
+          "poolId": "anniv11-beast-order-pool",
+          "label": "Beast SSRs",
+          "ssrServantIds": [
+            377,
+            417,
+            444
+          ]
+        }
+      ]
+    }
+  ]
+}

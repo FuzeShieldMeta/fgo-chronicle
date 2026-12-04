@@ -70,6 +70,13 @@ enum ScheduleStatus {
   OFFICIAL
 }
 
+enum BannerFormat {
+  STANDARD
+  CE_POOL_INFO
+  LUCKY_BAG
+  DESTINY_ORDER
+}
+
 enum ScheduleTimePrecision {
   DATE_ONLY
   EXACT
@@ -508,6 +515,9 @@ model Banner {
   status            ScheduleStatus
   sourceUrl         String?
   sourceRegion      String
+  format            BannerFormat           @default(STANDARD)
+  paidSqCost        Int?
+  siblingGroupKey   String?
   hidden            Boolean                @default(false)
   family            EventFamily?           @relation(fields: [familyId], references: [id], onDelete: SetNull)
   featured          BannerServant[]
@@ -624,6 +634,9 @@ model SummonLineup {
   endsAt         DateTime?
   evidenceUrl    String
   sourceRegion   String
+  groupTag       String?
+  slotIndex      Int?
+  sortOrder      Int                   @default(0)
   lastVerifiedAt DateTime?
   banner         Banner                @relation(fields: [bannerId], references: [id], onDelete: Cascade)
   featured       SummonLineupServant[]
