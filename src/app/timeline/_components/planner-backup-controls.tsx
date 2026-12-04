@@ -78,6 +78,14 @@ export function PlannerBackupControls({
   const pendingRewardOverrideCount = pending
     ? Object.keys(pending.rewardPreferences.includedByRewardId).length
     : 0;
+  const pendingGssrRatingCount = pending
+    ? Object.keys(pending.gssrRatings).length
+    : 0;
+  const pendingDestinyLineupCount = pending
+    ? Object.values(pending.destinyOrderPicks).filter(
+        (picks) => Object.keys(picks).length > 0,
+      ).length
+    : 0;
 
   return (
     <div className="timeline-backup-actions">
@@ -113,7 +121,11 @@ export function PlannerBackupControls({
             {pendingRewardOverrideCount} reward{" "}
             {pendingRewardOverrideCount === 1 ? "override" : "overrides"}, and{" "}
             {pending.wishlist.length} wishlist{" "}
-            {pending.wishlist.length === 1 ? "item" : "items"}.
+            {pending.wishlist.length === 1 ? "item" : "items"}
+            {pendingGssrRatingCount > 0 || pendingDestinyLineupCount > 0
+              ? `, ${pendingGssrRatingCount} GSSR ${pendingGssrRatingCount === 1 ? "rating" : "ratings"}, and ${pendingDestinyLineupCount} Destiny Order ${pendingDestinyLineupCount === 1 ? "lineup" : "lineups"}`
+              : ""}
+            .
           </p>
           {pending.profile ? (
             <p className="summon-helper-text">

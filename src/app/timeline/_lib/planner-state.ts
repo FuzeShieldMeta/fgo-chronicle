@@ -14,6 +14,12 @@ import {
   type SummonSession,
 } from "~/app/timeline/_lib/summon-session";
 import {
+  destinyOrderPicksMapSchema,
+  gssrRatingsSchema,
+  type DestinyOrderPicksMap,
+  type GssrRatingsMap,
+} from "~/app/timeline/_lib/paid-planner-state";
+import {
   wishlistItemSchema,
   type WishlistItem,
 } from "~/app/timeline/_lib/wishlist";
@@ -24,6 +30,8 @@ export const plannerStatePayloadSchema = z.object({
   rewardPreferences: rewardPreferencesSchema,
   summonSessions: z.array(summonSessionSchema),
   wishlist: z.array(wishlistItemSchema).default([]),
+  gssrRatings: gssrRatingsSchema.default({}),
+  destinyOrderPicks: destinyOrderPicksMapSchema.default({}),
 });
 
 export type PlannerStatePayload = z.infer<typeof plannerStatePayloadSchema>;
@@ -51,11 +59,15 @@ export function createPlannerStatePayload({
   rewardPreferences,
   summonSessions,
   wishlist = [],
+  gssrRatings = {},
+  destinyOrderPicks = {},
 }: {
   profile: PlayerForecastProfile | null;
   rewardPreferences: RewardPreferences;
   summonSessions: SummonSession[];
   wishlist?: WishlistItem[];
+  gssrRatings?: GssrRatingsMap;
+  destinyOrderPicks?: DestinyOrderPicksMap;
 }): PlannerStatePayload {
   return plannerStatePayloadSchema.parse({
     version: 1,
@@ -63,6 +75,8 @@ export function createPlannerStatePayload({
     rewardPreferences,
     summonSessions,
     wishlist,
+    gssrRatings,
+    destinyOrderPicks,
   });
 }
 
@@ -73,6 +87,8 @@ export function createEmptyPlannerStatePayload(): PlannerStatePayload {
     rewardPreferences: createRewardPreferences(),
     summonSessions: [],
     wishlist: [],
+    gssrRatings: {},
+    destinyOrderPicks: {},
   };
 }
 
@@ -81,7 +97,11 @@ export function hasMeaningfulPlannerData(payload: PlannerStatePayloadInput) {
     payload.profile !== null ||
     Object.keys(payload.rewardPreferences.includedByRewardId).length > 0 ||
     payload.summonSessions.length > 0 ||
-    (payload.wishlist?.length ?? 0) > 0
+    (payload.wishlist?.length ?? 0) > 0 ||
+    Object.keys(payload.gssrRatings ?? {}).length > 0 ||
+    Object.values(payload.destinyOrderPicks ?? {}).some(
+      (picks) => Object.keys(picks).length > 0,
+    )
   );
 }
 
