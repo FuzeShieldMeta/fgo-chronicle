@@ -1,3 +1,4 @@
+import type { BannerFormat } from "./banner-format";
 import { servantSearchAliases } from "./servant-search-aliases";
 
 export const timelineSearchLimits = {
@@ -19,6 +20,14 @@ export type TimelineSearchEntry = {
   startsAtPrecision: "EXACT" | "DATE_ONLY";
   endsAtPrecision: "EXACT" | "DATE_ONLY" | null;
   status: "OFFICIAL" | "CURATED" | "PROJECTED";
+  format?: BannerFormat;
+  paidSqCost?: number | null;
+  paidPools?: readonly {
+    id: string;
+    label: string;
+    slotIndex: number | null;
+    servantIds: readonly number[];
+  }[];
   servants: {
     id: number;
     name: string;

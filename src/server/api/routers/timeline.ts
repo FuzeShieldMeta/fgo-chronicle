@@ -13,6 +13,10 @@ import {
   verifiedBannerCampaign,
   weeklyJpCampaignLabel,
 } from "~/server/services/banner-campaign";
+import {
+  isPaidBannerFormat,
+  type BannerFormat,
+} from "~/shared/banner-format";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import superjson from "superjson";
@@ -211,11 +215,34 @@ const bannerSelect = {
     select: {
       id: true,
       sourceKey: true,
+      name: true,
+      groupTag: true,
+      slotIndex: true,
+      sortOrder: true,
       startsAt: true,
       endsAt: true,
-      featured: { select: { servantId: true } },
+      featured: {
+        select: {
+          servantId: true,
+          servant: {
+            select: {
+              id: true,
+              name: true,
+              rarity: true,
+              className: true,
+              faceId: true,
+              thumbnailPath: true,
+              atlasNaAvailable: true,
+            },
+          },
+        },
+        orderBy: { servantId: "asc" },
+      },
     },
-    orderBy: { startsAt: "asc" },
+    orderBy: [
+      { sortOrder: "asc" },
+      { startsAt: "asc" },
+    ] as Prisma.SummonLineupOrderByWithRelationInput[],
   },
   dateOverlay: publicBannerDateOverlaySelect,
   id: true,
@@ -227,6 +254,9 @@ const bannerSelect = {
   status: true,
   sourceUrl: true,
   sourceRegion: true,
+  format: true,
+  paidSqCost: true,
+  siblingGroupKey: true,
   updatedAt: true,
   family: { select: familySelect },
 } as const;
@@ -808,6 +838,9 @@ async function queryTimelineList(
           lineupOffset,
           usesPublisherLineups,
           campaignKey,
+          format,
+          paidSqCost,
+          siblingGroupKey,
           ...banner
         }) => {
           const featuredServants = (featured ?? []).map(({ servant }) =>
@@ -822,9 +855,28 @@ async function queryTimelineList(
               : null,
             servantIds: lineup.featured.map(({ servantId }) => servantId),
           }));
+          const paidPools = isPaidBannerFormat(format)
+            ? (summonLineups ?? []).map((lineup) => ({
+                id: lineup.id,
+                sourceKey: lineup.sourceKey,
+                label: lineup.name,
+                groupTag: lineup.groupTag ?? null,
+                slotIndex: lineup.slotIndex ?? null,
+                sortOrder: lineup.sortOrder ?? 0,
+                servants: lineup.featured.map(({ servant }) =>
+                  withServantThumbnail(servant),
+                ),
+              }))
+            : undefined;
           const base = {
             ...banner,
             name,
+            ...(format !== "STANDARD"
+              ? { format: format as BannerFormat }
+              : {}),
+            ...(paidSqCost != null ? { paidSqCost } : {}),
+            ...(siblingGroupKey ? { siblingGroupKey } : {}),
+            ...(paidPools ? { paidPools } : {}),
             campaignName: banner.campaignName
               ? projectedScheduleTitle(banner.campaignName, banner)
               : null,
@@ -978,7 +1030,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v11"],
+  ["timeline-list-v12"],
   publicTimelineCacheOptions,
 );
 
@@ -994,7 +1046,7 @@ const cachedTimelineWindowPayload = unstable_cache(
     gzipSync(superjson.stringify(await queryTimelineWindow(db, input)), {
       level: 4,
     }).toString("base64"),
-  ["timeline-window-v14-compressed"],
+  ["timeline-window-v15-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -1133,6 +1185,21 @@ const cachedSearchIndex = unstable_cache(
       name: entry.name,
       ...(entry.kind === "BANNER"
         ? {
+            ...(isPaidBannerFormat(entry.format)
+              ? {
+                  format: entry.format,
+                  paidSqCost: entry.paidSqCost ?? null,
+                  paidPools:
+                    "paidPools" in entry && entry.paidPools
+                      ? entry.paidPools.map((pool) => ({
+                          id: pool.id,
+                          label: pool.label,
+                          slotIndex: pool.slotIndex,
+                          servantIds: pool.servants.map((servant) => servant.id),
+                        }))
+                      : undefined,
+                }
+              : {}),
             alternativeNames: [
               entry.campaignName,
               entry.originalBannerName,
@@ -1161,7 +1228,7 @@ const cachedSearchIndex = unstable_cache(
     }));
     return superjson.stringify(index);
   },
-  ["timeline-search-v7"],
+  ["timeline-search-v8"],
   publicTimelineCacheOptions,
 );
 
