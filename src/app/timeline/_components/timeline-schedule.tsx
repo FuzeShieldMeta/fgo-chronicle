@@ -1,4 +1,5 @@
 "use client";
+import { isStandardPlannableBanner } from "~/shared/banner-format";
 import {
   campaignContainsEntry,
   findNextAvailablePickupForServant,
@@ -42,6 +43,14 @@ import { forecastPullBudget } from "../_lib/summon-cost";
 import type { TimelineSearchState } from "./timeline-search-details";
 import { useRewardChoiceDetails } from "./use-reward-choice-details";
 import { buildPlannerChangeMarkers } from "../_lib/planner-change-markers";
+import {
+  loadAllDestinyOrderPicks,
+  loadGssrRatings,
+  saveAllDestinyOrderPicks,
+  saveGssrRatings,
+  type DestinyOrderPicksMap,
+  type GssrRatingsMap,
+} from "../_lib/paid-planner-state";
 import {
   loadWishlist,
   saveWishlist,
@@ -258,9 +267,31 @@ function TimelineScheduleContent({
   const [rewardStorageError, setRewardStorageError] = useState(false);
   const [summonSessions, setSummonSessions] = useState<SummonSession[]>([]);
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [gssrRatings, setGssrRatings] = useState<GssrRatingsMap>({});
+  const [destinyOrderPicks, setDestinyOrderPicks] =
+    useState<DestinyOrderPicksMap>({});
   const wishlistByKey = useMemo(
     () => new Map(wishlist.map((item) => [item.key, item.tier])),
     [wishlist],
+  );
+  const handleChangeGssrRatings = useCallback((next: GssrRatingsMap) => {
+    setGssrRatings(next);
+    saveGssrRatings(next, window.localStorage);
+  }, []);
+  const handleChangeDestinyOrderPicks = useCallback(
+    (campaignKey: string, picks: Record<string, number>) => {
+      setDestinyOrderPicks((current) => {
+        const next = { ...current };
+        if (Object.keys(picks).length === 0) {
+          delete next[campaignKey];
+        } else {
+          next[campaignKey] = picks;
+        }
+        saveAllDestinyOrderPicks(next, window.localStorage);
+        return next;
+      });
+    },
+    [],
   );
   const handleSetWishlistTier = useCallback(
     (item: Omit<WishlistItem, "tier">, tier: WishlistTier | null) => {
@@ -347,8 +378,17 @@ function TimelineScheduleContent({
         rewardPreferences,
         summonSessions,
         wishlist,
+        gssrRatings,
+        destinyOrderPicks,
       }),
-    [playerProfile, rewardPreferences, summonSessions, wishlist],
+    [
+      destinyOrderPicks,
+      gssrRatings,
+      playerProfile,
+      rewardPreferences,
+      summonSessions,
+      wishlist,
+    ],
   );
   const plannerSync = usePlannerStateSync({
     userId: user?.id ?? null,
@@ -569,6 +609,8 @@ function TimelineScheduleContent({
       setSummonSessions(loadedSessions.sessions);
       setSummonStorageWarning(loadedSessions.warnings[0] ?? null);
       setWishlist(loadWishlist(window.localStorage));
+      setGssrRatings(loadGssrRatings(window.localStorage));
+      setDestinyOrderPicks(loadAllDestinyOrderPicks(window.localStorage));
     } catch {
       setRewardStorageError(true);
     } finally {
@@ -1105,7 +1147,13 @@ function TimelineScheduleContent({
   );
 
   const pullEstimateForEntry = useCallback(
-    (entry: Pick<TimelineSearchEntry, "startsAt" | "startsAtPrecision">) => {
+    (
+      entry: Pick<
+        TimelineSearchEntry,
+        "startsAt" | "startsAtPrecision" | "format"
+      >,
+    ) => {
+      if (!isStandardPlannableBanner(entry.format)) return undefined;
       const starts = calendarDayKey(
         entry.startsAt,
         entry.startsAtPrecision,
@@ -1165,6 +1213,8 @@ function TimelineScheduleContent({
     setRewardPreferences(payload.rewardPreferences);
     setSummonSessions(payload.summonSessions);
     setWishlist(payload.wishlist);
+    setGssrRatings(payload.gssrRatings);
+    setDestinyOrderPicks(payload.destinyOrderPicks);
     setSummonStorageWarning(null);
     try {
       if (payload.profile) {
@@ -1175,6 +1225,8 @@ function TimelineScheduleContent({
       saveRewardPreferences(window.localStorage, payload.rewardPreferences);
       saveSummonSessions(window.localStorage, payload.summonSessions);
       saveWishlist(window.localStorage, payload.wishlist);
+      saveGssrRatings(payload.gssrRatings, window.localStorage);
+      saveAllDestinyOrderPicks(payload.destinyOrderPicks, window.localStorage);
       setRewardStorageError(false);
     } catch {
       setRewardStorageError(true);
@@ -1543,7 +1595,12 @@ function TimelineScheduleContent({
     () =>
       selectedDay
         ? entries.flatMap((entry) => {
-          if (entry.kind !== "BANNER" || entry.campaignAggregate) return [];
+          if (
+            entry.kind !== "BANNER" ||
+            entry.campaignAggregate ||
+            !isStandardPlannableBanner(entry.format)
+          )
+            return [];
           const { start, end } = pickupDayRange(entry, calendar.timeZone);
           return selectedDay >= start && selectedDay <= end
             ? [
@@ -2258,6 +2315,10 @@ function TimelineScheduleContent({
           wishlist={wishlist}
           onSetWishlistTier={handleSetWishlistTier}
           onRemoveWishlistItem={handleRemoveWishlistItem}
+          gssrRatings={gssrRatings}
+          onChangeGssrRatings={handleChangeGssrRatings}
+          destinyOrderPicks={destinyOrderPicks}
+          onChangeDestinyOrderPicks={handleChangeDestinyOrderPicks}
           onOpenWishlistItem={async (item) => {
             await navigateToEntry({
               key: item.key,
@@ -2350,6 +2411,7 @@ function TimelineScheduleContent({
           onCloseIncomeCell={() => setSelectedIncomeKey(null)}
           selectedCampaignEntry={selectedCampaignEntry}
           selectedKey={selectedKey}
+          onSelectSiblingKey={(key) => setSelectedKey(key)}
           onPreviewAvailability={setAvailabilityPreview}
           onPlanPickup={openPickupPlan}
           selectedEntry={selectedEntry}

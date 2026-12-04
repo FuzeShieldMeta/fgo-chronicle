@@ -6009,3 +6009,365 @@ a.timeline-pickup-servant-link:hover {
 .timeline-wishlist-tier-badge[data-tier="MAYBE"] {
   color: var(--md-primary);
 }
+
+/* Paid SQ (Lucky Bag / GSSR, Destiny Order & Beast Order) */
+.paid-sibling-switcher {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-block-end: 10px;
+  border: 1px solid var(--md-primary);
+  border-radius: var(--md-control-radius);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-size: var(--timeline-type-dense);
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paid-sibling-switcher:hover {
+  filter: brightness(0.97);
+}
+
+.paid-cost-strip {
+  padding: 10px 12px;
+  margin-block-end: 12px;
+  border: 1px solid color-mix(in srgb, var(--md-summon) 35%, transparent);
+  border-radius: 2px;
+  background: var(--md-surface-low);
+}
+
+.paid-cost-strip strong {
+  display: block;
+  color: var(--md-on-surface);
+  font-size: var(--timeline-type-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.paid-cost-strip p {
+  margin: 4px 0 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+}
+
+.paid-subtabs {
+  display: flex;
+  gap: 4px;
+  margin-block-end: 12px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.paid-subtabs button {
+  appearance: none;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-label);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.paid-subtabs button[aria-selected="true"] {
+  border-bottom-color: var(--md-primary);
+  color: var(--md-primary);
+}
+
+.paid-filter-bar {
+  display: flex;
+  gap: 8px;
+  margin-block-end: 10px;
+}
+
+.paid-filter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: var(--timeline-type-label);
+}
+
+.paid-filter-bar select {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: var(--timeline-type-dense);
+}
+
+.paid-pool-list {
+  display: grid;
+  gap: 10px;
+}
+
+.paid-pool-card {
+  padding: 10px 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface-low);
+}
+
+.paid-pool-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-block-end: 8px;
+  cursor: pointer;
+}
+
+.paid-pool-header strong {
+  color: var(--md-on-surface);
+  font-size: var(--timeline-type-label);
+  font-weight: 700;
+}
+
+.paid-pool-header span {
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.paid-portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+}
+
+.paid-portrait-tile,
+.paid-portrait-button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.paid-portrait-tile span,
+.paid-portrait-button span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.paid-portrait-tile[data-matched="true"],
+.paid-portrait-button[data-matched="true"] {
+  border-color: var(--md-summon);
+  background: var(--md-summon-container);
+}
+
+.paid-portrait-button[data-rating="want"] {
+  border-color: var(--md-positive);
+  background: color-mix(in srgb, var(--md-positive) 14%, transparent);
+}
+
+.paid-portrait-button[data-rating="okay"] {
+  border-color: var(--md-outline);
+  background: var(--md-surface-high);
+}
+
+.paid-portrait-button[data-rating="skip"] {
+  border-color: var(--md-error);
+  opacity: 0.55;
+}
+
+.paid-portrait-button[data-selected="true"] {
+  border-color: var(--md-primary);
+  background: var(--md-primary-container);
+}
+
+.paid-evaluate-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 10px;
+}
+
+.paid-evaluate-header p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+}
+
+.paid-eval-bar {
+  display: flex;
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--md-surface-high);
+}
+
+.paid-eval-bar-want {
+  background: var(--md-positive);
+}
+
+.paid-eval-bar-okay {
+  background: var(--md-outline);
+}
+
+.paid-eval-bar-skip {
+  background: var(--md-error);
+}
+
+.paid-eval-readout {
+  margin: 6px 0 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.paid-destiny-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-block-end: 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface-low);
+  font-size: var(--timeline-type-dense);
+  font-variant-numeric: tabular-nums;
+}
+
+.paid-destiny-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.paid-destiny-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.paid-destiny-slot {
+  position: relative;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface-low);
+}
+
+.paid-destiny-slot[data-filled="true"] {
+  border-color: var(--md-summon);
+}
+
+.paid-destiny-slot[data-active="true"] {
+  border-color: var(--md-primary);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
+.paid-destiny-slot-button {
+  appearance: none;
+  display: flex;
+  width: 100%;
+  min-height: 92px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface);
+  font: inherit;
+  cursor: pointer;
+}
+
+.paid-destiny-slot-label {
+  color: var(--md-on-surface-variant);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.paid-destiny-slot-picked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.paid-destiny-slot-picked strong {
+  font-size: var(--timeline-type-micro);
+  text-align: center;
+}
+
+.paid-destiny-slot-empty {
+  color: var(--md-primary);
+  font-size: var(--timeline-type-micro);
+  font-weight: 600;
+}
+
+.paid-destiny-slot-clear {
+  appearance: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--md-surface-high);
+  color: var(--md-on-surface);
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.paid-slot-picker {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--md-primary);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+}
+
+.paid-slot-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+
+.paid-slot-picker-header h4 {
+  margin: 0;
+  font-size: var(--timeline-type-label);
+}
+
+.paid-search-summary {
+  color: var(--md-summon);
+}

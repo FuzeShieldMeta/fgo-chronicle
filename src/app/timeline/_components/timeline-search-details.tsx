@@ -10,6 +10,11 @@ import {
   type SetStateAction,
 } from "react";
 import { api } from "~/trpc/react";
+import {
+  defaultPaidSqCost,
+  formatPoolOddsPercent,
+  isPaidBannerFormat,
+} from "~/shared/banner-format";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
   timelineSearchLimits,
@@ -125,6 +130,33 @@ export function TimelineSearchResult({
   const remaining = matching.length ? others : others.slice(preview.length);
   const primaryServantId = matching[0]?.id ?? entry.servants[0]?.id;
   const availability = formatSearchAvailabilityInfo(entry, now, timeZone);
+  const isPaid = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
+  const paidSearchSummary = (() => {
+    if (!isPaid) return null;
+    const cost = entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15;
+    const pools = entry.paidPools ?? [];
+    const matchedPool =
+      primaryServantId !== undefined
+        ? pools.find((pool) => pool.servantIds.includes(primaryServantId))
+        : undefined;
+    if (entry.format === "DESTINY_ORDER") {
+      const k = pools.length;
+      const odds = k > 0 ? formatPoolOddsPercent(k) : null;
+      if (matchedPool && k > 0) {
+        return `Paid SQ (${cost}) · ${matchedPool.label} slot (1 in ${k} · ${odds})`;
+      }
+      return k > 0
+        ? `Paid SQ (${cost}) · Pick ${k} SSRs (${odds} each)`
+        : `Paid SQ (${cost}) · Destiny Order`;
+    }
+    if (matchedPool) {
+      const n = matchedPool.servantIds.length;
+      return `Paid SQ (${cost}) · ${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
+    }
+    return pools.length > 0
+      ? `Paid SQ (${cost}) · ${pools.length} ${pools.length === 1 ? "pool" : "pools"}`
+      : `Paid SQ (${cost}) · Lucky Bag`;
+  })();
   return (
     <li className="timeline-search-result-row">
       <button
@@ -170,7 +202,11 @@ export function TimelineSearchResult({
             ? ` – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`
             : ""}
         </span>
-        {pullEstimate ? (
+        {paidSearchSummary ? (
+          <span className="timeline-pull-estimate paid-search-summary">
+            <strong>{paidSearchSummary}</strong>
+          </span>
+        ) : pullEstimate ? (
           <span className="timeline-pull-estimate">
             <PullEstimateFormatted text={pullEstimate} />
           </span>
@@ -179,14 +215,28 @@ export function TimelineSearchResult({
           <SearchServants servants={preview} matching={matching.length > 0} />
         ) : null}
       </button>
-      {entry.kind === "BANNER" && (rerunLabel || onPlan) ? (
+      {entry.kind === "BANNER" && (rerunLabel || onPlan || isPaid) ? (
         <div className="timeline-search-card-footer">
-          {rerunLabel ? (
+          {rerunLabel && !isPaid ? (
             <span className="timeline-rerun-pill">{rerunLabel}</span>
+          ) : isPaid ? (
+            <span className="timeline-schedule-badge" data-badge="Paid SQ">
+              Paid SQ
+            </span>
           ) : (
             <span />
           )}
-          {onPlan ? (
+          {isPaid ? (
+            <button
+              type="button"
+              className="timeline-tonal-button timeline-search-plan-button"
+              disabled={disabled}
+              onClick={onSelect}
+              aria-label={`View ${entry.format === "DESTINY_ORDER" ? "slots" : "pool"} for ${entry.name}`}
+            >
+              {entry.format === "DESTINY_ORDER" ? "View slots" : "View pool"}
+            </button>
+          ) : onPlan ? (
             <button
               type="button"
               className="timeline-primary-button timeline-search-plan-button"

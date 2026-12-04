@@ -30,8 +30,14 @@ import {
 import type { RewardPreferences } from "../_lib/reward-preferences";
 import { formatCalendarDay } from "../_lib/schedule-date";
 import type { SummonSession } from "../_lib/summon-session";
+import type {
+  DestinyOrderPicksMap,
+  GssrRatingsMap,
+} from "../_lib/paid-planner-state";
 import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
+import { isPaidBannerFormat } from "~/shared/banner-format";
 import { BannerCampaignDetails } from "./banner-campaign-details";
+import { PaidCampaignDetails } from "./paid-campaign-details";
 import { PlannerBackupControls } from "./planner-backup-controls";
 import { PlannerChangesDetails } from "./planner-changes-details";
 import { PlayerForecastPanel } from "./player-forecast-panel";
@@ -209,6 +215,14 @@ export interface TimelineSidebarProps {
   onCloseIncomeCell: () => void;
   selectedCampaignEntry: (CampaignEntry & { kind: "BANNER" }) | null;
   selectedKey: string | null;
+  onSelectSiblingKey?: (key: string) => void;
+  gssrRatings?: GssrRatingsMap;
+  onChangeGssrRatings?: (next: GssrRatingsMap) => void;
+  destinyOrderPicks?: DestinyOrderPicksMap;
+  onChangeDestinyOrderPicks?: (
+    campaignKey: string,
+    picks: Record<string, number>,
+  ) => void;
   onPreviewAvailability: (preview: CampaignAvailabilityPreview | null) => void;
   onPlanPickup: (pickup: CampaignPickup, servantId?: number) => Promise<boolean>;
   selectedEntry: TimelineEntry | null;
@@ -312,6 +326,11 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onCloseIncomeCell,
   selectedCampaignEntry,
   selectedKey,
+  onSelectSiblingKey,
+  gssrRatings,
+  onChangeGssrRatings,
+  destinyOrderPicks,
+  onChangeDestinyOrderPicks,
   onPreviewAvailability,
   onPlanPickup,
   selectedEntry,
@@ -543,6 +562,65 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onOpenProfile={onOpenProfileFromIncome}
           onClose={onCloseIncomeCell}
           onBack={onReturnToPreviousSidebar}
+        />
+      ) : selectedCampaignEntry &&
+        isPaidBannerFormat(selectedCampaignEntry.format) ? (
+        <PaidCampaignDetails
+          key={selectedKey}
+          entry={selectedCampaignEntry}
+          searchQuery={
+            searchResultKey === selectedKey ? searchState.query : undefined
+          }
+          timeZone={timeZone}
+          today={today}
+          siblingCampaign={
+            selectedCampaignEntry.siblingGroupKey
+              ? (() => {
+                  const sibling = entries.find(
+                    (candidate) =>
+                      candidate.kind === "BANNER" &&
+                      candidate.key !== selectedCampaignEntry.key &&
+                      candidate.siblingGroupKey ===
+                        selectedCampaignEntry.siblingGroupKey,
+                  );
+                  return sibling
+                    ? { key: sibling.key, name: sibling.name }
+                    : null;
+                })()
+              : null
+          }
+          onSelectSibling={onSelectSiblingKey}
+          gssrRatings={gssrRatings}
+          onChangeGssrRatings={onChangeGssrRatings}
+          destinyOrderPicks={
+            destinyOrderPicks?.[
+              selectedCampaignEntry.campaignKey ?? selectedCampaignEntry.key
+            ]
+          }
+          onChangeDestinyOrderPicks={onChangeDestinyOrderPicks}
+          wishlistTier={
+            wishlist?.find((item) => item.key === selectedCampaignEntry.key)
+              ?.tier ?? null
+          }
+          onSetWishlistTier={
+            onSetWishlistTier
+              ? (tier) =>
+                  onSetWishlistTier(
+                    {
+                      key: selectedCampaignEntry.key,
+                      name: selectedCampaignEntry.name,
+                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                    },
+                    tier,
+                  )
+              : undefined
+          }
+          onClose={onClose}
+          onBack={
+            searchResultKey === selectedKey
+              ? onReturnToSearchFromEntry
+              : undefined
+          }
         />
       ) : selectedCampaignEntry ? (
         <BannerCampaignDetails

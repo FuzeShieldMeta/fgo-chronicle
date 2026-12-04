@@ -8,6 +8,12 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import {
+  defaultPaidSqCost,
+  formatPoolOddsPercent,
+  isPaidBannerFormat,
+  isStandardPlannableBanner,
+} from "~/shared/banner-format";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import type { RouterOutputs } from "~/trpc/react";
@@ -155,6 +161,17 @@ const Rail = memo(function Rail({
     failedArtworkUrl,
   );
   const badges = getScheduleBadges(entry);
+  const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
+  const paidPoolCount =
+    entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
+      ? entry.paidPools.length
+      : 0;
+  const paidTooltipLine =
+    paidBanner && entry.kind === "BANNER"
+      ? entry.format === "DESTINY_ORDER"
+        ? `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30} Paid SQ${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
+        : `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15} Paid SQ${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
+      : null;
   const farmingKind =
     badges.includes("Lotto") && badges.includes("Raid")
       ? "both"
@@ -190,6 +207,7 @@ const Rail = memo(function Rail({
         data-timeline-tooltip={[
           entry.name,
           `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
+          ...(paidTooltipLine ? [paidTooltipLine] : []),
           `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
         ].join("\n")}
         onClick={() => onSelect(entry)}
@@ -290,6 +308,7 @@ const Rail = memo(function Rail({
       <span className="timeline-rail-end" aria-hidden="true" />
       {onPlan &&
       entry.kind === "BANNER" &&
+      isStandardPlannableBanner(entry.format) &&
       !entry.campaignAggregate &&
       railWidth >=
         timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
