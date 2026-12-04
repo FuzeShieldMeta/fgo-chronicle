@@ -82,16 +82,9 @@ async function main() {
           }
 
           await tx.summonLineup.deleteMany({ where: { bannerId: banner.id } });
-          for (let index = 0; index < campaign.pools.length; index++) {
-            const pool = campaign.pools[index];
-            const poolServantIds = [
-              ...new Set([
-                ...pool.ssrServantIds,
-                ...(pool.srServantIds ?? []),
-              ]),
-            ].filter((id) => existingServants.has(id));
-            const lineup = await tx.summonLineup.create({
-              data: {
+          if (campaign.pools.length > 0) {
+            const createdLineups = await tx.summonLineup.createManyAndReturn({
+              data: campaign.pools.map((pool, index) => ({
                 sourceKey: `${campaign.campaignKey}:pool:${pool.poolId}`,
                 bannerId: banner.id,
                 name: pool.label,
@@ -102,20 +95,42 @@ async function main() {
                 endsAt,
                 evidenceUrl: campaign.sourceUrl,
                 sourceRegion: campaign.sourceRegion,
-              },
+              })),
+              select: { id: true, sourceKey: true },
             });
-            if (poolServantIds.length > 0) {
-              await tx.summonLineupServant.createMany({
-                data: poolServantIds.map((servantId) => ({
-                  lineupId: lineup.id,
+            const lineupIdBySourceKey = new Map(
+              createdLineups.map((l) => [l.sourceKey, l.id]),
+            );
+            const lineupServants = [];
+            for (const pool of campaign.pools) {
+              const lineupId = lineupIdBySourceKey.get(
+                `${campaign.campaignKey}:pool:${pool.poolId}`,
+              );
+              if (!lineupId) continue;
+              const poolServantIds = [
+                ...new Set([
+                  ...pool.ssrServantIds,
+                  ...(pool.srServantIds ?? []),
+                ]),
+              ].filter((id) => existingServants.has(id));
+              for (const servantId of poolServantIds) {
+                lineupServants.push({
+                  lineupId,
                   servantId,
                   soloRateUp: false,
-                })),
+                });
+              }
+            }
+            if (lineupServants.length > 0) {
+              await tx.summonLineupServant.createMany({
+                data: lineupServants,
                 skipDuplicates: true,
               });
             }
           }
-        });
+        },
+        { timeout: 60000, maxWait: 20000 },
+      );
       }
 
       createdOrUpdated++;
