@@ -1,10 +1,14 @@
 const japaneseScript =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const seasonalTitle =
-  /\b(?:new year|christmas|summer|halloween|anniversary)\b/iu;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1_000;
+const STANDALONE_YEAR_PATTERN = /(?<![\d\-–—~])(20\d{2})(?![\d\-–—~])/gu;
 
 export function hasJapaneseScheduleTitle(title: string) {
   return japaneseScript.test(title);
+}
+
+function jstYear(date: Date): number {
+  return new Date(date.getTime() + JST_OFFSET_MS).getUTCFullYear();
 }
 
 export function projectedScheduleTitle(
@@ -19,15 +23,29 @@ export function projectedScheduleTitle(
   if (
     entry.status !== "PROJECTED" ||
     !["JP", "JP_PROJECTED"].includes(entry.sourceRegion) ||
-    !entry.startsAt ||
-    !seasonalTitle.test(title)
-  )
+    !entry.startsAt
+  ) {
     return title;
-  const projectedYear = entry.startsAt.getUTCFullYear();
-  const sourceYear =
-    entry.sourceStartsAt?.getUTCFullYear() ?? projectedYear - 2;
-  return title.replace(
-    new RegExp(`\\b${sourceYear}\\b`, "u"),
-    String(projectedYear),
-  );
+  }
+
+  const projectedYear = jstYear(entry.startsAt);
+  const sourceDate = entry.sourceStartsAt ?? entry.startsAt;
+  const sourceJst = new Date(sourceDate.getTime() + JST_OFFSET_MS);
+  const sourceYear = entry.sourceStartsAt
+    ? sourceJst.getUTCFullYear()
+    : projectedYear - 2;
+  const sourceMonth = sourceJst.getUTCMonth();
+  const yearOffset = projectedYear - sourceYear;
+  if (yearOffset <= 0) return title;
+
+  return title.replace(STANDALONE_YEAR_PATTERN, (match, yearText: string) => {
+    const year = Number(yearText);
+    if (
+      year === sourceYear ||
+      (sourceMonth === 11 && year === sourceYear + 1)
+    ) {
+      return String(year + yearOffset);
+    }
+    return match;
+  });
 }
