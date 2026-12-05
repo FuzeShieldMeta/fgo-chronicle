@@ -1,22 +1,23 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   defaultPaidSqCost,
   formatPoolOddsPercent,
   nextGssrRating,
   rankLuckyBagPools,
   type BannerFormat,
+  type GssrServantRating,
 } from "~/shared/banner-format";
 import {
+  normaliseServantClassName,
   servantAtlasUrl,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import { servantMatchesSearch } from "~/shared/timeline-search";
 import {
-  formatScheduleDate,
-  formatScheduleDayAvailability,
   formatScheduleDayRange,
   scheduleStatusNames as statusNames,
 } from "../_lib/schedule-date";
@@ -27,7 +28,10 @@ import {
   saveGssrRatings,
   type GssrRatingsMap,
 } from "../_lib/paid-planner-state";
-import { exportDestinyOrderPng } from "../_lib/destiny-order-export";
+import {
+  destinyOrderExportFilename,
+  exportDestinyOrderPng,
+} from "../_lib/destiny-order-export";
 import type { WishlistTier } from "../_lib/wishlist";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
@@ -35,15 +39,19 @@ import { TimelinePanelHeader } from "./timeline-panel-header";
 
 function matchesServant(servant: FeaturedServant, q: string) {
   if (!q) return false;
+  const className = normaliseServantClassName(servant.className);
   return (
-    servantMatchesSearch(
-      { ...servant, className: servant.className ?? "" },
-      q,
-    ) ||
+    servantMatchesSearch({ ...servant, className }, q) ||
     servant.name.toLowerCase().includes(q.toLowerCase()) ||
-    (servant.className?.toLowerCase().includes(q.toLowerCase()) ?? false)
+    className.toLowerCase().includes(q.toLowerCase())
   );
 }
+
+const RATING_LABELS: Record<GssrServantRating, string> = {
+  want: "Want",
+  okay: "Okay",
+  skip: "Skip",
+};
 
 export interface PaidBannerPool {
   id: string;
@@ -79,7 +87,6 @@ export interface SiblingPaidCampaign {
 export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   entry,
   timeZone,
-  today,
   searchQuery,
   siblingCampaign,
   onSelectSibling,
@@ -124,18 +131,24 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
 
   const canEvaluate = !isDestinyOrder && pools.length > 1;
   const [gssrTab, setGssrTab] = useState<"pools" | "evaluate">("pools");
+  const [evalSortMode, setEvalSortMode] = useState<"default" | "want">(
+    "default",
+  );
+  const [frozenPoolOrder, setFrozenPoolOrder] = useState<string[] | null>(null);
+  const [orderStale, setOrderStale] = useState(false);
+
   const [destinyTab, setDestinyTab] = useState<"build" | "browse">("build");
   const [query, setQuery] = useState(searchQuery?.trim() ?? "");
   const [groupFilter, setGroupFilter] = useState("ALL");
-  const [uncontrolledRatings, setUncontrolledRatings] = useState<GssrRatingsMap>(
-    {},
-  );
+  const [uncontrolledRatings, setUncontrolledRatings] =
+    useState<GssrRatingsMap>({});
   const [uncontrolledDestinyPicks, setUncontrolledDestinyPicks] = useState<
     Record<string, number>
   >({});
   const [activeSlotKey, setActiveSlotKey] = useState<string | null>(null);
   const [slotSearch, setSlotSearch] = useState("");
   const [exporting, setExporting] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   const storageCampaignKey = entry.campaignKey ?? entry.key;
   const ratings = controlledRatings ?? uncontrolledRatings;
@@ -153,9 +166,17 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     }
   }, [controlledDestinyPicks, isDestinyOrder, storageCampaignKey]);
 
-  const availability = useMemo(
-    () => formatScheduleDayAvailability(entry, today, timeZone),
-    [entry, today, timeZone],
+  useEffect(() => {
+    if (!activeSlotKey) return;
+    pickerRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [activeSlotKey]);
+
+  const dateRangeText = useMemo(
+    () => formatScheduleDayRange(entry, timeZone),
+    [entry, timeZone],
   );
 
   const totalSsrCount = useMemo(() => {
@@ -187,7 +208,8 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     });
   }, [groupFilter, normalizedQuery, pools]);
 
-  const rankedPools = useMemo(() => {
+  // Live evaluation metrics for every pool, kept in frozen order while clicking
+  const rankedFilteredPools = useMemo(() => {
     if (!canEvaluate) return [];
     return rankLuckyBagPools(
       filteredPools.map((pool) => ({
@@ -198,7 +220,60 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     );
   }, [canEvaluate, filteredPools, ratings]);
 
+  const evaluatedById = useMemo(
+    () => new Map(rankedFilteredPools.map((item) => [item.id, item])),
+    [rankedFilteredPools],
+  );
+
+  const displayedEvalPools = useMemo(() => {
+    if (!canEvaluate) return [];
+    const items = filteredPools
+      .map((pool) => evaluatedById.get(pool.id))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    if (evalSortMode === "default") {
+      return items;
+    }
+    if (frozenPoolOrder && frozenPoolOrder.length > 0) {
+      const orderIndex = new Map(frozenPoolOrder.map((id, i) => [id, i]));
+      return [...items].sort(
+        (a, b) =>
+          (orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+    return rankedFilteredPools;
+  }, [
+    canEvaluate,
+    evalSortMode,
+    evaluatedById,
+    filteredPools,
+    frozenPoolOrder,
+    rankedFilteredPools,
+  ]);
+
+  function applySortByWant() {
+    const ranked = rankLuckyBagPools(
+      pools.map((pool) => ({
+        ...pool,
+        ssrServantIds: pool.servants.map((s) => s.id),
+      })),
+      ratings,
+    );
+    setEvalSortMode("want");
+    setFrozenPoolOrder(ranked.map((pool) => pool.id));
+    setOrderStale(false);
+  }
+
+  function applyDefaultOrder() {
+    setEvalSortMode("default");
+    setFrozenPoolOrder(null);
+    setOrderStale(false);
+  }
+
   function updateRatings(next: GssrRatingsMap) {
+    if (evalSortMode === "want") {
+      setOrderStale(true);
+    }
     if (onChangeGssrRatings) {
       onChangeGssrRatings(next);
     } else {
@@ -218,6 +293,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
 
   function resetRatings() {
     updateRatings({});
+    setOrderStale(false);
   }
 
   function updateDestinyPicks(next: Record<string, number>) {
@@ -246,18 +322,18 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const selectedSlotCount = pools.filter((p) =>
     Boolean(destinyPicks[p.sourceKey]),
   ).length;
+  const isDestinyComplete = slotCount > 0 && selectedSlotCount === slotCount;
   const destinyOdds = formatPoolOddsPercent(slotCount);
 
   async function handleExportDestinyOrder() {
-    if (exporting || !pools.length) return;
+    if (exporting || !isDestinyComplete) return;
     setExporting(true);
     try {
       const theme =
         document.documentElement.dataset.theme === "dark" ? "dark" : "light";
       const blob = await exportDestinyOrderPng({
         campaignName: entry.name,
-        dateRange: formatScheduleDayRange(entry, timeZone),
-        paidSqCost,
+        dateRange: dateRangeText,
         theme,
         slots: pools.map((pool) => {
           const pickedId = destinyPicks[pool.sourceKey];
@@ -272,9 +348,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${storageCampaignKey.replace(/[^a-z0-9-_]+/gi, "-")}-destiny-order.png`;
+      link.download = destinyOrderExportFilename(
+        entry.name,
+        entry.startsAt.getUTCFullYear(),
+      );
       link.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } finally {
       setExporting(false);
     }
@@ -284,13 +363,23 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     ? pools.find((p) => p.sourceKey === activeSlotKey) ?? null
     : null;
 
+  const activeSlotIndex = activeSlot
+    ? pools.findIndex((p) => p.sourceKey === activeSlot.sourceKey)
+    : -1;
+  // Insert inline picker directly below the clicked slot's 2-column row
+  const pickerInsertAfterIndex =
+    activeSlotIndex < 0
+      ? -1
+      : activeSlotIndex === pools.length - 1 && pools.length % 2 === 1
+        ? activeSlotIndex
+        : Math.min(pools.length - 1, activeSlotIndex - (activeSlotIndex % 2) + 1);
+
   const activeSlotCandidates = useMemo(() => {
     if (!activeSlot) return [];
     const sorted = sortFeaturedServants(activeSlot.servants);
     const filtered = slotSearch.trim()
       ? sorted.filter((s) => matchesServant(s, slotSearch.trim()))
       : sorted;
-    // Surface "want" rated servants first
     return [...filtered].sort((a, b) => {
       const score = (id: number) =>
         ratings[id] === "want" ? 0 : ratings[id] === "okay" ? 1 : 2;
@@ -311,52 +400,66 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         }
       />
 
-      <div className="timeline-campaign-meta-bar">
-        <div className="timeline-campaign-meta-badges">
-          <span
-            className="timeline-availability-chip"
-            data-state={availability.state}
-          >
-            {availability.label}
+      {/* 1.1 Single Header Row: confidence tag + Wishlist toggle, date range beneath */}
+      <div className="paid-header-block">
+        <div className="paid-header-row">
+          <span className="timeline-status-chip" data-status={entry.status}>
+            {statusNames[entry.status]}
           </span>
-          <span className="timeline-schedule-badge" data-badge="Paid SQ">
-            Paid SQ
-          </span>
+          {onSetWishlistTier ? (
+            <div
+              className="timeline-wishlist-toggles"
+              role="group"
+              aria-label="Wishlist priority"
+            >
+              <button
+                type="button"
+                className="timeline-wishlist-chip"
+                data-tier="MUST_PULL"
+                aria-pressed={wishlistTier === "MUST_PULL"}
+                onClick={() =>
+                  onSetWishlistTier(
+                    wishlistTier === "MUST_PULL" ? null : "MUST_PULL",
+                  )
+                }
+              >
+                ★ Must-Pull
+              </button>
+              <button
+                type="button"
+                className="timeline-wishlist-chip"
+                data-tier="MAYBE"
+                aria-pressed={wishlistTier === "MAYBE"}
+                onClick={() =>
+                  onSetWishlistTier(wishlistTier === "MAYBE" ? null : "MAYBE")
+                }
+              >
+                ☆ Maybe
+              </button>
+            </div>
+          ) : null}
         </div>
-        {onSetWishlistTier ? (
-          <div
-            className="timeline-wishlist-toggles"
-            role="group"
-            aria-label="Wishlist priority"
-          >
-            <button
-              type="button"
-              className="timeline-wishlist-chip"
-              data-tier="MUST_PULL"
-              aria-pressed={wishlistTier === "MUST_PULL"}
-              onClick={() =>
-                onSetWishlistTier(
-                  wishlistTier === "MUST_PULL" ? null : "MUST_PULL",
-                )
-              }
-            >
-              ★ Must-Pull
-            </button>
-            <button
-              type="button"
-              className="timeline-wishlist-chip"
-              data-tier="MAYBE"
-              aria-pressed={wishlistTier === "MAYBE"}
-              onClick={() =>
-                onSetWishlistTier(wishlistTier === "MAYBE" ? null : "MAYBE")
-              }
-            >
-              ☆ Maybe
-            </button>
-          </div>
-        ) : null}
+        <p className="paid-header-dates">{dateRangeText}</p>
       </div>
 
+      {/* 1.1 Single Flat Metadata Line with 16px Saint Quartz icon */}
+      <p className="paid-meta-line">
+        <Image
+          src="/icons/saint-quartz.png"
+          alt=""
+          width={16}
+          height={16}
+          className="paid-meta-sq-icon"
+          aria-hidden="true"
+        />
+        <span>
+          {isDestinyOrder
+            ? `${paidSqCost} Paid SQ · Pick ${slotCount} SSRs (excluded from Free SQ forecast)`
+            : `${paidSqCost} Paid SQ · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`}
+        </span>
+      </p>
+
+      {/* 1.1 Quiet Hairline Sibling Switcher */}
       {siblingCampaign && onSelectSibling ? (
         <button
           type="button"
@@ -368,42 +471,6 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </button>
       ) : null}
 
-      <div className="paid-cost-strip">
-        <strong>
-          {isDestinyOrder
-            ? `${paidSqCost} Paid SQ · 11 summons · 1+ Guaranteed ★5${slotCount > 0 ? ` · Pick ${slotCount} SSRs (${destinyOdds} each)` : ""}`
-            : `${paidSqCost} Paid SQ · 11 summons · 1+ Guaranteed ★5${pools.length > 0 ? ` · ${pools.length} ${pools.length === 1 ? "pool" : "pools"}` : ""}`}
-        </strong>
-        <p>Uses Paid SQ - excluded from your Free SQ forecast.</p>
-      </div>
-
-      <dl className="timeline-detail-facts timeline-entry-facts">
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <span className="timeline-status-chip" data-status={entry.status}>
-              {statusNames[entry.status]}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>Starts</dt>
-          <dd>
-            {formatScheduleDate(
-              entry.startsAt,
-              entry.startsAtPrecision,
-              timeZone,
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Ends</dt>
-          <dd>
-            {formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}
-          </dd>
-        </div>
-      </dl>
-
       {pools.length === 0 ? (
         <section className="timeline-detail-section">
           <p className="timeline-details-message">
@@ -413,7 +480,11 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </section>
       ) : isDestinyOrder ? (
         <section className="timeline-detail-section">
-          <div className="paid-subtabs" role="tablist" aria-label="Destiny Order views">
+          <div
+            className="paid-subtabs"
+            role="tablist"
+            aria-label="Destiny Order views"
+          >
             <button
               type="button"
               role="tab"
@@ -439,7 +510,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   <strong>
                     {selectedSlotCount} / {slotCount}
                   </strong>{" "}
-                  selected · {destinyOdds} each · {paidSqCost} Paid SQ
+                  selected · {destinyOdds} each
                 </span>
                 <div className="paid-destiny-actions">
                   {selectedSlotCount > 0 ? (
@@ -454,7 +525,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   <button
                     type="button"
                     className="timeline-primary-button timeline-pickup-action-btn"
-                    disabled={exporting}
+                    disabled={exporting || !isDestinyComplete}
+                    title={
+                      !isDestinyComplete
+                        ? `Select all ${slotCount} slots to export`
+                        : undefined
+                    }
                     onClick={() => void handleExportDestinyOrder()}
                   >
                     {exporting ? "Exporting…" : "Export PNG"}
@@ -463,113 +539,138 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
               </div>
 
               <div className="paid-destiny-grid">
-                {pools.map((pool) => {
+                {pools.map((pool, index) => {
                   const pickedId = destinyPicks[pool.sourceKey];
                   const picked = pool.servants.find((s) => s.id === pickedId);
+                  const isFullSpan =
+                    pools.length % 2 === 1 && index === pools.length - 1;
                   return (
-                    <div
-                      key={pool.sourceKey}
-                      className="paid-destiny-slot"
-                      data-filled={picked ? "true" : "false"}
-                      data-active={
-                        activeSlotKey === pool.sourceKey ? "true" : undefined
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="paid-destiny-slot-button"
-                        onClick={() => {
-                          setActiveSlotKey(
-                            activeSlotKey === pool.sourceKey
-                              ? null
-                              : pool.sourceKey,
-                          );
-                          setSlotSearch("");
-                        }}
+                    <Fragment key={pool.sourceKey}>
+                      <div
+                        className="paid-destiny-slot"
+                        data-filled={picked ? "true" : "false"}
+                        data-active={
+                          activeSlotKey === pool.sourceKey ? "true" : undefined
+                        }
+                        data-full-span={isFullSpan ? "true" : undefined}
                       >
-                        <span className="paid-destiny-slot-label">
-                          {pool.label}
-                        </span>
-                        {picked ? (
-                          <span className="paid-destiny-slot-picked">
-                            <ServantThumbnail
-                              url={picked.thumbnailUrl}
-                              name={picked.name}
-                              size={56}
-                            />
-                            <strong>{picked.name}</strong>
-                          </span>
-                        ) : (
-                          <span className="paid-destiny-slot-empty">
-                            Pick SSR ({pool.servants.length})
-                          </span>
-                        )}
-                      </button>
-                      {picked ? (
                         <button
                           type="button"
-                          className="paid-destiny-slot-clear"
-                          aria-label={`Clear ${pool.label} selection`}
-                          onClick={() =>
-                            pickDestinyServant(pool.sourceKey, null)
-                          }
+                          className="paid-destiny-slot-button"
+                          onClick={() => {
+                            setActiveSlotKey(
+                              activeSlotKey === pool.sourceKey
+                                ? null
+                                : pool.sourceKey,
+                            );
+                            setSlotSearch("");
+                          }}
                         >
-                          ×
+                          <span className="paid-destiny-slot-label">
+                            {pool.label}
+                          </span>
+                          {picked ? (
+                            <span className="paid-destiny-slot-picked">
+                              <ServantThumbnail
+                                url={picked.thumbnailUrl}
+                                name={picked.name}
+                                size={56}
+                              />
+                              <strong>{picked.name}</strong>
+                            </span>
+                          ) : (
+                            <span className="paid-destiny-slot-empty">
+                              Pick SSR ({pool.servants.length})
+                            </span>
+                          )}
                         </button>
+                        {picked ? (
+                          <button
+                            type="button"
+                            className="paid-destiny-slot-clear"
+                            aria-label={`Clear ${pool.label} selection`}
+                            onClick={() =>
+                              pickDestinyServant(pool.sourceKey, null)
+                            }
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {activeSlot && index === pickerInsertAfterIndex ? (
+                        <div
+                          ref={pickerRef}
+                          className="paid-slot-picker"
+                          role="region"
+                          aria-label={`Pick ${activeSlot.label}`}
+                        >
+                          <div className="paid-slot-picker-header">
+                            <h4>Select {activeSlot.label} SSR</h4>
+                            <button
+                              type="button"
+                              className="timeline-tonal-button timeline-pickup-action-btn"
+                              onClick={() => setActiveSlotKey(null)}
+                            >
+                              Done
+                            </button>
+                          </div>
+                          <input
+                            type="search"
+                            className="paid-filter-input"
+                            value={slotSearch}
+                            placeholder={`Search ${activeSlot.label} servants…`}
+                            onChange={(e) => setSlotSearch(e.target.value)}
+                          />
+                          <div className="paid-portrait-grid">
+                            {activeSlotCandidates.map((servant) => {
+                              const isPicked =
+                                destinyPicks[activeSlot.sourceKey] ===
+                                servant.id;
+                              const isWant = ratings[servant.id] === "want";
+                              return (
+                                <button
+                                  key={servant.id}
+                                  type="button"
+                                  className="paid-portrait-button"
+                                  data-selected={isPicked ? "true" : undefined}
+                                  data-rating={isWant ? "want" : undefined}
+                                  title={servant.name}
+                                  onClick={() =>
+                                    pickDestinyServant(
+                                      activeSlot.sourceKey,
+                                      servant.id,
+                                    )
+                                  }
+                                >
+                                  <span className="paid-portrait-media">
+                                    <ServantThumbnail
+                                      url={servant.thumbnailUrl}
+                                      name={servant.name}
+                                      size={48}
+                                    />
+                                    {isPicked ? (
+                                      <span
+                                        className="paid-selected-check"
+                                        aria-hidden="true"
+                                      >
+                                        ✓
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="paid-portrait-name">
+                                    {servant.name}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       ) : null}
-                    </div>
+                    </Fragment>
                   );
                 })}
               </div>
-
-              {activeSlot ? (
-                <div className="paid-slot-picker" role="region" aria-label={`Pick ${activeSlot.label}`}>
-                  <div className="paid-slot-picker-header">
-                    <h4>Select {activeSlot.label} SSR</h4>
-                    <button
-                      type="button"
-                      className="timeline-tonal-button timeline-pickup-action-btn"
-                      onClick={() => setActiveSlotKey(null)}
-                    >
-                      Done
-                    </button>
-                  </div>
-                  <input
-                    type="search"
-                    className="paid-filter-input"
-                    value={slotSearch}
-                    placeholder={`Search ${activeSlot.label} servants…`}
-                    onChange={(e) => setSlotSearch(e.target.value)}
-                  />
-                  <div className="paid-portrait-grid">
-                    {activeSlotCandidates.map((servant) => {
-                      const isPicked =
-                        destinyPicks[activeSlot.sourceKey] === servant.id;
-                      const isWant = ratings[servant.id] === "want";
-                      return (
-                        <button
-                          key={servant.id}
-                          type="button"
-                          className="paid-portrait-button"
-                          data-selected={isPicked ? "true" : undefined}
-                          data-rating={isWant ? "want" : undefined}
-                          title={servant.name}
-                          onClick={() =>
-                            pickDestinyServant(activeSlot.sourceKey, servant.id)
-                          }
-                        >
-                          <ServantThumbnail
-                            url={servant.thumbnailUrl}
-                            name={servant.name}
-                            size={48}
-                          />
-                          <span>{servant.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
             </>
           ) : (
             <>
@@ -584,44 +685,61 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 />
               </div>
               <div className="paid-pool-list">
-                {filteredPools.map((pool) => (
-                  <details
-                    key={pool.id}
-                    className="paid-pool-card"
-                    open={Boolean(normalizedQuery) || pools.length <= 7}
-                  >
-                    <summary className="paid-pool-header">
-                      <strong>{pool.label}</strong>
-                      <span>{pool.servants.length} eligible SSRs</span>
-                    </summary>
-                    <div className="paid-portrait-grid">
-                      {sortFeaturedServants(pool.servants).map((servant) => {
-                        const matched =
-                          Boolean(normalizedQuery) &&
-                          matchesServant(servant, normalizedQuery);
-                        const atlasUrl = servantAtlasUrl(servant);
-                        return (
-                          <a
-                            key={servant.id}
-                            className="paid-portrait-tile"
-                            data-matched={matched ? "true" : undefined}
-                            href={atlasUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={servant.name}
-                          >
-                            <ServantThumbnail
-                              url={servant.thumbnailUrl}
-                              name={servant.name}
-                              size={48}
-                            />
-                            <span>{servant.name}</span>
-                          </a>
-                        );
-                      })}
-                    </div>
-                  </details>
-                ))}
+                {filteredPools.map((pool) => {
+                  const pickedId = destinyPicks[pool.sourceKey];
+                  return (
+                    <details
+                      key={pool.id}
+                      className="paid-pool-card"
+                      open={Boolean(normalizedQuery) || pools.length <= 7}
+                    >
+                      <summary className="paid-pool-header">
+                        <strong>{pool.label}</strong>
+                        <span>{pool.servants.length} eligible SSRs</span>
+                      </summary>
+                      <div className="paid-portrait-grid">
+                        {sortFeaturedServants(pool.servants).map((servant) => {
+                          const matched =
+                            Boolean(normalizedQuery) &&
+                            matchesServant(servant, normalizedQuery);
+                          const isPicked = pickedId === servant.id;
+                          const atlasUrl = servantAtlasUrl(servant);
+                          return (
+                            <a
+                              key={servant.id}
+                              className="paid-portrait-tile"
+                              data-matched={matched ? "true" : undefined}
+                              data-selected={isPicked ? "true" : undefined}
+                              href={atlasUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={servant.name}
+                            >
+                              <span className="paid-portrait-media">
+                                <ServantThumbnail
+                                  url={servant.thumbnailUrl}
+                                  name={servant.name}
+                                  size={48}
+                                />
+                                {isPicked ? (
+                                  <span
+                                    className="paid-selected-check"
+                                    aria-hidden="true"
+                                  >
+                                    ✓
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="paid-portrait-name">
+                                {servant.name}
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             </>
           )}
@@ -629,7 +747,11 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       ) : (
         <section className="timeline-detail-section">
           {canEvaluate ? (
-            <div className="paid-subtabs" role="tablist" aria-label="Lucky Bag views">
+            <div
+              className="paid-subtabs"
+              role="tablist"
+              aria-label="Lucky Bag views"
+            >
               <button
                 type="button"
                 role="tab"
@@ -680,20 +802,50 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
             <>
               <div className="paid-evaluate-header">
                 <p>
-                  Tap portraits to cycle{" "}
-                  <strong>Want</strong> → <strong>Okay</strong> →{" "}
-                  <strong>Skip</strong>.
+                  Tap portraits to cycle <strong>Want</strong> →{" "}
+                  <strong>Okay</strong> → <strong>Skip</strong>.
                 </p>
-                <button
-                  type="button"
-                  className="timeline-tonal-button timeline-pickup-action-btn"
-                  onClick={resetRatings}
-                >
-                  Reset ratings
-                </button>
+                <div className="paid-evaluate-controls">
+                  <div
+                    className="paid-sort-toggle"
+                    role="group"
+                    aria-label="Pool sort order"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={evalSortMode === "default"}
+                      onClick={applyDefaultOrder}
+                    >
+                      Default order
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={evalSortMode === "want"}
+                      onClick={applySortByWant}
+                    >
+                      Sort by Want %
+                    </button>
+                  </div>
+                  {orderStale ? (
+                    <button
+                      type="button"
+                      className="timeline-primary-button timeline-pickup-action-btn"
+                      onClick={applySortByWant}
+                    >
+                      Re-sort
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="timeline-tonal-button timeline-pickup-action-btn"
+                    onClick={resetRatings}
+                  >
+                    Reset ratings
+                  </button>
+                </div>
               </div>
               <div className="paid-pool-list">
-                {rankedPools.map((pool) => {
+                {displayedEvalPools.map((pool) => {
                   const { evaluation } = pool;
                   return (
                     <article key={pool.id} className="paid-pool-card">
@@ -720,20 +872,29 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               aria-label={`${servant.name}: ${rating ?? "unrated"}. Click to change rating.`}
                               onClick={() => cycleServantRating(servant.id)}
                             >
-                              <ServantThumbnail
-                                url={servant.thumbnailUrl}
-                                name={servant.name}
-                                size={48}
-                              />
-                              <span>{servant.name}</span>
+                              <span className="paid-portrait-media">
+                                <ServantThumbnail
+                                  url={servant.thumbnailUrl}
+                                  name={servant.name}
+                                  size={48}
+                                />
+                                {rating ? (
+                                  <span
+                                    className="paid-rating-tag"
+                                    data-rating={rating}
+                                  >
+                                    {RATING_LABELS[rating]}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="paid-portrait-name">
+                                {servant.name}
+                              </span>
                             </button>
                           );
                         })}
                       </div>
-                      <div
-                        className="paid-eval-bar"
-                        aria-hidden="true"
-                      >
+                      <div className="paid-eval-bar" aria-hidden="true">
                         {evaluation.wantPct > 0 ? (
                           <span
                             className="paid-eval-bar-want"
@@ -791,12 +952,16 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           rel="noopener noreferrer"
                           title={servant.name}
                         >
-                          <ServantThumbnail
-                            url={servant.thumbnailUrl}
-                            name={servant.name}
-                            size={48}
-                          />
-                          <span>{servant.name}</span>
+                          <span className="paid-portrait-media">
+                            <ServantThumbnail
+                              url={servant.thumbnailUrl}
+                              name={servant.name}
+                              size={48}
+                            />
+                          </span>
+                          <span className="paid-portrait-name">
+                            {servant.name}
+                          </span>
                         </a>
                       );
                     })}
