@@ -1,4 +1,5 @@
 import storyChapters from "~/data/story-chapters.json";
+import { classifyEventCategory } from "~/shared/event-classification";
 import { plannerChangesLimits } from "~/shared/planner-changes";
 import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
@@ -161,6 +162,7 @@ const eventSelect = {
   globalBaseline: publicEventGlobalBaselineSelect,
   dateEvidence: publicDateEvidenceSelect,
   id: true,
+  sourceKey: true,
   name: true,
   type: true,
   startsAt: true,
@@ -178,6 +180,19 @@ const eventSelect = {
   hasRaid: true,
   updatedAt: true,
   family: { select: familySelect },
+  rewardSources: {
+    where: { type: "QUEST_CLEAR" as const },
+    select: {
+      type: true,
+      sourceKey: true,
+      evidenceUrl: true,
+      rewards: {
+        select: {
+          storyWarId: true,
+        },
+      },
+    },
+  },
 } as const;
 
 const bannerSelect = {
@@ -321,6 +336,7 @@ const familyDetailSelect = {
 
 const rewardSourceSelect = {
   id: true,
+  sourceKey: true,
   name: true,
   type: true,
   status: true,
@@ -575,10 +591,12 @@ function relatedEntries(family: {
   ].sort(compareTimelineEntries);
 }
 
-async function queryStories(database: TimelineDatabase) {
-  const chapters = await database.storyChapter.findMany({
-    orderBy: [{ sortOrder: "asc" }, { warId: "asc" }],
-  });
+async function queryStories(database: Partial<TimelineDatabase>) {
+  const chapters = database.storyChapter
+    ? await database.storyChapter.findMany({
+        orderBy: [{ sortOrder: "asc" }, { warId: "asc" }],
+      })
+    : [];
   return chapters.length ? chapters : storyChapters;
 }
 
@@ -594,7 +612,7 @@ async function queryTimelineList(
     input.categories,
     "SUMMONING_CAMPAIGN",
   );
-  const [events, banners] = await Promise.all([
+  const [events, banners, stories] = await Promise.all([
     includeEvents
       ? database.event.findMany({
           relationLoadStrategy: "join",
@@ -627,7 +645,9 @@ async function queryTimelineList(
           orderBy: [{ startsAt: "asc" }, { id: "asc" }],
         })
       : Promise.resolve([]),
+    includeEvents ? queryStories(database) : Promise.resolve([]),
   ]);
+  const knownStoryWarIds = new Set(stories.map((chapter) => chapter.warId));
 
   const groupCampaigns = !input.servantId && !input.statuses;
   function campaignFor(banner: (typeof banners)[number]) {
@@ -783,16 +803,34 @@ async function queryTimelineList(
             input.sourceRegions.includes(event.sourceRegion)) &&
           (!input.statuses || input.statuses.includes(event.status)),
       )
-      .map((event) => ({
-        ...event,
-        name: projectedScheduleTitle(event.name, event),
-        family: event.family ? effectiveFamily(event.family) : null,
-        key: `event:${event.id}`,
-        kind: "EVENT" as const,
-        category: eventCategory(event.type),
-        confidence: null,
-        sourceLastCheckedAt: event.lastSyncedAt,
-      })),
+      .map(({ rewardSources, sourceKey, ...event }) => {
+        const displayName = projectedScheduleTitle(event.name, event);
+        const classification = classifyEventCategory({
+          sourceKey,
+          sourceUrl: event.sourceUrl,
+          name: displayName,
+          hasLottery: event.hasLottery,
+          hasRaid: event.hasRaid,
+          rewardSources,
+          knownStoryWarIds,
+        });
+        return {
+          ...event,
+          name: displayName,
+          ...(classification.category !== "EVENT"
+            ? { eventCategory: classification.category }
+            : {}),
+          ...(classification.storyWarId !== null
+            ? { storyWarId: classification.storyWarId }
+            : {}),
+          family: event.family ? effectiveFamily(event.family) : null,
+          key: `event:${event.id}`,
+          kind: "EVENT" as const,
+          category: eventCategory(event.type),
+          confidence: null,
+          sourceLastCheckedAt: event.lastSyncedAt,
+        };
+      }),
     ...[...completeBanners.values()]
       .map((banner) => {
         const campaign = campaignMembership.get(banner.id);
@@ -1442,18 +1480,21 @@ export const timelineRouter = createTRPCRouter({
         };
       }
 
-      const event = await ctx.db.event.findUnique({
-        where: { id: input.id },
-        select: {
-          ...relatedEventSelect,
-          sourceKey: true,
-          family: { select: familyDetailSelect },
-          rewardSources: {
-            select: rewardSourceSelect,
-            orderBy: [{ name: "asc" }, { id: "asc" }],
+      const [event, stories] = await Promise.all([
+        ctx.db.event.findUnique({
+          where: { id: input.id },
+          select: {
+            ...relatedEventSelect,
+            sourceKey: true,
+            family: { select: familyDetailSelect },
+            rewardSources: {
+              select: rewardSourceSelect,
+              orderBy: [{ name: "asc" }, { id: "asc" }],
+            },
           },
-        },
-      });
+        }),
+        queryStories(ctx.db),
+      ]);
 
       if (!event || eventIsHidden(event)) {
         throw new TRPCError({
@@ -1464,10 +1505,27 @@ export const timelineRouter = createTRPCRouter({
 
       const { family, rewardSources, sourceKey, ...schedule } =
         effectiveEvent(event);
+      const displayName = projectedScheduleTitle(schedule.name, schedule);
+      const knownStoryWarIds = new Set(stories.map((chapter) => chapter.warId));
+      const classification = classifyEventCategory({
+        sourceKey,
+        sourceUrl: schedule.sourceUrl,
+        name: displayName,
+        hasLottery: schedule.hasLottery,
+        hasRaid: schedule.hasRaid,
+        rewardSources,
+        knownStoryWarIds,
+      });
 
       return {
         ...schedule,
-        name: projectedScheduleTitle(schedule.name, schedule),
+        name: displayName,
+        ...(classification.category !== "EVENT"
+          ? { eventCategory: classification.category }
+          : {}),
+        ...(classification.storyWarId !== null
+          ? { storyWarId: classification.storyWarId }
+          : {}),
         key: `event:${event.id}`,
         kind: "EVENT" as const,
         category: eventCategory(event.type),
