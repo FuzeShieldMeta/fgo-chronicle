@@ -567,13 +567,13 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     return contentH + 28; // 14px top + 14px bottom padding
   });
 
-  const connectorHeight = 30;
+  const connectorHeight = 34;
   const sessionsHeaderHeight = 24;
   const sessionsBlockHeight =
     items.length > 0
       ? sessionsHeaderHeight +
-        rowHeights.reduce((sum, h) => sum + h, 0) +
-        Math.max(0, items.length - 1) * connectorHeight
+      rowHeights.reduce((sum, h) => sum + h, 0) +
+      Math.max(0, items.length - 1) * connectorHeight
       : 0;
 
   // Wishlist layout measurement
@@ -616,8 +616,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const wishlistBlockHeight =
     wishlistRows > 0
       ? 24 +
-        wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
-        Math.max(0, wishlistRows - 1) * wishlistGap
+      wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
+      Math.max(0, wishlistRows - 1) * wishlistGap
       : 0;
 
   // Strictly auto-fit height (no artificial min-height)
@@ -1159,7 +1159,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           : palette.positive;
         ctx.fill();
 
-        // Connector text aligned with portrait column
+        // Connector text aligned with portrait column (extra bottom clearance so descenders like 'g' in 'saving' never clip)
         ctx.save();
         ctx.textBaseline = "middle";
         ctx.font = `500 12px ${fontFamily}`;
@@ -1173,7 +1173,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
             innerW - colDateW - gridGap,
           ),
           colPortraitX,
-          connectorMidY,
+          connectorMidY - 1,
         );
         ctx.restore();
 
