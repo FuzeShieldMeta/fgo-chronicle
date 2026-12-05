@@ -11,6 +11,8 @@ export const timelineLayout = {
   incomeResourceMinRowHeight: 34,
   incomeResourceMaxRowHeight: 52,
   railHorizontalInset: 3,
+  railLabelHorizontalInset: 8,
+  minimumInlineBadgeInnerWidth: 64,
   railLaneInset: 2,
   maximumInsetLaneCount: 12,
   comfortableLaneCount: DEFAULT_VISIBLE_LANES,

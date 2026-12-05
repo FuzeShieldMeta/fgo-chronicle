@@ -33,6 +33,7 @@ import type { PlayerForecastProfile } from "../_lib/player-forecast";
 import { ServantIdentity } from "./servant-thumbnail";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { exportPullRoadmapPng } from "../_lib/roadmap-export";
+import { isPaidScheduleTitle } from "../_lib/schedule-badges";
 import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
 
 export function PlannerChangesDetails({
@@ -758,43 +759,50 @@ export function PlannerChangesDetails({
           }
           return (
             <ul className="timeline-wishlist-list">
-              {filtered.map((item) => (
-                <li key={item.key} className="timeline-change-row">
-                  <div className="timeline-wishlist-row-header">
-                    <span
-                      className="timeline-wishlist-tier-badge"
-                      data-tier={item.tier}
-                    >
-                      {item.tier === "MUST_PULL" ? "★ Must-Pull" : "☆ Maybe"}
-                    </span>
-                    <strong>{item.name}</strong>
-                    <small>
-                      {formatCalendarDay(item.startsAtIso.slice(0, 10))}
-                    </small>
-                  </div>
-                  <div className="timeline-reward-decision-actions">
-                    {onOpenWishlistItem ? (
-                      <button
-                        type="button"
-                        disabled={opening}
-                        onClick={() =>
-                          void open(() => onOpenWishlistItem(item))
-                        }
+              {filtered.map((item) => {
+                const isPaidWishlist = isPaidScheduleTitle(item.name);
+                return (
+                  <li
+                    key={item.key}
+                    className="timeline-change-row"
+                    data-paid={isPaidWishlist ? "true" : undefined}
+                  >
+                    <div className="timeline-wishlist-row-header">
+                      <span
+                        className="timeline-wishlist-tier-badge"
+                        data-tier={item.tier}
                       >
-                        Open
-                      </button>
-                    ) : null}
-                    {onRemoveWishlistItem ? (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveWishlistItem(item.key)}
-                      >
-                        Remove
-                      </button>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
+                        {item.tier === "MUST_PULL" ? "★ Must-Pull" : "☆ Maybe"}
+                      </span>
+                      <strong>{item.name}</strong>
+                      <small>
+                        {formatCalendarDay(item.startsAtIso.slice(0, 10))}
+                      </small>
+                    </div>
+                    <div className="timeline-reward-decision-actions">
+                      {onOpenWishlistItem ? (
+                        <button
+                          type="button"
+                          disabled={opening}
+                          onClick={() =>
+                            void open(() => onOpenWishlistItem(item))
+                          }
+                        >
+                          Open
+                        </button>
+                      ) : null}
+                      {onRemoveWishlistItem ? (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveWishlistItem(item.key)}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           );
         })()}

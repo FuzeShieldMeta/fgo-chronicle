@@ -44,7 +44,10 @@ import {
 } from "../_lib/schedule-layout";
 import type { SummonSession } from "../_lib/summon-session";
 import { timelineLayout } from "../_lib/timeline-layout-config";
-import { getScheduleBadges } from "../_lib/schedule-badges";
+import {
+  getScheduleBadges,
+  getTimelineBarTone,
+} from "../_lib/schedule-badges";
 import type { WishlistTier } from "../_lib/wishlist";
 import {
   artworkUrlAfterFailure,
@@ -161,6 +164,10 @@ const Rail = memo(function Rail({
     failedArtworkUrl,
   );
   const badges = getScheduleBadges(entry);
+  const barTone = getTimelineBarTone(entry);
+  const innerBarWidth = railWidth - timelineLayout.railLabelHorizontalInset * 2;
+  const showInlineBadges =
+    innerBarWidth >= timelineLayout.minimumInlineBadgeInnerWidth;
   const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
   const paidPoolCount =
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
@@ -197,6 +204,7 @@ const Rail = memo(function Rail({
       data-density={density}
       data-wishlist={wishlistTier}
       data-farming={farmingKind}
+      data-tone={barTone}
       style={style}
     >
       <button
@@ -277,15 +285,17 @@ const Rail = memo(function Rail({
                 {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
               </span>
             ) : null}
-            {badges.map((badge) => (
-              <span
-                key={badge}
-                className="timeline-schedule-badge"
-                data-badge={badge}
-              >
-                {badge}
-              </span>
-            ))}
+            {showInlineBadges
+              ? badges.map((badge) => (
+                  <span
+                    key={badge}
+                    className="timeline-schedule-badge"
+                    data-badge={badge}
+                  >
+                    {badge}
+                  </span>
+                ))
+              : null}
             {entry.name}
             {hasJapaneseScheduleTitle(entry.name) ? (
               <>
