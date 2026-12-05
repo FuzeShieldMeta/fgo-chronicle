@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { normaliseServantClassName } from "~/shared/featured-servants";
 
 function servantInitials(name?: string | null): string {
   if (!name) return "?";
@@ -74,12 +75,13 @@ export function ServantIdentity({
   size: number;
   highlighted?: boolean;
 }) {
+  const displayClassName = normaliseServantClassName(className);
   return (
     <>
       <ServantThumbnail url={thumbnailUrl} name={name} size={size} />
       <span className="timeline-servant-description">
         {highlighted ? <strong>{name}</strong> : <span>{name}</span>}
-        {className ? <small>{className}</small> : null}
+        {displayClassName ? <small>{displayClassName}</small> : null}
       </span>
     </>
   );

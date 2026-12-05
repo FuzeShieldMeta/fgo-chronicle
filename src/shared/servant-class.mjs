@@ -23,5 +23,9 @@ export function servantClassKey(name) {
 
 /** Unknown future class keys remain as supplied by Atlas. @param {string} name */
 export function servantClassLabel(name) {
-  return labels.get(servantClassKey(name)) ?? name;
+  const key = servantClassKey(name);
+  const mapped = labels.get(key);
+  if (mapped) return mapped;
+  if (key.startsWith("beast") || key.startsWith("unbeast")) return "Beast";
+  return name;
 }

@@ -1,4 +1,5 @@
 import type { BannerFormat } from "./banner-format";
+import { servantClassLabel } from "./servant-class.mjs";
 import { servantSearchAliases } from "./servant-search-aliases";
 
 export const timelineSearchLimits = {
@@ -85,7 +86,7 @@ export function servantMatchesSearch(servant: SearchServant, query: string) {
       normaliseSearchText,
     ),
   );
-  const className = normaliseSearchText(servant.className);
+  const className = normaliseSearchText(servantClassLabel(servant.className));
   return candidates.some((candidate) =>
     tokens.every((token) => `${candidate} ${className}`.includes(token)),
   );

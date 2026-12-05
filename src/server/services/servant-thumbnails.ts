@@ -1,3 +1,4 @@
+import { normaliseServantClassName } from "~/shared/featured-servants";
 import { storedServantThumbnailUrl } from "./servant-storage-config.mjs";
 
 export function servantThumbnailUrl(
@@ -12,7 +13,11 @@ export function servantThumbnailUrl(
 }
 
 export function withServantThumbnail<
-  T extends { faceId?: number | null; thumbnailPath?: string | null },
+  T extends {
+    faceId?: number | null;
+    thumbnailPath?: string | null;
+    className?: string;
+  },
 >(
   servant: T,
 ): Omit<T, "faceId" | "thumbnailPath"> & { thumbnailUrl: string | null } {
@@ -21,5 +26,15 @@ export function withServantThumbnail<
     process.env.SUPABASE_URL,
     thumbnailPath,
   );
-  return { ...details, thumbnailUrl: mirrored ?? servantThumbnailUrl(faceId) };
+  const normalised =
+    typeof details.className === "string"
+      ? {
+        ...details,
+        className: normaliseServantClassName(details.className),
+      }
+      : details;
+  return {
+    ...normalised,
+    thumbnailUrl: mirrored ?? servantThumbnailUrl(faceId),
+  };
 }

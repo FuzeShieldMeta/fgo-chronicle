@@ -1,4 +1,14 @@
+import { servantClassLabel } from "./servant-class.mjs";
 import { normaliseSearchText, servantMatchesSearch } from "./timeline-search";
+
+export function normaliseServantClassName(
+  className: string | null | undefined,
+): string {
+  if (!className) return "";
+  const trimmed = className.trim();
+  if (!trimmed) return "";
+  return servantClassLabel(trimmed);
+}
 
 export type FeaturedServant = {
   id: number;
@@ -31,7 +41,8 @@ export function servantMatchesRosterFilters(
   servant: FeaturedServant,
   filters: ServantRosterFilters,
 ) {
-  const className = servant.className ?? "Unknown class";
+  const className =
+    normaliseServantClassName(servant.className) || "Unknown class";
   const query = normaliseSearchText(filters.query);
   const nameMatches =
     !query ||
