@@ -43,7 +43,7 @@
   --md-event-container: #e0f2fe;
   --md-summon: #9a5c32;
   --md-summon-container: #fbf1e4;
-  --paid-fill: #f8cc52;
+  --paid-fill: #fde68a;
   --paid-border: #b45309;
   --paid-rail: #92400e;
   --timeline-pull-row-bg: #f1f5f9;
@@ -6037,12 +6037,22 @@ a.timeline-pickup-servant-link:hover {
 }
 
 .timeline-rail[data-tone="lotto"] {
-  --bar-fill: #e5f7ee;
-  --bar-border: #86efac;
+  --bar-fill: #d1fae5;
+  --bar-border: #34d399;
   --bar-rail: #15803d;
   --wrapper-border: #22c55e;
   --wrapper-bg: rgba(21, 128, 61, 0.06);
   --diamond-border: #16a34a;
+}
+
+:root:not([data-theme="dark"]) .timeline-rail[data-tone="lotto"] .timeline-rail-name {
+  border-width: 1.5px;
+  border-inline-start-width: 3px;
+  color: #064e3b;
+}
+
+:root:not([data-theme="dark"]) .timeline-rail[data-tone="lotto"] .timeline-rail-name-text {
+  color: #064e3b;
 }
 
 .timeline-rail[data-tone="story"] {
@@ -6055,12 +6065,22 @@ a.timeline-pickup-servant-link:hover {
 }
 
 .timeline-rail[data-tone="raid"] {
-  --bar-fill: #fdecec;
-  --bar-border: #fca5a5;
+  --bar-fill: #fee2e2;
+  --bar-border: #f87171;
   --bar-rail: #b91c1c;
   --wrapper-border: #ef4444;
   --wrapper-bg: rgba(185, 28, 28, 0.05);
   --diamond-border: #dc2626;
+}
+
+:root:not([data-theme="dark"]) .timeline-rail[data-tone="raid"] .timeline-rail-name {
+  border-width: 1.5px;
+  border-inline-start-width: 3px;
+  color: #7f1d1d;
+}
+
+:root:not([data-theme="dark"]) .timeline-rail[data-tone="raid"] .timeline-rail-name-text {
+  color: #7f1d1d;
 }
 
 .timeline-rail[data-tone="standard"] {
@@ -6073,7 +6093,7 @@ a.timeline-pickup-servant-link:hover {
 }
 
 .timeline-rail[data-tone="paid"] {
-  --bar-fill: #f8cc52;
+  --bar-fill: #fde68a;
   --bar-border: #b45309;
   --bar-rail: #92400e;
   --wrapper-border: #b45309;
@@ -6084,17 +6104,17 @@ a.timeline-pickup-servant-link:hover {
 .timeline-rail[data-tone="paid"] .timeline-rail-name {
   border-width: 2px;
   border-inline-start-width: 4px;
-  color: #3b1d06;
-  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.25);
+  color: #451a03;
+  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.2);
 }
 
 .timeline-rail[data-tone="paid"] .timeline-rail-name-text {
-  color: #3b1d06;
+  color: #451a03;
   font-weight: 700;
 }
 
 .timeline-rail[data-tone="paid"] .timeline-rail-servants-more {
-  color: #5c2808;
+  color: #78350f;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
