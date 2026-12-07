@@ -40,6 +40,7 @@ import {
 import {
   calendarDayDistance,
   calendarDayKey,
+  laneSharePercent,
   type ScheduleCategoryLayout,
   type ScheduleInterval,
 } from "../_lib/schedule-layout";
@@ -147,6 +148,230 @@ function renderCurveChars(text: string) {
     ),
   );
 }
+
+const ClassicRail = memo(function ClassicRail({
+  entry,
+  selected,
+  marker,
+  wishlistTier,
+  timeZone,
+  onSelect,
+  availability,
+  onPlan,
+}: {
+  entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
+  selected: boolean;
+  marker?: PersonalChangeMarker;
+  wishlistTier?: WishlistTier;
+  timeZone: string;
+  availability?: {
+    campaignKey: string;
+    ranges: ReturnType<typeof campaignAvailability>;
+  };
+  onSelect: (entry: TimelineEntry) => void;
+  onPlan?: (entry: CampaignEntry) => void;
+}) {
+  const density =
+    entry.groupLaneCount <= timelineLayout.comfortableLaneCount
+      ? "comfortable"
+      : entry.groupLaneCount <= timelineLayout.compactLaneCount
+        ? "compact"
+        : "dense";
+  const laneShare = laneSharePercent(entry.groupLaneCount);
+  const laneInset =
+    entry.groupLaneCount <= timelineLayout.maximumInsetLaneCount
+      ? timelineLayout.railLaneInset
+      : 0;
+  const dayWidth = timelineLayout.dayWidth;
+  const horizontalInset = timelineLayout.railHorizontalInset;
+  let startX =
+    Math.round((entry.startRow + entry.startDayFraction) * dayWidth) +
+    horizontalInset;
+  let endX =
+    Math.round((entry.endRow + entry.endDayFraction) * dayWidth) -
+    horizontalInset;
+  if (endX - startX < 12) {
+    const dayRightLimit = (entry.endRow + 1) * dayWidth - horizontalInset;
+    endX = Math.min(dayRightLimit, startX + 12);
+    startX = Math.max(entry.startRow * dayWidth + horizontalInset, endX - 12);
+  }
+  const railWidth = Math.max(0, endX - startX);
+  const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const labelTrackRef = useRef<HTMLSpanElement>(null);
+  const labelTitleRef = useRef<HTMLSpanElement>(null);
+  const candidateArtworkUrl = railArtworkUrl(entry, {
+    availableWidth: railWidth,
+    minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
+  });
+  const artworkUrl = artworkUrlAfterFailure(
+    candidateArtworkUrl,
+    failedArtworkUrl,
+  );
+  const badges = getScheduleBadges(entry);
+  const barTone = getTimelineBarTone(entry);
+  const innerBarWidth = railWidth - timelineLayout.railLabelHorizontalInset * 2;
+  const showInlineBadges =
+    innerBarWidth >= timelineLayout.minimumInlineBadgeInnerWidth;
+  const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
+  const paidPoolCount =
+    entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
+      ? entry.paidPools.length
+      : 0;
+  const paidTooltipLine =
+    paidBanner && entry.kind === "BANNER"
+      ? entry.format === "DESTINY_ORDER"
+        ? `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30} Paid SQ${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
+        : `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15} Paid SQ${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
+      : null;
+  const farmingKind =
+    badges.includes("Lotto") && badges.includes("Raid")
+      ? "both"
+      : badges.includes("Lotto")
+        ? "lotto"
+        : badges.includes("Raid")
+          ? "raid"
+          : undefined;
+  const style = {
+    top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
+    left: startX,
+    width: railWidth,
+    height: `calc(${laneShare}% - ${laneInset * 2}px)`,
+  } as CSSProperties;
+
+  return (
+    <div
+      className="timeline-rail"
+      data-status={entry.status}
+      data-selected={selected ? "true" : "false"}
+      data-density={density}
+      data-wishlist={wishlistTier}
+      data-farming={farmingKind}
+      data-tone={barTone}
+      style={style}
+    >
+      <button
+        type="button"
+        className="timeline-rail-action"
+        aria-label={`${intervalLabel(entry, timeZone)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-pressed={selected}
+        data-timeline-tooltip={[
+          entry.name,
+          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
+          ...(paidTooltipLine ? [paidTooltipLine] : []),
+          `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
+        ].join("\n")}
+        onClick={() => onSelect(entry)}
+      />
+      {availability?.campaignKey === entry.key
+        ? availability.ranges.map((range) => {
+          const first =
+            range.start > entry.startDay ? range.start : entry.startDay;
+          const last = range.end < entry.endDay ? range.end : entry.endDay;
+          if (last < first) return null;
+          const firstDayWorldX =
+            (entry.startRow + calendarDayDistance(entry.startDay, first)) *
+            dayWidth;
+          const lastDayWorldX =
+            (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
+            dayWidth;
+          const left = Math.max(0, firstDayWorldX - startX);
+          const right = Math.min(railWidth, lastDayWorldX - startX);
+          return (
+            <span
+              key={`${first}:${last}`}
+              className="timeline-availability-rail-segment"
+              data-estimated={range.estimated}
+              aria-hidden="true"
+              style={{ left, width: right - left }}
+            />
+          );
+        })
+        : null}
+      <span className="timeline-rail-start" aria-hidden="true" />
+      <span
+        ref={labelTrackRef}
+        className="timeline-rail-label-track"
+        aria-hidden="true"
+      >
+        <span
+          className="timeline-rail-name"
+          data-has-artwork={artworkUrl ? "true" : undefined}
+        >
+          {artworkUrl ? (
+            <Image
+              className="timeline-rail-artwork"
+              src={artworkUrl}
+              alt=""
+              width={timelineLayout.eventBannerIntrinsicWidth}
+              height={timelineLayout.eventBannerIntrinsicHeight}
+              sizes={timelineLayout.eventRailArtworkSizes}
+              loading="lazy"
+              onError={() => setFailedArtworkUrl(artworkUrl)}
+            />
+          ) : null}
+          <span ref={labelTitleRef} className="timeline-rail-name-text">
+            {wishlistTier ? (
+              <span
+                className="timeline-rail-wishlist-star"
+                data-tier={wishlistTier}
+                title={
+                  wishlistTier === "MUST_PULL"
+                    ? "Wishlist: Must-Pull"
+                    : "Wishlist: Maybe"
+                }
+              >
+                {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
+              </span>
+            ) : null}
+            {showInlineBadges
+              ? badges.map((badge) => (
+                <span
+                  key={badge}
+                  className="timeline-schedule-badge"
+                  data-badge={badge}
+                >
+                  {badge}
+                </span>
+              ))
+              : null}
+            {entry.name}
+            {hasJapaneseScheduleTitle(entry.name) ? (
+              <>
+                {" "}
+                <span className="timeline-jp-title" title="Japanese title">
+                  JP
+                </span>
+              </>
+            ) : null}
+          </span>
+          {entry.kind === "BANNER" && entry.featuredServants?.length ? (
+            <RailServantThumbnails
+              servants={entry.featuredServants}
+              trackRef={labelTrackRef}
+              titleRef={labelTitleRef}
+            />
+          ) : null}
+        </span>
+      </span>
+      <span className="timeline-rail-end" aria-hidden="true" />
+      {onPlan &&
+        entry.kind === "BANNER" &&
+        isStandardPlannableBanner(entry.format) &&
+        !entry.campaignAggregate &&
+        railWidth >=
+        timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
+        <button
+          type="button"
+          className="timeline-rail-plan"
+          aria-label={`Plan summons for ${entry.name}`}
+          onClick={() => onPlan(entry)}
+        >
+          Plan
+        </button>
+      ) : null}
+    </div>
+  );
+});
 
 const Rail = memo(function Rail({
   entry,
@@ -527,6 +752,7 @@ const RAIL_OVERSCAN_DAYS = 30;
 const CategoryRow = memo(function CategoryRow({
   layout,
   ribbonLayout,
+  classicStacking = false,
   viewportStart,
   viewportEnd,
   selectedKey,
@@ -540,6 +766,7 @@ const CategoryRow = memo(function CategoryRow({
 }: {
   layout: ScheduleCategoryLayout<LedgerEntry>;
   ribbonLayout?: TrackRibbonLayout;
+  classicStacking?: boolean;
   viewportStart: number;
   viewportEnd: number;
   selectedKey: string | null;
@@ -574,6 +801,31 @@ const CategoryRow = memo(function CategoryRow({
           ) {
             return null;
           }
+          const marker = campaignMarker(entry, markers);
+          const wishlistTier =
+            wishlistByKey?.get(entry.key) ??
+            campaignEntryKeys(entry)
+              .map((key) => wishlistByKey?.get(key))
+              .find((tier): tier is WishlistTier => Boolean(tier));
+          const entryAvailability =
+            availability?.campaignKey === entry.key ? availability : undefined;
+
+          if (classicStacking) {
+            return (
+              <ClassicRail
+                key={entry.key}
+                entry={entry}
+                selected={isSelected}
+                marker={marker}
+                wishlistTier={wishlistTier}
+                timeZone={timeZone}
+                availability={entryAvailability}
+                onSelect={onSelect}
+                onPlan={onPlan}
+              />
+            );
+          }
+
           const ribbon = ribbonLayout?.ribbonsByKey.get(entry.key);
           if (!ribbon) return null;
           return (
@@ -582,19 +834,10 @@ const CategoryRow = memo(function CategoryRow({
               entry={entry}
               ribbon={ribbon}
               selected={isSelected}
-              marker={campaignMarker(entry, markers)}
-              wishlistTier={
-                wishlistByKey?.get(entry.key) ??
-                campaignEntryKeys(entry)
-                  .map((key) => wishlistByKey?.get(key))
-                  .find((tier): tier is WishlistTier => Boolean(tier))
-              }
+              marker={marker}
+              wishlistTier={wishlistTier}
               timeZone={timeZone}
-              availability={
-                availability?.campaignKey === entry.key
-                  ? availability
-                  : undefined
-              }
+              availability={entryAvailability}
               onSelect={onSelect}
               onPlan={onPlan}
               onRegisterStickyRibbon={onRegisterStickyRibbon}
@@ -709,7 +952,8 @@ export interface TimelineGridProps {
   allDays: readonly string[];
   visibleDays: string[];
   viewportStart: number;
-  ribbonLayouts: Readonly<
+  classicStacking?: boolean;
+  ribbonLayouts?: Readonly<
     Record<"EVENT" | "SUMMONING_CAMPAIGN", TrackRibbonLayout>
   >;
   dayLabels: ReadonlyMap<
@@ -781,6 +1025,7 @@ export function TimelineGrid({
   allDays,
   visibleDays,
   viewportStart,
+  classicStacking = false,
   ribbonLayouts,
   dayLabels,
   changeMarkers,
@@ -1119,12 +1364,15 @@ export function TimelineGrid({
               <CategoryRow
                 key={layout.category}
                 layout={layout}
+                classicStacking={classicStacking}
                 ribbonLayout={
-                  layout.category === "EVENT"
-                    ? ribbonLayouts.EVENT
-                    : layout.category === "SUMMONING_CAMPAIGN"
-                      ? ribbonLayouts.SUMMONING_CAMPAIGN
-                      : undefined
+                  ribbonLayouts
+                    ? layout.category === "EVENT"
+                      ? ribbonLayouts.EVENT
+                      : layout.category === "SUMMONING_CAMPAIGN"
+                        ? ribbonLayouts.SUMMONING_CAMPAIGN
+                        : undefined
+                    : undefined
                 }
                 viewportStart={viewportStart}
                 viewportEnd={viewportStart + visibleDays.length}

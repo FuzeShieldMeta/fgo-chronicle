@@ -10,6 +10,7 @@ export const timelineDisplayStorageKeys = {
   resourceVisibility: (resource: ForecastResourceType) =>
     `fgo-chronicle:timeline-resources:${resource}`,
   pullFragments: "fgo-chronicle:forecast-pull-fragments",
+  classicStacking: "fgo-chronicle:timeline-classic-stacking",
 } as const;
 
 export const defaultVisibleResources = [
@@ -32,6 +33,7 @@ export const defaultTimelineDisplaySettings = {
   visibleResources: defaultVisibleResources,
   hiddenResources: defaultHiddenResources,
   includeFragmentsInPulls: true,
+  classicStacking: false,
 } as const;
 
 export function loadResourceDetailsPreference(
@@ -80,4 +82,12 @@ export function loadPullFragmentsPreference(storage: Storage): boolean {
     return defaultTimelineDisplaySettings.includeFragmentsInPulls;
   }
   return stored !== "false";
+}
+
+export function loadClassicStackingPreference(storage: Storage): boolean {
+  const stored = storage.getItem(timelineDisplayStorageKeys.classicStacking);
+  if (stored === null) {
+    return defaultTimelineDisplaySettings.classicStacking;
+  }
+  return stored === "true";
 }

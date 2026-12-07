@@ -126,6 +126,7 @@ import {
 } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   defaultTimelineDisplaySettings,
+  loadClassicStackingPreference,
   loadHiddenResourcesPreference,
   loadPullFragmentsPreference,
   loadResourceDetailsPreference,
@@ -269,6 +270,9 @@ function TimelineScheduleContent({
   >(() => [...defaultTimelineDisplaySettings.hiddenResources]);
   const [pullFragments, setPullFragments] = useState<boolean>(
     defaultTimelineDisplaySettings.includeFragmentsInPulls,
+  );
+  const [classicStacking, setClassicStacking] = useState<boolean>(
+    defaultTimelineDisplaySettings.classicStacking,
   );
   const [rewardPreferences, setRewardPreferences] = useState<RewardPreferences>(
     createRewardPreferences,
@@ -633,6 +637,10 @@ function TimelineScheduleContent({
         profile?.autoConvertFragments ??
         loadPullFragmentsPreference(window.localStorage),
       );
+      setClassicStacking(
+        profile?.classicStacking ??
+        loadClassicStackingPreference(window.localStorage),
+      );
       setRewardPreferences(loadRewardPreferences(window.localStorage));
       const loadedSessions = loadSummonSessions(window.localStorage);
       setSummonSessions(loadedSessions.sessions);
@@ -825,42 +833,46 @@ function TimelineScheduleContent({
       endDay,
       timeZone: calendar.timeZone,
       allowSameDayHandover: true,
-      getPriority: (entry) => {
-        if (entry.category === "EVENT") {
-          const badges = getScheduleBadges(entry);
-          if (
-            badges.includes("Lotto") ||
-            badges.includes("Story") ||
-            badges.includes("Raid")
-          ) {
-            return 0;
-          }
-          return eventArtworkUrl(entry.family) ? 1 : 2;
-        }
-        if (entry.category === "SUMMONING_CAMPAIGN") {
-          const isPaid =
-            entry.kind === "BANNER" &&
-            (isPaidBannerFormat(entry.format) ||
-              isPaidScheduleTitle(entry.name));
-          const isWishlisted =
-            wishlistByKey.has(entry.key) ||
-            (entry.kind === "BANNER" &&
-              (entry.pickups?.some((pickup) =>
-                wishlistByKey.has(pickup.key),
-              ) ??
-                false));
-          const isPlanned =
-            plannedBannerKeys.has(entry.key) ||
-            (entry.kind === "BANNER" &&
-              (entry.pickups?.some((pickup) =>
-                plannedBannerKeys.has(pickup.key),
-              ) ??
-                false));
-          if (isPaid || isWishlisted || isPlanned) return 0;
-          return 1;
-        }
-        return 1;
-      },
+      ...(classicStacking
+        ? {}
+        : {
+          getPriority: (entry: LedgerEntry) => {
+            if (entry.category === "EVENT") {
+              const badges = getScheduleBadges(entry);
+              if (
+                badges.includes("Lotto") ||
+                badges.includes("Story") ||
+                badges.includes("Raid")
+              ) {
+                return 0;
+              }
+              return eventArtworkUrl(entry.family) ? 1 : 2;
+            }
+            if (entry.category === "SUMMONING_CAMPAIGN") {
+              const isPaid =
+                entry.kind === "BANNER" &&
+                (isPaidBannerFormat(entry.format) ||
+                  isPaidScheduleTitle(entry.name));
+              const isWishlisted =
+                wishlistByKey.has(entry.key) ||
+                (entry.kind === "BANNER" &&
+                  (entry.pickups?.some((pickup) =>
+                    wishlistByKey.has(pickup.key),
+                  ) ??
+                    false));
+              const isPlanned =
+                plannedBannerKeys.has(entry.key) ||
+                (entry.kind === "BANNER" &&
+                  (entry.pickups?.some((pickup) =>
+                    plannedBannerKeys.has(pickup.key),
+                  ) ??
+                    false));
+              if (isPaid || isWishlisted || isPlanned) return 0;
+              return 1;
+            }
+            return 1;
+          },
+        }),
     });
     const incomeCells = forecastReady
       ? buildIncomeLedger(
@@ -887,9 +899,11 @@ function TimelineScheduleContent({
     loadedTimeline.throughDay,
     forecastReady,
     wishlistByKey,
+    classicStacking,
   ]);
 
   const ribbonLayouts = useMemo(() => {
+    if (classicStacking) return undefined;
     const eventItems =
       view.layouts.find(({ category }) => category === "EVENT")?.items ?? [];
     const summonItems =
@@ -918,7 +932,7 @@ function TimelineScheduleContent({
         flatMode: isMobileFlat,
       }),
     };
-  }, [isMobileFlat, trackHeights, view.days.length, view.layouts]);
+  }, [classicStacking, isMobileFlat, trackHeights, view.days.length, view.layouts]);
 
   const VIEWPORT_CHUNK_DAYS = 6;
   const viewportStart = Math.max(
@@ -1332,6 +1346,10 @@ function TimelineScheduleContent({
     inlineProfileRef.current = payload.profile;
     setPlayerProfile(payload.profile);
     setPullFragments(payload.profile?.autoConvertFragments ?? true);
+    const nextClassicStacking =
+      payload.profile?.classicStacking ??
+      defaultTimelineDisplaySettings.classicStacking;
+    setClassicStacking(nextClassicStacking);
     setRewardPreferences(payload.rewardPreferences);
     setSummonSessions(payload.summonSessions);
     setWishlist(payload.wishlist);
@@ -1344,6 +1362,10 @@ function TimelineScheduleContent({
       } else {
         clearPlayerForecastProfile(window.localStorage);
       }
+      window.localStorage.setItem(
+        timelineDisplayStorageKeys.classicStacking,
+        String(nextClassicStacking),
+      );
       saveRewardPreferences(window.localStorage, payload.rewardPreferences);
       saveSummonSessions(window.localStorage, payload.summonSessions);
       saveWishlist(window.localStorage, payload.wishlist);
@@ -1703,8 +1725,8 @@ function TimelineScheduleContent({
     "--timeline-summon-lanes":
       view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
         ?.laneCount ?? 0,
-    "--timeline-event-content-height": `${Math.max(ribbonLayouts.EVENT.contentHeight, timelineLayout.minimumScheduleCategoryHeight)}px`,
-    "--timeline-summon-content-height": `${Math.max(ribbonLayouts.SUMMONING_CAMPAIGN.contentHeight, timelineLayout.minimumScheduleCategoryHeight)}px`,
+    "--timeline-event-content-height": `${Math.max(ribbonLayouts?.EVENT.contentHeight ?? 0, timelineLayout.minimumScheduleCategoryHeight)}px`,
+    "--timeline-summon-content-height": `${Math.max(ribbonLayouts?.SUMMONING_CAMPAIGN.contentHeight ?? 0, timelineLayout.minimumScheduleCategoryHeight)}px`,
     "--timeline-income-resource-count": visibleResources.length,
     "--timeline-min-income-row-height": `${timelineLayout.incomeResourceMinRowHeight}px`,
     "--timeline-max-income-row-height": `${timelineLayout.incomeResourceMaxRowHeight}px`,
@@ -2123,6 +2145,18 @@ function TimelineScheduleContent({
     saveProfile({ ...profile, pullDisplay });
   }
 
+  function changeClassicStacking(enabled: boolean) {
+    setClassicStacking(enabled);
+    saveTimelinePreference(
+      timelineDisplayStorageKeys.classicStacking,
+      enabled,
+    );
+    const profile =
+      inlineProfileRef.current ??
+      createDefaultPlayerForecastProfile(calendar.today);
+    saveProfile({ ...profile, classicStacking: enabled });
+  }
+
   const keyboardActions = useRef({
     search: activateSidebar,
     today: returnToToday,
@@ -2184,6 +2218,7 @@ function TimelineScheduleContent({
       ref={scheduleRef}
       className="timeline-shell"
       aria-label="Two-year schedule"
+      data-stacking-mode={classicStacking ? "classic" : "ribbon"}
       data-sync-status={plannerSync.status}
       data-has-plan-pins={forecastSessions.some(
         ({ day, status }) => status === "PLANNED" && day >= calendar.today,
@@ -2328,6 +2363,7 @@ function TimelineScheduleContent({
           allDays={view.days}
           visibleDays={visibleDays}
           viewportStart={viewportStart}
+          classicStacking={classicStacking}
           ribbonLayouts={ribbonLayouts}
           dayLabels={dayLabels}
           changeMarkers={changeMarkers}
@@ -2411,6 +2447,8 @@ function TimelineScheduleContent({
           settingsReturnFocusRef={settingsReturnFocusRef}
           pullDisplay={pullDisplay}
           onChangePullDisplay={changePullDisplay}
+          classicStacking={classicStacking}
+          onChangeClassicStacking={changeClassicStacking}
           resourceRowOptions={resourceRowOptions}
           startingBalances={startingBalances}
           forecastReady={forecastReady}

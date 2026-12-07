@@ -51,6 +51,7 @@ export const playerForecastProfileSchema = z.object({
   autoConvertFragments: z.boolean().optional(),
   reservePulls: z.number().int().nonnegative().optional(),
   pullDisplay: z.enum(["hybrid", "total", "multis"]).optional(),
+  classicStacking: z.boolean().optional(),
 });
 
 export type PlayerForecastProfile = z.infer<typeof playerForecastProfileSchema>;

@@ -176,6 +176,7 @@ export function PlayerForecastPanel({
           version: 2,
           autoConvertFragments: profile?.autoConvertFragments,
           pullDisplay: profile?.pullDisplay,
+          classicStacking: profile?.classicStacking,
           reservePulls: settingsOnly
             ? Number(data.get("reservePulls"))
             : profile?.reservePulls,

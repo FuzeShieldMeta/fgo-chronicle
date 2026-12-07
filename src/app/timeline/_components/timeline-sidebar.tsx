@@ -110,6 +110,8 @@ export interface TimelineSidebarProps {
   settingsReturnFocusRef: MutableRefObject<string | null>;
   pullDisplay: PullDisplay;
   onChangePullDisplay: (display: PullDisplay) => void;
+  classicStacking: boolean;
+  onChangeClassicStacking: (enabled: boolean) => void;
   resourceRowOptions: ReactNode;
   startingBalances: Record<ForecastResourceType, number>;
   forecastReady: boolean;
@@ -253,6 +255,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   settingsReturnFocusRef,
   pullDisplay,
   onChangePullDisplay,
+  classicStacking,
+  onChangeClassicStacking,
   resourceRowOptions,
   startingBalances,
   forecastReady,
@@ -381,6 +385,24 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                       </span>
                     </button>
                   ))}
+                </div>
+              </div>
+              <div className="timeline-settings-subsection">
+                <h4>Timeline stacking</h4>
+                <p>
+                  Keep events and banners in straight, uniform rows instead of expanding to fill height.
+                </p>
+                <div className="timeline-settings-checkbox-list">
+                  <label className="summon-checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={classicStacking}
+                      onChange={(event) =>
+                        onChangeClassicStacking(event.target.checked)
+                      }
+                    />
+                    Use classic lane stacking
+                  </label>
                 </div>
               </div>
               <div className="timeline-settings-subsection timeline-settings-resource-rows">
@@ -576,17 +598,17 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           siblingCampaign={
             selectedCampaignEntry.siblingGroupKey
               ? (() => {
-                  const sibling = entries.find(
-                    (candidate) =>
-                      candidate.kind === "BANNER" &&
-                      candidate.key !== selectedCampaignEntry.key &&
-                      candidate.siblingGroupKey ===
-                        selectedCampaignEntry.siblingGroupKey,
-                  );
-                  return sibling
-                    ? { key: sibling.key, name: sibling.name }
-                    : null;
-                })()
+                const sibling = entries.find(
+                  (candidate) =>
+                    candidate.kind === "BANNER" &&
+                    candidate.key !== selectedCampaignEntry.key &&
+                    candidate.siblingGroupKey ===
+                    selectedCampaignEntry.siblingGroupKey,
+                );
+                return sibling
+                  ? { key: sibling.key, name: sibling.name }
+                  : null;
+              })()
               : null
           }
           onSelectSibling={onSelectSiblingKey}
@@ -594,7 +616,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onChangeGssrRatings={onChangeGssrRatings}
           destinyOrderPicks={
             destinyOrderPicks?.[
-              selectedCampaignEntry.campaignKey ?? selectedCampaignEntry.key
+            selectedCampaignEntry.campaignKey ?? selectedCampaignEntry.key
             ]
           }
           onChangeDestinyOrderPicks={onChangeDestinyOrderPicks}
@@ -605,14 +627,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onSetWishlistTier={
             onSetWishlistTier
               ? (tier) =>
-                  onSetWishlistTier(
-                    {
-                      key: selectedCampaignEntry.key,
-                      name: selectedCampaignEntry.name,
-                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
-                    },
-                    tier,
-                  )
+                onSetWishlistTier(
+                  {
+                    key: selectedCampaignEntry.key,
+                    name: selectedCampaignEntry.name,
+                    startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                  },
+                  tier,
+                )
               : undefined
           }
           onClose={onClose}
@@ -643,14 +665,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onSetWishlistTier={
             onSetWishlistTier
               ? (tier) =>
-                  onSetWishlistTier(
-                    {
-                      key: selectedCampaignEntry.key,
-                      name: selectedCampaignEntry.name,
-                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
-                    },
-                    tier,
-                  )
+                onSetWishlistTier(
+                  {
+                    key: selectedCampaignEntry.key,
+                    name: selectedCampaignEntry.name,
+                    startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                  },
+                  tier,
+                )
               : undefined
           }
           onClose={onClose}

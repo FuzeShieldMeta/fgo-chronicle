@@ -2498,6 +2498,14 @@ a.timeline-tonal-button {
   transition: filter 150ms ease;
 }
 
+.timeline-rail:not(.timeline-ribbon) .timeline-rail-artwork {
+  width: auto;
+  height: calc(100% - var(--timeline-event-artwork-vertical-inset) * 2);
+  aspect-ratio: var(--timeline-event-banner-aspect-ratio);
+  -webkit-mask-image: linear-gradient(to right, black 72%, transparent 100%);
+  mask-image: linear-gradient(to right, black 72%, transparent 100%);
+}
+
 .timeline-rail-artwork[data-fade-right="true"] {
   -webkit-mask-image: linear-gradient(to right, black 82%, transparent 100%);
   mask-image: linear-gradient(to right, black 82%, transparent 100%);
@@ -5171,6 +5179,7 @@ a.timeline-tonal-button {
   }
 
   .timeline-start-defaults :is(select, input[type="text"], button),
+  .timeline-settings-checkbox-list label,
   .timeline-settings-resource-rows label {
     min-height: 44px;
   }
@@ -5285,6 +5294,15 @@ a.timeline-tonal-button {
       var(--timeline-date-axis-height)
       var(--timeline-event-content-height)
       var(--timeline-summon-content-height)
+      var(--timeline-pull-track-height)
+      auto;
+  }
+
+  .timeline-shell[data-stacking-mode="classic"] .timeline-ledger {
+    grid-template-rows:
+      var(--timeline-date-axis-height)
+      var(--timeline-event-min-height)
+      var(--timeline-summon-min-height)
       var(--timeline-pull-track-height)
       auto;
   }
