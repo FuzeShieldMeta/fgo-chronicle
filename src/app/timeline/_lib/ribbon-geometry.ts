@@ -29,6 +29,8 @@ const MIN_CURVE_NECK_WIDTH = 6;
 const EMERGENCY_FLAT_MIN_HEIGHT = 6;
 const SMALL_COMPONENT_FALLBACK_LIMIT = 16;
 const MIN_FLAT_PLATEAU_WIDTH = 2;
+const MIN_RIBBON_WIDTH = 12;
+const SLACK_CLOSE_MAX_RATIO = 0.5;
 const SUBPATH_CURVE_STEPS = 4;
 const MIN_INSET_CONTENT_HEIGHT = 14;
 
@@ -726,6 +728,8 @@ export function computeTrackRibbons({
     key: string;
     startRow: number;
     endRow: number;
+    startDayFraction?: number;
+    endDayFraction?: number;
     lane: number;
   }>;
   dayCount: number;
@@ -803,24 +807,55 @@ export function computeTrackRibbons({
     desiredHeight: number;
   };
 
-  // Compute true concurrent lane count per day (handover pairs share 1 lane).
-  const activeLanesByDay: Array<Set<number>> = Array.from(
-    { length: dayCount },
-    () => new Set<number>(),
-  );
-  for (const item of items) {
-    const start = Math.max(0, item.startRow);
-    const end = Math.min(dayCount - 1, item.endRow);
-    for (let day = start; day <= end; day += 1) {
-      activeLanesByDay[day]!.add(item.lane);
-    }
-  }
+  const rawSpans = items
+    .filter((item) => item.endRow >= 0 && item.startRow < dayCount)
+    .map((item) => {
+      const start = Math.max(0, item.startRow);
+      const end = Math.min(dayCount - 1, item.endRow);
+      let startX =
+        item.startDayFraction !== undefined
+          ? Math.round((item.startRow + item.startDayFraction) * dayWidth) +
+            horizontalInset
+          : handoverLeftKeys.has(item.key)
+            ? item.startRow * dayWidth + Math.floor(dayWidth / 2) + HANDOVER_SPLIT_HALF_PX
+            : item.startRow * dayWidth + horizontalInset;
+      let endX =
+        item.endDayFraction !== undefined
+          ? Math.round((item.endRow + item.endDayFraction) * dayWidth) -
+            horizontalInset
+          : handoverRightKeys.has(item.key)
+            ? item.endRow * dayWidth + Math.floor(dayWidth / 2) - HANDOVER_SPLIT_HALF_PX
+            : (item.endRow + 1) * dayWidth - horizontalInset;
+      if (endX - startX < MIN_RIBBON_WIDTH) {
+        const dayRightLimit = (item.endRow + 1) * dayWidth - horizontalInset;
+        endX = Math.min(dayRightLimit, startX + MIN_RIBBON_WIDTH);
+        startX = Math.max(
+          item.startRow * dayWidth + horizontalInset,
+          endX - MIN_RIBBON_WIDTH,
+        );
+      }
+      return { item, start, end, startX, endX };
+    });
 
+  const sweepEvents: Array<{ x: number; delta: number }> = [];
+  for (const span of rawSpans) {
+    sweepEvents.push({ x: span.startX, delta: 1 });
+    sweepEvents.push({ x: span.endX, delta: -1 });
+  }
+  sweepEvents.sort((a, b) => a.x - b.x || a.delta - b.delta);
+
+  const sweepPoints: Array<{ x: number; active: number }> = [];
+  let runningActive = 0;
   let maxConcurrent = 0;
-  const concurrentByDay = activeLanesByDay.map((set) => {
-    if (set.size > maxConcurrent) maxConcurrent = set.size;
-    return set.size;
-  });
+  for (let i = 0; i < sweepEvents.length; ) {
+    const x = sweepEvents[i]!.x;
+    while (i < sweepEvents.length && sweepEvents[i]!.x === x) {
+      runningActive += sweepEvents[i]!.delta;
+      i += 1;
+    }
+    if (runningActive > maxConcurrent) maxConcurrent = runningActive;
+    sweepPoints.push({ x, active: runningActive });
+  }
 
   const gap =
     requestedGap ??
@@ -828,25 +863,15 @@ export function computeTrackRibbons({
       ? RIBBON_COMPACT_LANE_GAP
       : RIBBON_LANE_GAP);
 
-  // Compute each bar's OWN peak concurrency strictly across its own lifetime
-  // [startRow, endRow] — ZERO cross-boundary smearing onto bars that end earlier!
-  const positioned: PositionedItem[] = items
-    .filter((item) => item.endRow >= 0 && item.startRow < dayCount)
-    .map((item) => {
-      const start = Math.max(0, item.startRow);
-      const end = Math.min(dayCount - 1, item.endRow);
+  const positioned: PositionedItem[] = rawSpans.map(
+    ({ item, start, end, startX, endX }) => {
       let peak = 1;
-      for (let day = start; day <= end; day += 1) {
-        if (concurrentByDay[day]! > peak) {
-          peak = concurrentByDay[day]!;
+      for (const pt of sweepPoints) {
+        if (pt.x >= endX) break;
+        if (pt.x >= startX && pt.active > peak) {
+          peak = pt.active;
         }
       }
-      const startX = handoverLeftKeys.has(item.key)
-        ? item.startRow * dayWidth + Math.floor(dayWidth / 2) + HANDOVER_SPLIT_HALF_PX
-        : item.startRow * dayWidth + horizontalInset;
-      const endX = handoverRightKeys.has(item.key)
-        ? item.endRow * dayWidth + Math.floor(dayWidth / 2) - HANDOVER_SPLIT_HALF_PX
-        : (item.endRow + 1) * dayWidth - horizontalInset;
       const desiredHeight = regimeSlotHeight(category, peak, {
         flatMode,
         trackHeight,
@@ -863,7 +888,8 @@ export function computeTrackRibbons({
         peakConcurrent: peak,
         desiredHeight,
       };
-    });
+    },
+  );
 
   const necks: RibbonNeck[] = [];
   const ribbonsByKey = new Map<string, RibbonGeometry>();
@@ -1446,6 +1472,176 @@ export function computeTrackRibbons({
           );
         }
       } else {
+        const minUsableGap = RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT + gap;
+        const flatPlaced = placedBars
+          .filter(
+            (placed) =>
+              placed.segments.length === 1 && placed.segments[0]!.kind === "flat",
+          )
+          .sort((a, b) => {
+            const hA = a.segments[0]!.bot0 - a.segments[0]!.top0;
+            const hB = b.segments[0]!.bot0 - b.segments[0]!.top0;
+            return hA - hB || a.item.startRow - b.item.startRow;
+          });
+
+        const findVerticalBounds = (target: PlacedBar) => {
+          const tSeg = target.segments[0]!;
+          let ceiling = padding;
+          let floor = maxY;
+          let hasUpperBlocker = false;
+          let hasLowerBlocker = false;
+          const ceilingBlockers: PlacedBar[] = [];
+          for (const other of placedBars) {
+            if (other === target) continue;
+            if (
+              other.item.endX <= target.item.startX ||
+              other.item.startX >= target.item.endX
+            ) {
+              continue;
+            }
+            for (const oSeg of other.segments) {
+              if (
+                oSeg.x1 <= target.item.startX ||
+                oSeg.x0 >= target.item.endX
+              ) {
+                continue;
+              }
+              const oTop = Math.min(oSeg.top0, oSeg.top1);
+              const oBot = Math.max(oSeg.bot0, oSeg.bot1);
+              if (oBot <= tSeg.top0 + COORD_EPSILON) {
+                hasUpperBlocker = true;
+                const nextCeiling = oBot + gap;
+                if (nextCeiling > ceiling + COORD_EPSILON) {
+                  ceiling = nextCeiling;
+                  ceilingBlockers.length = 0;
+                  ceilingBlockers.push(other);
+                } else if (Math.abs(nextCeiling - ceiling) <= COORD_EPSILON) {
+                  if (!ceilingBlockers.includes(other)) {
+                    ceilingBlockers.push(other);
+                  }
+                }
+              } else if (oTop >= tSeg.bot0 - COORD_EPSILON) {
+                hasLowerBlocker = true;
+                floor = Math.min(floor, oTop - gap);
+              }
+            }
+          }
+          return {
+            ceiling,
+            floor,
+            hasUpperBlocker,
+            hasLowerBlocker,
+            ceilingBlockers,
+          };
+        };
+
+        const applyFlatBand = (target: PlacedBar, top: number, bot: number) => {
+          const seg = target.segments[0]!;
+          const updated: RibbonBandSegment = {
+            ...seg,
+            top0: top,
+            bot0: bot,
+            top1: top,
+            bot1: bot,
+          };
+          target.segments = [updated];
+          placedSegmentsByKey.set(target.item.key, target.segments);
+          componentResults.set(target.item.key, {
+            segments: target.segments,
+            hasTransitions: false,
+          });
+        };
+
+        for (const placed of flatPlaced) {
+          const seg = placed.segments[0]!;
+          const initialBounds = findVerticalBounds(placed);
+          let ceiling = initialBounds.ceiling;
+          let floor = initialBounds.floor;
+          let hasUpperBlocker = initialBounds.hasUpperBlocker;
+          let hasLowerBlocker = initialBounds.hasLowerBlocker;
+          const ceilingBlockers = initialBounds.ceilingBlockers;
+          if (floor <= ceiling) continue;
+
+          const deficit = placed.item.desiredHeight - (floor - ceiling);
+          if (
+            deficit > COORD_EPSILON &&
+            ceilingBlockers.length > 0 &&
+            ceilingBlockers.every(
+              (blocker) =>
+                blocker.segments.length === 1 &&
+                blocker.segments[0]!.kind === "flat" &&
+                !bottomChainKeys.has(blocker.item.key),
+            )
+          ) {
+            let maxShift = deficit;
+            for (const blocker of ceilingBlockers) {
+              const bBounds = findVerticalBounds(blocker);
+              const headroom = blocker.segments[0]!.top0 - bBounds.ceiling;
+              maxShift = Math.min(maxShift, Math.max(0, headroom));
+            }
+            if (maxShift > COORD_EPSILON) {
+              for (const blocker of ceilingBlockers) {
+                const bSeg = blocker.segments[0]!;
+                applyFlatBand(blocker, bSeg.top0 - maxShift, bSeg.bot0 - maxShift);
+              }
+              ({ ceiling, floor, hasUpperBlocker, hasLowerBlocker } =
+                findVerticalBounds(placed));
+            }
+          }
+
+          let newTop = seg.top0;
+          let newBot = seg.bot0;
+          const currentH = newBot - newTop;
+
+          if (currentH < placed.item.desiredHeight - COORD_EPSILON) {
+            const targetH = Math.min(placed.item.desiredHeight, floor - ceiling);
+            const extra = targetH - currentH;
+            if (extra > COORD_EPSILON) {
+              if (bottomChainKeys.has(placed.item.key)) {
+                newBot = floor;
+                newTop = Math.max(ceiling, newBot - targetH);
+              } else {
+                const roomAbove = Math.max(0, newTop - ceiling);
+                const roomBelow = Math.max(0, floor - newBot);
+                const takeAbove = Math.min(roomAbove, extra / 2);
+                const takeBelow = Math.min(roomBelow, extra - takeAbove);
+                const remAbove = Math.min(
+                  roomAbove - takeAbove,
+                  extra - takeAbove - takeBelow,
+                );
+                newTop -= takeAbove + remAbove;
+                newBot += takeBelow;
+              }
+            }
+          }
+
+          const maxSlackClose = Math.max(
+            minUsableGap,
+            Math.floor(placed.item.desiredHeight * SLACK_CLOSE_MAX_RATIO),
+          );
+          if (
+            newTop - ceiling > COORD_EPSILON &&
+            (newTop - ceiling < minUsableGap ||
+              (hasUpperBlocker && newTop - ceiling <= maxSlackClose))
+          ) {
+            newTop = ceiling;
+          }
+          if (
+            floor - newBot > COORD_EPSILON &&
+            (floor - newBot < minUsableGap ||
+              (hasLowerBlocker && floor - newBot <= maxSlackClose))
+          ) {
+            newBot = floor;
+          }
+
+          if (
+            Math.abs(newTop - seg.top0) >= COORD_EPSILON ||
+            Math.abs(newBot - seg.bot0) >= COORD_EPSILON
+          ) {
+            applyFlatBand(placed, newTop, newBot);
+          }
+        }
+
         necks.push(...componentNecks);
         for (const item of component) {
           const res = componentResults.get(item.key)!;

@@ -379,18 +379,14 @@ const Rail = memo(function Rail({
             range.start > entry.startDay ? range.start : entry.startDay;
           const last = range.end < entry.endDay ? range.end : entry.endDay;
           if (last < first) return null;
-          const left = Math.max(
-            0,
-            calendarDayDistance(entry.startDay, first) *
-            timelineLayout.dayWidth -
-            timelineLayout.railHorizontalInset,
-          );
-          const right = Math.min(
-            railWidth,
-            (calendarDayDistance(entry.startDay, last) + 1) *
-            timelineLayout.dayWidth -
-            timelineLayout.railHorizontalInset,
-          );
+          const firstDayWorldX =
+            (entry.startRow + calendarDayDistance(entry.startDay, first)) *
+            timelineLayout.dayWidth;
+          const lastDayWorldX =
+            (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
+            timelineLayout.dayWidth;
+          const left = Math.max(0, firstDayWorldX - ribbon.startX);
+          const right = Math.min(railWidth, lastDayWorldX - ribbon.startX);
           return (
             <span
               key={`${first}:${last}`}
@@ -895,7 +891,13 @@ export function TimelineGrid({
       } = reg;
       contentEl.style.transform = `translate3d(${translateX.toFixed(1)}px, 0, 0)`;
 
-      if (!ribbon.hasTransitions || !pillPathEl || !pillAccentEl) continue;
+      if (!ribbon.hasTransitions) {
+        if (clipEl) {
+          clipEl.style.clipPath = `path("${ribbon.shapePath}")`;
+        }
+        continue;
+      }
+      if (!pillPathEl || !pillAccentEl) continue;
 
       const sub = buildRibbonSubPath({
         ribbon,
