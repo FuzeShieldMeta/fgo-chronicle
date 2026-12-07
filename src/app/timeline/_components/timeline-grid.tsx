@@ -3,6 +3,8 @@
 import Image from "next/image";
 import {
   memo,
+  useCallback,
+  useEffect,
   useState,
   useRef,
   type CSSProperties,
@@ -38,10 +40,15 @@ import {
 import {
   calendarDayDistance,
   calendarDayKey,
-  laneSharePercent,
   type ScheduleCategoryLayout,
   type ScheduleInterval,
 } from "../_lib/schedule-layout";
+import {
+  buildRibbonSubPath,
+  evaluateRibbonBandAtX,
+  type RibbonGeometry,
+  type TrackRibbonLayout,
+} from "../_lib/ribbon-geometry";
 import type { SummonSession } from "../_lib/summon-session";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
@@ -51,6 +58,7 @@ import {
 import type { WishlistTier } from "../_lib/wishlist";
 import {
   artworkUrlAfterFailure,
+  railArtworkDimensions,
   railArtworkUrl,
 } from "../_lib/timeline-rail-artwork";
 import {
@@ -107,17 +115,42 @@ function intervalLabel(entry: CampaignEntry, timeZone: string) {
       : [];
   const featured = servants.length
     ? ` Featured: ${servants
-        .slice(0, timelineLayout.servantSummaryMaximum)
-        .map((servant) => servant.name)
-        .join(
-          ", ",
-        )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
+      .slice(0, timelineLayout.servantSummaryMaximum)
+      .map((servant) => servant.name)
+      .join(
+        ", ",
+      )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
     : "";
   return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
 
+type StickyRibbonRegistration = {
+  ribbon: RibbonGeometry;
+  category: "EVENT" | "SUMMONING_CAMPAIGN";
+  pillPathEl: SVGPathElement | null;
+  pillAccentEl: SVGRectElement | null;
+  clipEl: HTMLDivElement | null;
+  contentEl: HTMLSpanElement;
+  baseMidY: number;
+};
+
+function renderCurveChars(text: string) {
+  return Array.from(text).map((char, index) =>
+    /\s/.test(char) ? (
+      <span key={index} className="timeline-ribbon-space">
+        {char}
+      </span>
+    ) : (
+      <span key={index} className="timeline-ribbon-char">
+        {char}
+      </span>
+    ),
+  );
+}
+
 const Rail = memo(function Rail({
   entry,
+  ribbon,
   selected,
   marker,
   wishlistTier,
@@ -125,8 +158,10 @@ const Rail = memo(function Rail({
   onSelect,
   availability,
   onPlan,
+  onRegisterStickyRibbon,
 }: {
   entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
+  ribbon: RibbonGeometry;
   selected: boolean;
   marker?: PersonalChangeMarker;
   wishlistTier?: WishlistTier;
@@ -137,37 +172,65 @@ const Rail = memo(function Rail({
   };
   onSelect: (entry: TimelineEntry) => void;
   onPlan?: (entry: CampaignEntry) => void;
+  onRegisterStickyRibbon?: (
+    key: string,
+    registration: StickyRibbonRegistration | null,
+  ) => void;
 }) {
-  const density =
-    entry.groupLaneCount <= timelineLayout.comfortableLaneCount
-      ? "comfortable"
-      : entry.groupLaneCount <= timelineLayout.compactLaneCount
-        ? "compact"
-        : "dense";
-  const laneShare = laneSharePercent(entry.groupLaneCount);
-  const laneInset =
-    entry.groupLaneCount <= timelineLayout.maximumInsetLaneCount
-      ? timelineLayout.railLaneInset
-      : 0;
-  const railWidth =
-    (entry.endRow - entry.startRow + 1) * timelineLayout.dayWidth -
-    timelineLayout.railHorizontalInset * 2;
+  const railWidth = ribbon.width;
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const clipRef = useRef<HTMLDivElement>(null);
   const labelTrackRef = useRef<HTMLSpanElement>(null);
+  const contentRef = useRef<HTMLSpanElement>(null);
   const labelTitleRef = useRef<HTMLSpanElement>(null);
-  const candidateArtworkUrl = railArtworkUrl(entry, {
-    availableWidth: railWidth,
-    minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
-  });
+  const pillPathRef = useRef<SVGPathElement>(null);
+  const pillAccentRef = useRef<SVGRectElement>(null);
+
+  const effectiveSlotHeight = ribbon.hasTransitions
+    ? ribbon.minSlotHeight
+    : ribbon.headHeight;
+  const density =
+    effectiveSlotHeight <= 28
+      ? "dense"
+      : effectiveSlotHeight <= 36
+        ? "compact"
+        : "comfortable";
+
+  const horizontalMargin = 10;
+  const usableWidth = Math.max(0, railWidth - horizontalMargin * 2);
+  const verticalInset = ribbon.hasTransitions
+    ? effectiveSlotHeight <= 24
+      ? 0
+      : effectiveSlotHeight <= 28
+        ? 1
+        : 3
+    : effectiveSlotHeight <= 24
+      ? 0
+      : effectiveSlotHeight <= 28
+        ? 1
+        : 2;
+  const contentHeight = Math.max(14, effectiveSlotHeight - verticalInset * 2);
+  const artworkDimensions =
+    entry.category === "EVENT"
+      ? railArtworkDimensions(usableWidth, contentHeight)
+      : null;
+  const candidateArtworkUrl =
+    artworkDimensions !== null
+      ? railArtworkUrl(entry, {
+        availableWidth: usableWidth,
+        minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
+      })
+      : null;
   const artworkUrl = artworkUrlAfterFailure(
     candidateArtworkUrl,
     failedArtworkUrl,
   );
   const badges = getScheduleBadges(entry);
   const barTone = getTimelineBarTone(entry);
-  const innerBarWidth = railWidth - timelineLayout.railLabelHorizontalInset * 2;
   const showInlineBadges =
-    innerBarWidth >= timelineLayout.minimumInlineBadgeInnerWidth;
+    usableWidth - timelineLayout.railLabelHorizontalInset * 2 >=
+    timelineLayout.minimumInlineBadgeInnerWidth;
   const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
   const paidPoolCount =
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
@@ -187,26 +250,116 @@ const Rail = memo(function Rail({
         : badges.includes("Raid")
           ? "raid"
           : undefined;
+
+  const baseTop = ribbon.hasTransitions
+    ? ribbon.startMidY - contentHeight / 2
+    : ribbon.headTop + verticalInset;
+  const baseMidY = baseTop + contentHeight / 2;
+
+  useEffect(() => {
+    if (
+      !onRegisterStickyRibbon ||
+      (entry.category !== "EVENT" && entry.category !== "SUMMONING_CAMPAIGN")
+    ) {
+      return;
+    }
+    const contentEl = contentRef.current;
+    if (!contentEl) return;
+
+    const registration: StickyRibbonRegistration = {
+      ribbon,
+      category: entry.category,
+      pillPathEl: pillPathRef.current,
+      pillAccentEl: pillAccentRef.current,
+      clipEl: clipRef.current,
+      contentEl,
+      baseMidY,
+    };
+    onRegisterStickyRibbon(entry.key, registration);
+
+    const resizeObserver = new ResizeObserver(() => {
+      onRegisterStickyRibbon(entry.key, registration);
+    });
+    resizeObserver.observe(contentEl);
+
+    return () => {
+      resizeObserver.disconnect();
+      onRegisterStickyRibbon(entry.key, null);
+    };
+  }, [baseMidY, entry.category, entry.key, onRegisterStickyRibbon, ribbon]);
+
   const style = {
-    top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
-    left:
-      entry.startRow * timelineLayout.dayWidth +
-      timelineLayout.railHorizontalInset,
-    width: railWidth,
-    height: `calc(${laneShare}% - ${laneInset * 2}px)`,
+    top: `${ribbon.bboxTop}px`,
+    left: `${ribbon.startX}px`,
+    width: `${ribbon.width}px`,
+    height: `${ribbon.bboxHeight}px`,
+  } as CSSProperties;
+
+  const headStyle = {
+    top: `${baseTop}px`,
+    left: `${horizontalMargin}px`,
+    width: `${usableWidth}px`,
+    height: `${contentHeight}px`,
+    ...(artworkUrl && artworkDimensions
+      ? {
+        "--timeline-rail-artwork-width": `${artworkDimensions.width}px`,
+        "--timeline-rail-artwork-height": `${artworkDimensions.height}px`,
+      }
+      : {}),
   } as CSSProperties;
 
   return (
     <div
-      className="timeline-rail"
+      className="timeline-rail timeline-ribbon"
       data-status={entry.status}
       data-selected={selected ? "true" : "false"}
       data-density={density}
       data-wishlist={wishlistTier}
       data-farming={farmingKind}
       data-tone={barTone}
+      data-has-transitions={ribbon.hasTransitions ? "true" : undefined}
       style={style}
     >
+      <svg
+        className="timeline-ribbon-svg"
+        width={ribbon.width}
+        height={ribbon.bboxHeight}
+        viewBox={`0 0 ${ribbon.width} ${ribbon.bboxHeight}`}
+        aria-hidden="true"
+      >
+        <path className="timeline-ribbon-shape" d={ribbon.shapePath} />
+        <path
+          className="timeline-ribbon-centerline"
+          d={ribbon.centerlinePath}
+        />
+        {ribbon.hasTransitions ? (
+          <>
+            <path ref={pillPathRef} className="timeline-ribbon-pill-shape" />
+            <rect
+              ref={pillAccentRef}
+              className="timeline-ribbon-pill-accent"
+              width={barTone === "paid" ? 4 : 3}
+              rx={1}
+            />
+          </>
+        ) : null}
+        <rect
+          className="timeline-ribbon-diamond"
+          x={-3}
+          y={ribbon.startMidY - 3}
+          width={6}
+          height={6}
+          transform={`rotate(45 0 ${ribbon.startMidY})`}
+        />
+        <rect
+          className="timeline-ribbon-diamond"
+          x={ribbon.width - 3}
+          y={ribbon.endMidY - 3}
+          width={6}
+          height={6}
+          transform={`rotate(45 ${ribbon.width} ${ribbon.endMidY})`}
+        />
+      </svg>
       <button
         type="button"
         className="timeline-rail-action"
@@ -222,109 +375,132 @@ const Rail = memo(function Rail({
       />
       {availability?.campaignKey === entry.key
         ? availability.ranges.map((range) => {
-            const first =
-              range.start > entry.startDay ? range.start : entry.startDay;
-            const last = range.end < entry.endDay ? range.end : entry.endDay;
-            if (last < first) return null;
-            const left = Math.max(
-              0,
-              calendarDayDistance(entry.startDay, first) *
-                timelineLayout.dayWidth -
-                timelineLayout.railHorizontalInset,
-            );
-            const right = Math.min(
-              railWidth,
-              (calendarDayDistance(entry.startDay, last) + 1) *
-                timelineLayout.dayWidth -
-                timelineLayout.railHorizontalInset,
-            );
-            return (
-              <span
-                key={`${first}:${last}`}
-                className="timeline-availability-rail-segment"
-                data-estimated={range.estimated}
-                aria-hidden="true"
-                style={{ left, width: right - left }}
-              />
-            );
-          })
+          const first =
+            range.start > entry.startDay ? range.start : entry.startDay;
+          const last = range.end < entry.endDay ? range.end : entry.endDay;
+          if (last < first) return null;
+          const left = Math.max(
+            0,
+            calendarDayDistance(entry.startDay, first) *
+            timelineLayout.dayWidth -
+            timelineLayout.railHorizontalInset,
+          );
+          const right = Math.min(
+            railWidth,
+            (calendarDayDistance(entry.startDay, last) + 1) *
+            timelineLayout.dayWidth -
+            timelineLayout.railHorizontalInset,
+          );
+          return (
+            <span
+              key={`${first}:${last}`}
+              className="timeline-availability-rail-segment"
+              data-estimated={range.estimated}
+              aria-hidden="true"
+              style={{ left, width: right - left }}
+            />
+          );
+        })
         : null}
-      <span className="timeline-rail-start" aria-hidden="true" />
-      <span
-        ref={labelTrackRef}
-        className="timeline-rail-label-track"
-        aria-hidden="true"
+      <div
+        ref={clipRef}
+        className="timeline-ribbon-clip"
+        style={{ clipPath: `path("${ribbon.shapePath}")` }}
       >
-        <span
-          className="timeline-rail-name"
-          data-has-artwork={artworkUrl ? "true" : undefined}
+        <div
+          ref={headRef}
+          className="timeline-ribbon-head"
+          data-density={density}
+          data-curved={ribbon.hasTransitions ? "true" : undefined}
+          style={headStyle}
         >
-          {artworkUrl ? (
-            <Image
-              className="timeline-rail-artwork"
-              src={artworkUrl}
-              alt=""
-              width={timelineLayout.eventBannerIntrinsicWidth}
-              height={timelineLayout.eventBannerIntrinsicHeight}
-              sizes={timelineLayout.eventRailArtworkSizes}
-              loading="lazy"
-              onError={() => setFailedArtworkUrl(artworkUrl)}
-            />
-          ) : null}
-          <span ref={labelTitleRef} className="timeline-rail-name-text">
-            {wishlistTier ? (
-              <span
-                className="timeline-rail-wishlist-star"
-                data-tier={wishlistTier}
-                title={
-                  wishlistTier === "MUST_PULL"
-                    ? "Wishlist: Must-Pull"
-                    : "Wishlist: Maybe"
-                }
-              >
-                {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
-              </span>
-            ) : null}
-            {showInlineBadges
-              ? badges.map((badge) => (
+          <span
+            ref={labelTrackRef}
+            className="timeline-rail-label-track"
+            aria-hidden="true"
+          >
+            <span
+              ref={contentRef}
+              className="timeline-rail-name"
+              data-has-artwork={artworkUrl ? "true" : undefined}
+              data-curved={ribbon.hasTransitions ? "true" : undefined}
+            >
+              {artworkUrl ? (
+                <Image
+                  className="timeline-rail-artwork"
+                  data-fade-right={artworkDimensions?.scaled ? "true" : undefined}
+                  src={artworkUrl}
+                  alt=""
+                  width={timelineLayout.eventBannerIntrinsicWidth}
+                  height={timelineLayout.eventBannerIntrinsicHeight}
+                  sizes={timelineLayout.eventRailArtworkSizes}
+                  loading="lazy"
+                  onError={() => setFailedArtworkUrl(artworkUrl)}
+                />
+              ) : null}
+              <span ref={labelTitleRef} className="timeline-rail-name-text">
+                {wishlistTier ? (
                   <span
-                    key={badge}
-                    className="timeline-schedule-badge"
-                    data-badge={badge}
+                    className="timeline-rail-wishlist-star timeline-ribbon-token"
+                    data-tier={wishlistTier}
+                    title={
+                      wishlistTier === "MUST_PULL"
+                        ? "Wishlist: Must-Pull"
+                        : "Wishlist: Maybe"
+                    }
                   >
-                    {badge}
+                    {wishlistTier === "MUST_PULL" ? "★ " : "☆ "}
                   </span>
-                ))
-              : null}
-            {entry.name}
-            {hasJapaneseScheduleTitle(entry.name) ? (
-              <>
-                {" "}
-                <span className="timeline-jp-title" title="Japanese title">
-                  JP
-                </span>
-              </>
-            ) : null}
+                ) : null}
+                {showInlineBadges
+                  ? badges.map((badge) => (
+                    <span
+                      key={badge}
+                      className="timeline-schedule-badge timeline-ribbon-token"
+                      data-badge={badge}
+                    >
+                      {badge}
+                    </span>
+                  ))
+                  : null}
+                {ribbon.hasTransitions
+                  ? renderCurveChars(entry.name)
+                  : entry.name}
+                {hasJapaneseScheduleTitle(entry.name) ? (
+                  <>
+                    {" "}
+                    <span
+                      className="timeline-jp-title timeline-ribbon-token"
+                      title="Japanese title"
+                    >
+                      JP
+                    </span>
+                  </>
+                ) : null}
+              </span>
+              {entry.kind === "BANNER" && entry.featuredServants?.length ? (
+                <RailServantThumbnails
+                  servants={entry.featuredServants}
+                  trackRef={labelTrackRef}
+                  titleRef={labelTitleRef}
+                />
+              ) : null}
+            </span>
           </span>
-          {entry.kind === "BANNER" && entry.featuredServants?.length ? (
-            <RailServantThumbnails
-              servants={entry.featuredServants}
-              trackRef={labelTrackRef}
-              titleRef={labelTitleRef}
-            />
-          ) : null}
-        </span>
-      </span>
-      <span className="timeline-rail-end" aria-hidden="true" />
+        </div>
+      </div>
       {onPlan &&
-      entry.kind === "BANNER" &&
-      isStandardPlannableBanner(entry.format) &&
-      !entry.campaignAggregate &&
-      railWidth >=
+        entry.kind === "BANNER" &&
+        isStandardPlannableBanner(entry.format) &&
+        !entry.campaignAggregate &&
+        railWidth >=
         timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
         <button
           type="button"
           className="timeline-rail-plan"
+          style={{
+            top: `${ribbon.startMidY}px`,
+          }}
           aria-label={`Plan summons for ${entry.name}`}
           onClick={() => onPlan(entry)}
         >
@@ -344,9 +520,9 @@ function campaignMarker(
   );
   return changes.length
     ? {
-        reward: changes.some((change) => change.reward),
-        summon: changes.some((change) => change.summon),
-      }
+      reward: changes.some((change) => change.reward),
+      summon: changes.some((change) => change.summon),
+    }
     : undefined;
 }
 
@@ -354,6 +530,7 @@ const RAIL_OVERSCAN_DAYS = 30;
 
 const CategoryRow = memo(function CategoryRow({
   layout,
+  ribbonLayout,
   viewportStart,
   viewportEnd,
   selectedKey,
@@ -363,8 +540,10 @@ const CategoryRow = memo(function CategoryRow({
   onSelect,
   onPlan,
   availability,
+  onRegisterStickyRibbon,
 }: {
   layout: ScheduleCategoryLayout<LedgerEntry>;
+  ribbonLayout?: TrackRibbonLayout;
   viewportStart: number;
   viewportEnd: number;
   selectedKey: string | null;
@@ -377,6 +556,10 @@ const CategoryRow = memo(function CategoryRow({
   };
   onSelect: (entry: TimelineEntry) => void;
   onPlan?: (entry: CampaignEntry) => void;
+  onRegisterStickyRibbon?: (
+    key: string,
+    registration: StickyRibbonRegistration | null,
+  ) => void;
 }) {
   const minRow = viewportStart - RAIL_OVERSCAN_DAYS;
   const maxRow = viewportEnd + RAIL_OVERSCAN_DAYS;
@@ -395,10 +578,13 @@ const CategoryRow = memo(function CategoryRow({
           ) {
             return null;
           }
+          const ribbon = ribbonLayout?.ribbonsByKey.get(entry.key);
+          if (!ribbon) return null;
           return (
             <Rail
               key={entry.key}
               entry={entry}
+              ribbon={ribbon}
               selected={isSelected}
               marker={campaignMarker(entry, markers)}
               wishlistTier={
@@ -415,6 +601,7 @@ const CategoryRow = memo(function CategoryRow({
               }
               onSelect={onSelect}
               onPlan={onPlan}
+              onRegisterStickyRibbon={onRegisterStickyRibbon}
             />
           );
         })}
@@ -526,6 +713,9 @@ export interface TimelineGridProps {
   allDays: readonly string[];
   visibleDays: string[];
   viewportStart: number;
+  ribbonLayouts: Readonly<
+    Record<"EVENT" | "SUMMONING_CAMPAIGN", TrackRibbonLayout>
+  >;
   dayLabels: ReadonlyMap<
     string,
     {
@@ -595,6 +785,7 @@ export function TimelineGrid({
   allDays,
   visibleDays,
   viewportStart,
+  ribbonLayouts,
   dayLabels,
   changeMarkers,
   selectedDayIndex,
@@ -623,6 +814,145 @@ export function TimelineGrid({
   onToggleResourceDetails,
   wishlistByKey,
 }: TimelineGridProps) {
+  const stickyRibbonsRef = useRef<Map<string, StickyRibbonRegistration>>(
+    new Map(),
+  );
+  const ribbonLayoutsRef = useRef(ribbonLayouts);
+  ribbonLayoutsRef.current = ribbonLayouts;
+
+  const syncStickyRibbons = useCallback(() => {
+    const scroll = scrollRef.current;
+    const ledger = ledgerRef.current;
+    if (!scroll || !ledger || stickyRibbonsRef.current.size === 0) return;
+
+    // Exact world X inside `.timeline-ledger` aligned with `.timeline-scroll`'s left edge.
+    const viewportLeftX =
+      scroll.getBoundingClientRect().left -
+      ledger.getBoundingClientRect().left +
+      timelineLayout.stickyLabelInset;
+
+    const horizontalMargin = 10;
+
+    // Pass 1: Read all DOM geometry before mutating any styles (zero layout thrashing).
+    type MeasuredRibbon = {
+      reg: StickyRibbonRegistration;
+      localLeft: number;
+      localRight: number;
+      translateX: number;
+      items: Array<{ node: HTMLElement; centreOffset: number }>;
+    };
+    const measured: MeasuredRibbon[] = [];
+
+    for (const reg of stickyRibbonsRef.current.values()) {
+      const { ribbon, contentEl } = reg;
+      const maxUsableWidth = Math.max(0, ribbon.width - horizontalMargin * 2);
+      const pillWidth = Math.min(maxUsableWidth, contentEl.offsetWidth || 0);
+      if (pillWidth <= 0) continue;
+
+      const minLocalLeft = horizontalMargin;
+      const maxLocalLeft = Math.max(
+        minLocalLeft,
+        ribbon.width - horizontalMargin - pillWidth,
+      );
+      const localLeft = Math.min(
+        maxLocalLeft,
+        Math.max(minLocalLeft, viewportLeftX - ribbon.startX),
+      );
+      const localRight = Math.min(
+        ribbon.width - horizontalMargin,
+        localLeft + pillWidth,
+      );
+      const translateX = localLeft - horizontalMargin;
+
+      const items: Array<{ node: HTMLElement; centreOffset: number }> = [];
+      if (ribbon.hasTransitions) {
+        const contentBoxLeft = contentEl.getBoundingClientRect().left;
+        const followNodes = contentEl.querySelectorAll<HTMLElement>(
+          ".timeline-rail-artwork, .timeline-ribbon-char, .timeline-ribbon-token, .timeline-rail-servant-slot:not([hidden]), .timeline-rail-servants-more",
+        );
+        for (const node of followNodes) {
+          const nodeRect = node.getBoundingClientRect();
+          if (nodeRect.width <= 0) continue;
+          items.push({
+            node,
+            centreOffset: nodeRect.left - contentBoxLeft + nodeRect.width / 2,
+          });
+        }
+      }
+
+      measured.push({ reg, localLeft, localRight, translateX, items });
+    }
+
+    // Pass 2: Apply all transforms and SVG path updates in one batch.
+    for (const { reg, localLeft, localRight, translateX, items } of measured) {
+      const {
+        ribbon,
+        pillPathEl,
+        pillAccentEl,
+        clipEl,
+        contentEl,
+        baseMidY,
+      } = reg;
+      contentEl.style.transform = `translate3d(${translateX.toFixed(1)}px, 0, 0)`;
+
+      if (!ribbon.hasTransitions || !pillPathEl || !pillAccentEl) continue;
+
+      const sub = buildRibbonSubPath({
+        ribbon,
+        localLeft,
+        localRight,
+        verticalInset:
+          ribbon.minSlotHeight <= 24 ? 0 : ribbon.minSlotHeight <= 28 ? 1 : 2,
+      });
+      pillPathEl.setAttribute("d", sub.path);
+      pillAccentEl.setAttribute("x", String(localLeft));
+      pillAccentEl.setAttribute("y", String(sub.leftTop));
+      pillAccentEl.setAttribute("height", String(sub.leftHeight));
+      if (clipEl) {
+        clipEl.style.clipPath = `path("${sub.path}")`;
+      }
+
+      const contentWorldLeft = ribbon.startX + localLeft;
+      for (const { node, centreOffset } of items) {
+        const itemWorldX = contentWorldLeft + centreOffset;
+        const band = evaluateRibbonBandAtX(ribbon, itemWorldX);
+        const midY = band.midY - ribbon.bboxTop;
+        node.style.transform = `translateY(${(midY - baseMidY).toFixed(2)}px)`;
+      }
+    }
+  }, [ledgerRef, scrollRef]);
+
+  const registerStickyRibbon = useCallback(
+    (key: string, registration: StickyRibbonRegistration | null) => {
+      if (registration) {
+        stickyRibbonsRef.current.set(key, registration);
+        syncStickyRibbons();
+        requestAnimationFrame(syncStickyRibbons);
+      } else {
+        stickyRibbonsRef.current.delete(key);
+      }
+    },
+    [syncStickyRibbons],
+  );
+
+  useEffect(() => {
+    syncStickyRibbons();
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    let frame: number | null = null;
+    const onPassiveScroll = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        syncStickyRibbons();
+      });
+    };
+    scroll.addEventListener("scroll", onPassiveScroll, { passive: true });
+    return () => {
+      scroll.removeEventListener("scroll", onPassiveScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [ribbonLayouts, scrollRef, syncStickyRibbons]);
   const pan = useRef<{
     pointerId: number;
     x: number;
@@ -659,8 +989,8 @@ export function TimelineGrid({
               "button, a, input, select, summary, .timeline-start-cell",
             ) ||
             event.clientY >=
-              event.currentTarget.getBoundingClientRect().top +
-                event.currentTarget.clientHeight
+            event.currentTarget.getBoundingClientRect().top +
+            event.currentTarget.clientHeight
           )
             return;
           pan.current = {
@@ -787,6 +1117,13 @@ export function TimelineGrid({
               <CategoryRow
                 key={layout.category}
                 layout={layout}
+                ribbonLayout={
+                  layout.category === "EVENT"
+                    ? ribbonLayouts.EVENT
+                    : layout.category === "SUMMONING_CAMPAIGN"
+                      ? ribbonLayouts.SUMMONING_CAMPAIGN
+                      : undefined
+                }
                 viewportStart={viewportStart}
                 viewportEnd={viewportStart + visibleDays.length}
                 selectedKey={selectedKey}
@@ -804,6 +1141,7 @@ export function TimelineGrid({
                     ? onOpenRailPlan
                     : undefined
                 }
+                onRegisterStickyRibbon={registerStickyRibbon}
               />
             ))}
           <TimelinePullForecast

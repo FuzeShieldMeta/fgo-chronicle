@@ -1,5 +1,14 @@
 "use client";
-import { isStandardPlannableBanner } from "~/shared/banner-format";
+import {
+  isPaidBannerFormat,
+  isStandardPlannableBanner,
+} from "~/shared/banner-format";
+import {
+  getScheduleBadges,
+  isPaidScheduleTitle,
+} from "../_lib/schedule-badges";
+import { eventArtworkUrl } from "../_lib/timeline-rail-artwork";
+import { computeTrackRibbons } from "../_lib/ribbon-geometry";
 import {
   campaignContainsEntry,
   findNextAvailablePickupForServant,
@@ -358,10 +367,25 @@ function TimelineScheduleContent({
   const [availabilityPreview, setAvailabilityPreview] =
     useState<CampaignAvailabilityPreview | null>(null);
   const [dayViewport, setDayViewport] = useState({
+    first: 0,
     chunkFirst: 0,
     count: 16,
     month: calendar.today.slice(0, 7),
   });
+  const [isMobileFlat, setIsMobileFlat] = useState(false);
+  const [trackHeights, setTrackHeights] = useState<{
+    EVENT: number;
+    SUMMONING_CAMPAIGN: number;
+  }>({ EVENT: 0, SUMMONING_CAMPAIGN: 0 });
+  useEffect(() => {
+    const media = window.matchMedia(
+      `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px)`,
+    );
+    const update = () => setIsMobileFlat(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const scheduleRef = useRef<HTMLElement>(null);
   const scrollFrameRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -596,13 +620,18 @@ function TimelineScheduleContent({
         : localCalendar,
     );
     try {
-      setResourceDetails(loadResourceDetailsPreference(window.localStorage));
+      setResourceDetails(
+        loadResourceDetailsPreference(window.localStorage, {
+          viewportHeight: window.innerHeight,
+          sessionStorage: window.sessionStorage,
+        }),
+      );
       setHiddenResources(loadHiddenResourcesPreference(window.localStorage));
       const profile = loadPlayerForecastProfile(window.localStorage);
       setPlayerProfile(profile);
       setPullFragments(
         profile?.autoConvertFragments ??
-          loadPullFragmentsPreference(window.localStorage),
+        loadPullFragmentsPreference(window.localStorage),
       );
       setRewardPreferences(loadRewardPreferences(window.localStorage));
       const loadedSessions = loadSummonSessions(window.localStorage);
@@ -683,17 +712,29 @@ function TimelineScheduleContent({
 
     const updateCategoryRows = () => {
       const [eventRow, summonRow, incomeRow] = categories;
+      const eventHeight = Math.round(
+        eventRow?.getBoundingClientRect().height ?? 0,
+      );
+      const summonHeight = Math.round(
+        summonRow?.getBoundingClientRect().height ?? 0,
+      );
       scrollFrame.style.setProperty(
         "--timeline-event-track-height",
-        `${eventRow?.getBoundingClientRect().height ?? 0}px`,
+        `${eventHeight}px`,
       );
       scrollFrame.style.setProperty(
         "--timeline-summon-track-height",
-        `${summonRow?.getBoundingClientRect().height ?? 0}px`,
+        `${summonHeight}px`,
       );
       scrollFrame.style.setProperty(
         "--timeline-income-track-height",
         `${incomeRow?.getBoundingClientRect().height ?? 0}px`,
+      );
+      setTrackHeights((previous) =>
+        previous.EVENT === eventHeight &&
+          previous.SUMMONING_CAMPAIGN === summonHeight
+          ? previous
+          : { EVENT: eventHeight, SUMMONING_CAMPAIGN: summonHeight },
       );
     };
 
@@ -763,6 +804,16 @@ function TimelineScheduleContent({
     return latest;
   }, [entries]);
 
+  const plannedBannerKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const session of forecastSessions) {
+      if (session.status !== "PLANNED" || session.muted) continue;
+      if (session.banner.id) keys.add(`banner:${session.banner.id}`);
+      if (session.banner.campaignKey) keys.add(session.banner.campaignKey);
+    }
+    return keys;
+  }, [forecastSessions]);
+
   const view = useMemo(() => {
     const endDay = loadedTimeline.throughDay;
     const days = calendarDays(calendar.today, endDay);
@@ -773,6 +824,43 @@ function TimelineScheduleContent({
       startDay: calendar.today,
       endDay,
       timeZone: calendar.timeZone,
+      allowSameDayHandover: true,
+      getPriority: (entry) => {
+        if (entry.category === "EVENT") {
+          const badges = getScheduleBadges(entry);
+          if (
+            badges.includes("Lotto") ||
+            badges.includes("Story") ||
+            badges.includes("Raid")
+          ) {
+            return 0;
+          }
+          return eventArtworkUrl(entry.family) ? 1 : 2;
+        }
+        if (entry.category === "SUMMONING_CAMPAIGN") {
+          const isPaid =
+            entry.kind === "BANNER" &&
+            (isPaidBannerFormat(entry.format) ||
+              isPaidScheduleTitle(entry.name));
+          const isWishlisted =
+            wishlistByKey.has(entry.key) ||
+            (entry.kind === "BANNER" &&
+              (entry.pickups?.some((pickup) =>
+                wishlistByKey.has(pickup.key),
+              ) ??
+                false));
+          const isPlanned =
+            plannedBannerKeys.has(entry.key) ||
+            (entry.kind === "BANNER" &&
+              (entry.pickups?.some((pickup) =>
+                plannedBannerKeys.has(pickup.key),
+              ) ??
+                false));
+          if (isPaid || isWishlisted || isPlanned) return 0;
+          return 1;
+        }
+        return 1;
+      },
     });
     const incomeCells = forecastReady
       ? buildIncomeLedger(
@@ -792,12 +880,45 @@ function TimelineScheduleContent({
     calendar,
     displayEntries,
     incomeContributions,
+    plannedBannerKeys,
     playerProfile,
     rewardPreferences,
     forecastSessions,
     loadedTimeline.throughDay,
     forecastReady,
+    wishlistByKey,
   ]);
+
+  const ribbonLayouts = useMemo(() => {
+    const eventItems =
+      view.layouts.find(({ category }) => category === "EVENT")?.items ?? [];
+    const summonItems =
+      view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
+        ?.items ?? [];
+    return {
+      EVENT: computeTrackRibbons({
+        category: "EVENT",
+        items: eventItems,
+        dayCount: view.days.length,
+        dayWidth: timelineLayout.dayWidth,
+        horizontalInset: timelineLayout.railHorizontalInset,
+        trackHeight: trackHeights.EVENT > 0 ? trackHeights.EVENT : undefined,
+        flatMode: isMobileFlat,
+      }),
+      SUMMONING_CAMPAIGN: computeTrackRibbons({
+        category: "SUMMONING_CAMPAIGN",
+        items: summonItems,
+        dayCount: view.days.length,
+        dayWidth: timelineLayout.dayWidth,
+        horizontalInset: timelineLayout.railHorizontalInset,
+        trackHeight:
+          trackHeights.SUMMONING_CAMPAIGN > 0
+            ? trackHeights.SUMMONING_CAMPAIGN
+            : undefined,
+        flatMode: isMobileFlat,
+      }),
+    };
+  }, [isMobileFlat, trackHeights, view.days.length, view.layouts]);
 
   const VIEWPORT_CHUNK_DAYS = 6;
   const viewportStart = Math.max(
@@ -857,11 +978,12 @@ function TimelineScheduleContent({
         : days[first]) ?? todayRef.current
     ).slice(0, 7);
     setDayViewport((current) =>
-      current.chunkFirst === chunkFirst &&
-      current.count === count &&
-      current.month === month
+      current.first === first &&
+        current.chunkFirst === chunkFirst &&
+        current.count === count &&
+        current.month === month
         ? current
-        : { chunkFirst, count, month },
+        : { first, chunkFirst, count, month },
     );
   }, []);
   useLayoutEffect(() => {
@@ -913,8 +1035,8 @@ function TimelineScheduleContent({
     () =>
       resourceDetails
         ? forecastResourceTypes.filter(
-            (resource) => !hiddenResources.includes(resource),
-          )
+          (resource) => !hiddenResources.includes(resource),
+        )
         : [],
     [resourceDetails, hiddenResources],
   );
@@ -1350,9 +1472,9 @@ function TimelineScheduleContent({
       ledgerRef.current?.offsetLeft ?? timelineLayout.startColumnWidth;
     const currentDayIndex = scroll
       ? Math.max(
-          0,
-          Math.round((scroll.scrollLeft - startOffset) / timelineLayout.dayWidth),
-        )
+        0,
+        Math.round((scroll.scrollLeft - startOffset) / timelineLayout.dayWidth),
+      )
       : 0;
     const instant =
       currentDayIndex > 45 ||
@@ -1581,6 +1703,8 @@ function TimelineScheduleContent({
     "--timeline-summon-lanes":
       view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
         ?.laneCount ?? 0,
+    "--timeline-event-content-height": `${Math.max(ribbonLayouts.EVENT.contentHeight, timelineLayout.minimumScheduleCategoryHeight)}px`,
+    "--timeline-summon-content-height": `${Math.max(ribbonLayouts.SUMMONING_CAMPAIGN.contentHeight, timelineLayout.minimumScheduleCategoryHeight)}px`,
     "--timeline-income-resource-count": visibleResources.length,
     "--timeline-min-income-row-height": `${timelineLayout.incomeResourceMinRowHeight}px`,
     "--timeline-max-income-row-height": `${timelineLayout.incomeResourceMaxRowHeight}px`,
@@ -1870,6 +1994,14 @@ function TimelineScheduleContent({
     activateSidebar("details");
     setResourceDetails(true);
     saveTimelinePreference(timelineDisplayStorageKeys.resourceDetails, true);
+    try {
+      window.sessionStorage.setItem(
+        timelineDisplayStorageKeys.resourceDetailsSession,
+        "true",
+      );
+    } catch {
+      // ignore sessionStorage failure
+    }
     returnToToday();
     requestAnimationFrame(() =>
       scrollRef.current
@@ -2196,6 +2328,7 @@ function TimelineScheduleContent({
           allDays={view.days}
           visibleDays={visibleDays}
           viewportStart={viewportStart}
+          ribbonLayouts={ribbonLayouts}
           dayLabels={dayLabels}
           changeMarkers={changeMarkers}
           selectedDayIndex={selectedDayIndex}
@@ -2234,6 +2367,14 @@ function TimelineScheduleContent({
               timelineDisplayStorageKeys.resourceDetails,
               enabled,
             );
+            try {
+              window.sessionStorage.setItem(
+                timelineDisplayStorageKeys.resourceDetailsSession,
+                String(enabled),
+              );
+            } catch {
+              // ignore sessionStorage failure
+            }
           }}
         />
 
