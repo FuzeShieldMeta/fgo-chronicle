@@ -66,7 +66,10 @@ import {
   personalChangeDescription,
   personalChangeKind,
 } from "./personal-change-markers";
-import { RailServantThumbnails } from "./rail-servant-thumbnails";
+import {
+  RailServantThumbnails,
+  type StackedGridMode,
+} from "./rail-servant-thumbnails";
 import { TimelineIncomeLedger } from "./timeline-income-ledger";
 import {
   TimelinePullForecast,
@@ -133,6 +136,9 @@ type StickyRibbonRegistration = {
   clipEl: HTMLDivElement | null;
   contentEl: HTMLSpanElement;
   baseMidY: number;
+  cachedWidth: number;
+  lastTranslateX: number;
+  dirty: boolean;
 };
 
 function renderCurveChars(text: string) {
@@ -190,13 +196,18 @@ const ClassicRail = memo(function ClassicRail({
   let endX =
     Math.round((entry.endRow + entry.endDayFraction) * dayWidth) -
     horizontalInset;
-  if (endX - startX < 12) {
+  if (endX - startX < timelineLayout.minimumRailWidth) {
     const dayRightLimit = (entry.endRow + 1) * dayWidth - horizontalInset;
-    endX = Math.min(dayRightLimit, startX + 12);
-    startX = Math.max(entry.startRow * dayWidth + horizontalInset, endX - 12);
+    endX = Math.min(dayRightLimit, startX + timelineLayout.minimumRailWidth);
+    startX = Math.max(
+      entry.startRow * dayWidth + horizontalInset,
+      endX - timelineLayout.minimumRailWidth,
+    );
   }
   const railWidth = Math.max(0, endX - startX);
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const [stackedGridMode, setStackedGridMode] =
+    useState<StackedGridMode>("none");
   const labelTrackRef = useRef<HTMLSpanElement>(null);
   const labelTitleRef = useRef<HTMLSpanElement>(null);
   const candidateArtworkUrl = railArtworkUrl(entry, {
@@ -296,6 +307,12 @@ const ClassicRail = memo(function ClassicRail({
         <span
           className="timeline-rail-name"
           data-has-artwork={artworkUrl ? "true" : undefined}
+          data-stacked-grid={stackedGridMode !== "none" ? "true" : undefined}
+          data-stacked-width={
+            stackedGridMode === "narrow" || stackedGridMode === "compact"
+              ? stackedGridMode
+              : undefined
+          }
         >
           {artworkUrl ? (
             <Image
@@ -334,7 +351,7 @@ const ClassicRail = memo(function ClassicRail({
                 </span>
               ))
               : null}
-            {entry.name}
+            <span className="timeline-rail-title-label">{entry.name}</span>
             {hasJapaneseScheduleTitle(entry.name) ? (
               <>
                 {" "}
@@ -349,6 +366,8 @@ const ClassicRail = memo(function ClassicRail({
               servants={entry.featuredServants}
               trackRef={labelTrackRef}
               titleRef={labelTitleRef}
+              allowStackedGrid
+              onStackedGridModeChange={setStackedGridMode}
             />
           ) : null}
         </span>
@@ -422,7 +441,7 @@ const Rail = memo(function Rail({
         ? "compact"
         : "comfortable";
 
-  const horizontalMargin = 10;
+  const horizontalMargin = timelineLayout.ribbonContentHorizontalMargin;
   const usableWidth = Math.max(0, railWidth - horizontalMargin * 2);
   const verticalInset = ribbon.hasTransitions
     ? effectiveSlotHeight <= 24
@@ -436,6 +455,19 @@ const Rail = memo(function Rail({
         ? 1
         : 2;
   const contentHeight = Math.max(14, effectiveSlotHeight - verticalInset * 2);
+  const canUseStackedGrid =
+    !ribbon.hasTransitions &&
+    entry.kind === "BANNER" &&
+    Boolean(entry.featuredServants?.length);
+  const stackedGridMode: StackedGridMode =
+    !canUseStackedGrid ||
+    contentHeight < timelineLayout.servantGridStackHeightThreshold
+      ? "none"
+      : usableWidth < timelineLayout.servantGridCompactWidthThreshold
+        ? "compact"
+        : usableWidth < timelineLayout.servantGridNarrowWidthThreshold
+          ? "narrow"
+          : "wide";
   const artworkDimensions =
     entry.category === "EVENT"
       ? railArtworkDimensions(usableWidth, contentHeight)
@@ -499,16 +531,13 @@ const Rail = memo(function Rail({
       clipEl: clipRef.current,
       contentEl,
       baseMidY,
+      cachedWidth: 0,
+      lastTranslateX: Number.NaN,
+      dirty: true,
     };
     onRegisterStickyRibbon(entry.key, registration);
 
-    const resizeObserver = new ResizeObserver(() => {
-      onRegisterStickyRibbon(entry.key, registration);
-    });
-    resizeObserver.observe(contentEl);
-
     return () => {
-      resizeObserver.disconnect();
       onRegisterStickyRibbon(entry.key, null);
     };
   }, [baseMidY, entry.category, entry.key, onRegisterStickyRibbon, ribbon]);
@@ -626,7 +655,11 @@ const Rail = memo(function Rail({
       <div
         ref={clipRef}
         className="timeline-ribbon-clip"
-        style={{ clipPath: `path("${ribbon.shapePath}")` }}
+        style={
+          ribbon.hasTransitions
+            ? { clipPath: `path("${ribbon.shapePath}")` }
+            : undefined
+        }
       >
         <div
           ref={headRef}
@@ -645,6 +678,12 @@ const Rail = memo(function Rail({
               className="timeline-rail-name"
               data-has-artwork={artworkUrl ? "true" : undefined}
               data-curved={ribbon.hasTransitions ? "true" : undefined}
+              data-stacked-grid={stackedGridMode !== "none" ? "true" : undefined}
+              data-stacked-width={
+                stackedGridMode === "narrow" || stackedGridMode === "compact"
+                  ? stackedGridMode
+                  : undefined
+              }
             >
               {artworkUrl ? (
                 <Image
@@ -684,9 +723,13 @@ const Rail = memo(function Rail({
                     </span>
                   ))
                   : null}
-                {ribbon.hasTransitions
-                  ? renderCurveChars(entry.name)
-                  : entry.name}
+                {ribbon.hasTransitions ? (
+                  renderCurveChars(entry.name)
+                ) : (
+                  <span className="timeline-rail-title-label">
+                    {entry.name}
+                  </span>
+                )}
                 {hasJapaneseScheduleTitle(entry.name) ? (
                   <>
                     {" "}
@@ -704,6 +747,7 @@ const Rail = memo(function Rail({
                   servants={entry.featuredServants}
                   trackRef={labelTrackRef}
                   titleRef={labelTitleRef}
+                  allowStackedGrid={!ribbon.hasTransitions}
                 />
               ) : null}
             </span>
@@ -747,7 +791,7 @@ function campaignMarker(
     : undefined;
 }
 
-const RAIL_OVERSCAN_DAYS = 30;
+const RAIL_OVERSCAN_DAYS = 10;
 
 const CategoryRow = memo(function CategoryRow({
   layout,
@@ -1058,6 +1102,11 @@ export function TimelineGrid({
   const stickyRibbonsRef = useRef<Map<string, StickyRibbonRegistration>>(
     new Map(),
   );
+  const stickyElToRegRef = useRef<Map<Element, StickyRibbonRegistration>>(
+    new Map(),
+  );
+  const stickyResizeObserverRef = useRef<ResizeObserver | null>(null);
+  const stickySyncFrameRef = useRef<number | null>(null);
   const ribbonLayoutsRef = useRef(ribbonLayouts);
   ribbonLayoutsRef.current = ribbonLayouts;
 
@@ -1066,15 +1115,13 @@ export function TimelineGrid({
     const ledger = ledgerRef.current;
     if (!scroll || !ledger || stickyRibbonsRef.current.size === 0) return;
 
-    // Exact world X inside `.timeline-ledger` aligned with `.timeline-scroll`'s left edge.
     const viewportLeftX =
       scroll.getBoundingClientRect().left -
       ledger.getBoundingClientRect().left +
       timelineLayout.stickyLabelInset;
 
-    const horizontalMargin = 10;
+    const horizontalMargin = timelineLayout.ribbonContentHorizontalMargin;
 
-    // Pass 1: Read all DOM geometry before mutating any styles (zero layout thrashing).
     type MeasuredRibbon = {
       reg: StickyRibbonRegistration;
       localLeft: number;
@@ -1087,7 +1134,10 @@ export function TimelineGrid({
     for (const reg of stickyRibbonsRef.current.values()) {
       const { ribbon, contentEl } = reg;
       const maxUsableWidth = Math.max(0, ribbon.width - horizontalMargin * 2);
-      const pillWidth = Math.min(maxUsableWidth, contentEl.offsetWidth || 0);
+      if (reg.dirty || reg.cachedWidth === 0) {
+        reg.cachedWidth = contentEl.offsetWidth || 0;
+      }
+      const pillWidth = Math.min(maxUsableWidth, reg.cachedWidth);
       if (pillWidth <= 0) continue;
 
       const minLocalLeft = horizontalMargin;
@@ -1103,7 +1153,9 @@ export function TimelineGrid({
         ribbon.width - horizontalMargin,
         localLeft + pillWidth,
       );
-      const translateX = localLeft - horizontalMargin;
+      const translateX = Math.round((localLeft - horizontalMargin) * 10) / 10;
+
+      if (!reg.dirty && reg.lastTranslateX === translateX) continue;
 
       const items: Array<{ node: HTMLElement; centreOffset: number }> = [];
       if (ribbon.hasTransitions) {
@@ -1124,7 +1176,6 @@ export function TimelineGrid({
       measured.push({ reg, localLeft, localRight, translateX, items });
     }
 
-    // Pass 2: Apply all transforms and SVG path updates in one batch.
     for (const { reg, localLeft, localRight, translateX, items } of measured) {
       const {
         ribbon,
@@ -1135,10 +1186,12 @@ export function TimelineGrid({
         baseMidY,
       } = reg;
       contentEl.style.transform = `translate3d(${translateX.toFixed(1)}px, 0, 0)`;
+      reg.lastTranslateX = translateX;
+      reg.dirty = false;
 
       if (!ribbon.hasTransitions) {
-        if (clipEl) {
-          clipEl.style.clipPath = `path("${ribbon.shapePath}")`;
+        if (clipEl?.style.clipPath) {
+          clipEl.style.clipPath = "";
         }
         continue;
       }
@@ -1169,37 +1222,72 @@ export function TimelineGrid({
     }
   }, [ledgerRef, scrollRef]);
 
+  const scheduleStickySync = useCallback(() => {
+    if (stickySyncFrameRef.current !== null) return;
+    stickySyncFrameRef.current = requestAnimationFrame(() => {
+      stickySyncFrameRef.current = null;
+      syncStickyRibbons();
+    });
+  }, [syncStickyRibbons]);
+
   const registerStickyRibbon = useCallback(
     (key: string, registration: StickyRibbonRegistration | null) => {
+      const previous = stickyRibbonsRef.current.get(key);
+      if (previous) {
+        stickyElToRegRef.current.delete(previous.contentEl);
+        stickyResizeObserverRef.current?.unobserve(previous.contentEl);
+      }
       if (registration) {
         stickyRibbonsRef.current.set(key, registration);
-        syncStickyRibbons();
-        requestAnimationFrame(syncStickyRibbons);
+        stickyElToRegRef.current.set(registration.contentEl, registration);
+        if (!stickyResizeObserverRef.current && typeof ResizeObserver !== "undefined") {
+          stickyResizeObserverRef.current = new ResizeObserver((entries) => {
+            let changed = false;
+            for (const entry of entries) {
+              const reg = stickyElToRegRef.current.get(entry.target);
+              if (reg) {
+                reg.dirty = true;
+                changed = true;
+              }
+            }
+            if (changed) scheduleStickySync();
+          });
+        }
+        stickyResizeObserverRef.current?.observe(registration.contentEl);
+        scheduleStickySync();
       } else {
         stickyRibbonsRef.current.delete(key);
       }
     },
-    [syncStickyRibbons],
+    [scheduleStickySync],
   );
 
   useEffect(() => {
-    syncStickyRibbons();
+    return () => {
+      stickyResizeObserverRef.current?.disconnect();
+      stickyResizeObserverRef.current = null;
+      if (stickySyncFrameRef.current !== null) {
+        cancelAnimationFrame(stickySyncFrameRef.current);
+        stickySyncFrameRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    for (const reg of stickyRibbonsRef.current.values()) {
+      reg.dirty = true;
+    }
+    scheduleStickySync();
     const scroll = scrollRef.current;
     if (!scroll) return;
-    let frame: number | null = null;
     const onPassiveScroll = () => {
-      if (frame !== null) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        syncStickyRibbons();
-      });
+      scheduleStickySync();
     };
     scroll.addEventListener("scroll", onPassiveScroll, { passive: true });
     return () => {
       scroll.removeEventListener("scroll", onPassiveScroll);
-      if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [ribbonLayouts, scrollRef, syncStickyRibbons]);
+  }, [ribbonLayouts, scheduleStickySync, scrollRef]);
   const pan = useRef<{
     pointerId: number;
     x: number;

@@ -371,7 +371,6 @@ function TimelineScheduleContent({
   const [availabilityPreview, setAvailabilityPreview] =
     useState<CampaignAvailabilityPreview | null>(null);
   const [dayViewport, setDayViewport] = useState({
-    first: 0,
     chunkFirst: 0,
     count: 16,
     month: calendar.today.slice(0, 7),
@@ -992,12 +991,11 @@ function TimelineScheduleContent({
         : days[first]) ?? todayRef.current
     ).slice(0, 7);
     setDayViewport((current) =>
-      current.first === first &&
-        current.chunkFirst === chunkFirst &&
+      current.chunkFirst === chunkFirst &&
         current.count === count &&
         current.month === month
         ? current
-        : { first, chunkFirst, count, month },
+        : { chunkFirst, count, month },
     );
   }, []);
   useLayoutEffect(() => {

@@ -1,21 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   fitServantThumbnails,
+  fitStackedServantGrid,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { ServantThumbnail } from "./servant-thumbnail";
 
-// One shared IntersectionObserver per scroll viewport so rails only mount
-// portraits once they approach or enter view — never measuring on scroll.
+export type StackedGridMode = "none" | "wide" | "narrow" | "compact";
+
 const viewportObservers = new WeakMap<
   HTMLElement,
   {
     callbacks: Map<Element, () => void>;
     observer: IntersectionObserver;
+  }
+>();
+
+const viewportResizeObservers = new WeakMap<
+  HTMLElement,
+  {
+    callbacks: Map<Element, () => void>;
+    observer: ResizeObserver;
   }
 >();
 
@@ -53,29 +62,82 @@ function observeRailVisibility(
   };
 }
 
+function observeRailResize(
+  viewport: HTMLElement,
+  elements: Element[],
+  onResize: () => void,
+) {
+  let entry = viewportResizeObservers.get(viewport);
+  if (!entry) {
+    const callbacks = new Map<Element, () => void>();
+    const observer = new ResizeObserver((entries) => {
+      const invoked = new Set<() => void>();
+      for (const change of entries) {
+        const cb = callbacks.get(change.target);
+        if (cb && !invoked.has(cb)) {
+          invoked.add(cb);
+          cb();
+        }
+      }
+    });
+    entry = { callbacks, observer };
+    viewportResizeObservers.set(viewport, entry);
+  }
+  const subscribed = entry;
+  for (const element of elements) {
+    subscribed.callbacks.set(element, onResize);
+    subscribed.observer.observe(element);
+  }
+  return () => {
+    for (const element of elements) {
+      subscribed.callbacks.delete(element);
+      subscribed.observer.unobserve?.(element);
+    }
+    if (!subscribed.callbacks.size) {
+      subscribed.observer.disconnect();
+      viewportResizeObservers.delete(viewport);
+    }
+  };
+}
+
 export function RailServantThumbnails({
   servants,
   trackRef,
   titleRef,
+  allowStackedGrid = true,
+  onStackedGridChange,
+  onStackedGridModeChange,
 }: {
   servants: readonly FeaturedServant[];
   trackRef: RefObject<HTMLSpanElement | null>;
   titleRef: RefObject<HTMLSpanElement | null>;
+  allowStackedGrid?: boolean;
+  onStackedGridChange?: (stacked: boolean) => void;
+  onStackedGridModeChange?: (mode: StackedGridMode) => void;
 }) {
   const sorted = useMemo(() => sortFeaturedServants(servants), [servants]);
+  const onStackedGridChangeRef = useRef(onStackedGridChange);
+  onStackedGridChangeRef.current = onStackedGridChange;
+  const onStackedGridModeChangeRef = useRef(onStackedGridModeChange);
+  onStackedGridModeChangeRef.current = onStackedGridModeChange;
   const [space, setSpace] = useState<{
     count: number;
+    overflowCount: number;
     mountedCount: number;
     size: number;
+    stacked: boolean;
+    columns: number;
+    gridWidth: number;
   }>({
     count: 0,
+    overflowCount: 0,
     mountedCount: 0,
     size: timelineLayout.servantThumbnailSize,
+    stacked: false,
+    columns: 0,
+    gridWidth: 0,
   });
 
-  // The track is an ancestor owned by Rail: its ref attaches after child
-  // layout effects. Measure once on first intersection and again only when
-  // the rail track or title resizes — never on horizontal scroll events.
   useEffect(() => {
     const track = trackRef.current;
     const title = titleRef.current;
@@ -83,18 +145,110 @@ export function RailServantThumbnails({
     if (!track || !title || !viewport) return;
     const rail = track.closest(".timeline-rail") ?? track;
     let activated = false;
+    let lastMode: StackedGridMode | null = null;
 
     const measure = () => {
       if (!activated) return;
+      const trackRect = track.getBoundingClientRect();
+      const trackHeight =
+        Math.floor(trackRect.height) || Math.floor(track.clientHeight);
+      const trackWidth = Math.floor(trackRect.width) || track.clientWidth;
+      const stacked =
+        allowStackedGrid &&
+        trackHeight >= timelineLayout.servantGridStackHeightThreshold;
+      const mode: StackedGridMode = !stacked
+        ? "none"
+        : trackWidth < timelineLayout.servantGridCompactWidthThreshold
+          ? "compact"
+          : trackWidth < timelineLayout.servantGridNarrowWidthThreshold
+            ? "narrow"
+            : "wide";
+
+      if (lastMode !== mode) {
+        const isFirst = lastMode === null;
+        const wasStacked = !isFirst && lastMode !== "none";
+        lastMode = mode;
+        onStackedGridModeChangeRef.current?.(mode);
+        if (isFirst || wasStacked !== stacked) {
+          onStackedGridChangeRef.current?.(stacked);
+        }
+      }
+
+      if (stacked) {
+        const maxViewportTrackWidth =
+          viewport.clientWidth - timelineLayout.servantGridViewportMargin;
+        const effectiveTrackWidth =
+          maxViewportTrackWidth > timelineLayout.servantThumbnailMinimumSize
+            ? Math.min(trackWidth, maxViewportTrackWidth)
+            : trackWidth;
+        const paddingInline =
+          mode === "compact"
+            ? timelineLayout.servantGridCompactPaddingInline
+            : mode === "narrow"
+              ? timelineLayout.servantGridNarrowPaddingInline
+              : timelineLayout.servantGridPaddingInline;
+        const paddingBlock =
+          mode === "wide"
+            ? timelineLayout.servantGridPaddingBlock
+            : timelineLayout.servantGridNarrowPaddingBlock;
+        const headerGap =
+          mode === "wide"
+            ? timelineLayout.servantGridHeaderGap
+            : timelineLayout.servantGridNarrowHeaderGap;
+        const borderAllowance =
+          mode === "wide"
+            ? timelineLayout.servantGridHorizontalBorderAllowance
+            : timelineLayout.servantGridNarrowBorderAllowance;
+        const innerWidth =
+          effectiveTrackWidth - paddingInline * 2 - borderAllowance;
+        const measuredTitleHeight = Math.ceil(
+          title.getBoundingClientRect().height,
+        );
+        const titleRowHeight =
+          measuredTitleHeight > 0 && measuredTitleHeight < trackHeight
+            ? measuredTitleHeight
+            : timelineLayout.servantGridDefaultTitleHeight;
+        const availableGridHeight =
+          trackHeight - paddingBlock * 2 - titleRowHeight - headerGap;
+        const fit = fitStackedServantGrid({
+          count: sorted.length,
+          innerWidth,
+          availableGridHeight,
+          maxSize: timelineLayout.servantThumbnailMaximumSize,
+          minSize: timelineLayout.servantThumbnailMinimumSize,
+          gap: timelineLayout.servantGridGap,
+        });
+        setSpace((previous) => {
+          const fittedSize =
+            fit.visibleCount > 0 || fit.overflowCount > 0
+              ? fit.size
+              : previous.size;
+          return previous.count === fit.visibleCount &&
+            previous.overflowCount === fit.overflowCount &&
+            previous.size === fittedSize &&
+            previous.stacked === true &&
+            previous.columns === fit.columns &&
+            previous.gridWidth === fit.width
+            ? previous
+            : {
+              count: fit.visibleCount,
+              overflowCount: fit.overflowCount,
+              size: fittedSize,
+              mountedCount: Math.max(previous.mountedCount, fit.visibleCount),
+              stacked: true,
+              columns: fit.columns,
+              gridWidth: fit.width,
+            };
+        });
+        return;
+      }
+
       const availableHeight =
-        Math.floor(track.clientHeight) -
-        timelineLayout.servantThumbnailVerticalPadding * 2;
+        trackHeight - timelineLayout.servantThumbnailVerticalPadding * 2;
       const size = Math.min(
         timelineLayout.servantThumbnailMaximumSize,
         availableHeight,
       );
-      const trackWidth =
-        track.clientWidth || Math.floor(track.getBoundingClientRect().width);
       const titleWidth =
         title.offsetWidth || Math.ceil(title.getBoundingClientRect().width);
       const freeWidth =
@@ -103,46 +257,77 @@ export function RailServantThumbnails({
         size < timelineLayout.servantThumbnailMinimumSize
           ? 0
           : fitServantThumbnails({
-              count: sorted.length,
-              freeWidth,
-              size,
-              gap: timelineLayout.servantThumbnailGap,
-              overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
-            });
+            count: sorted.length,
+            freeWidth,
+            size,
+            gap: timelineLayout.servantThumbnailGap,
+            overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
+          });
+      const overflowCount =
+        size < timelineLayout.servantThumbnailMinimumSize
+          ? 0
+          : fittedCount > 0
+            ? Math.max(0, sorted.length - fittedCount)
+            : freeWidth >= timelineLayout.servantThumbnailOverflowWidth
+              ? sorted.length
+              : 0;
       setSpace((previous) => {
         const fittedSize = fittedCount > 0 ? size : previous.size;
-        return previous.count === fittedCount && previous.size === fittedSize
+        return previous.count === fittedCount &&
+          previous.overflowCount === overflowCount &&
+          previous.size === fittedSize &&
+          previous.stacked === false &&
+          previous.columns === 0 &&
+          previous.gridWidth === 0
           ? previous
           : {
-              count: fittedCount,
-              size: fittedSize,
-              mountedCount: Math.max(previous.mountedCount, fittedCount),
-            };
+            count: fittedCount,
+            overflowCount,
+            size: fittedSize,
+            mountedCount: Math.max(previous.mountedCount, fittedCount),
+            stacked: false,
+            columns: 0,
+            gridWidth: 0,
+          };
       });
     };
 
-    const resizeObserver = new ResizeObserver(measure);
-    resizeObserver.observe(track);
-    resizeObserver.observe(title);
-
-    const unsubscribe = observeRailVisibility(viewport, rail, () => {
+    const unsubscribeResize = observeRailResize(
+      viewport,
+      [track, title],
+      measure,
+    );
+    const unsubscribeVisibility = observeRailVisibility(viewport, rail, () => {
       activated = true;
       measure();
     });
 
     return () => {
-      resizeObserver.disconnect();
-      unsubscribe();
+      unsubscribeResize();
+      unsubscribeVisibility();
     };
-  }, [sorted.length, trackRef, titleRef]);
+  }, [allowStackedGrid, sorted.length, trackRef, titleRef]);
 
-  if (!space.mountedCount) return null;
+  const hasVisibleItems = space.count > 0 || space.overflowCount > 0;
+  if (!space.mountedCount && !hasVisibleItems) return null;
   return (
     <span
       className="timeline-rail-servants"
-      hidden={space.count === 0}
+      data-layout={space.stacked ? "grid" : undefined}
+      hidden={!hasVisibleItems}
       aria-hidden="true"
-      style={{ gap: timelineLayout.servantThumbnailGap }}
+      style={
+        space.stacked
+          ? {
+            gap: timelineLayout.servantGridGap,
+            width: space.gridWidth,
+            gridTemplateColumns:
+              space.columns > 0
+                ? `repeat(${space.columns}, ${space.size}px)`
+                : undefined,
+          }
+          : { gap: timelineLayout.servantThumbnailGap }
+      }
     >
       {sorted.slice(0, space.mountedCount).map((servant, index) => (
         <span
@@ -158,12 +343,16 @@ export function RailServantThumbnails({
           />
         </span>
       ))}
-      {sorted.length > space.count ? (
+      {space.overflowCount > 0 ? (
         <span
           className="timeline-rail-servants-more"
-          style={{ minWidth: timelineLayout.servantThumbnailOverflowWidth }}
+          style={
+            space.stacked
+              ? { width: space.size, height: space.size }
+              : { minWidth: timelineLayout.servantThumbnailOverflowWidth }
+          }
         >
-          +{sorted.length - space.count}
+          +{space.overflowCount}
         </span>
       ) : null}
     </span>

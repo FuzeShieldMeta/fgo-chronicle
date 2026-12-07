@@ -2193,12 +2193,48 @@ a.timeline-tonal-button {
   margin-left: 6px;
 }
 
+.timeline-rail-servants[data-layout="grid"] {
+  display: grid;
+  align-content: start;
+  justify-content: start;
+  margin-left: 0;
+  max-width: 100%;
+}
+
 .timeline-rail-servants-more {
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-dense);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: center;
+}
+
+.timeline-rail-servants[data-layout="grid"] .timeline-rail-servants-more {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: #7c4521;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"]
+  .timeline-rail-servants[data-layout="grid"]
+  .timeline-rail-servants-more {
+  color: #f3d5b5;
+}
+
+.timeline-rail[data-tone="paid"]
+  .timeline-rail-servants[data-layout="grid"]
+  .timeline-rail-servants-more {
+  color: #78350f;
+}
+
+:root[data-theme="dark"]
+  .timeline-rail[data-tone="paid"]
+  .timeline-rail-servants[data-layout="grid"]
+  .timeline-rail-servants-more {
+  color: #fde68a;
 }
 
 .timeline-rail-servants[hidden] {
@@ -2658,7 +2694,6 @@ a.timeline-tonal-button {
   border-radius: 2px;
   background: var(--bar-fill);
   padding: 0 8px;
-  will-change: transform;
 }
 
 .timeline-ribbon-head .timeline-rail-name[data-curved="true"] {
@@ -2674,7 +2709,6 @@ a.timeline-tonal-button {
 .timeline-ribbon-char,
 .timeline-ribbon-token {
   display: inline-block;
-  will-change: transform;
 }
 
 .timeline-ribbon-space {
@@ -2704,6 +2738,59 @@ a.timeline-tonal-button {
 
 .timeline-ribbon-head .timeline-rail-name-text {
   text-overflow: ellipsis;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"],
+.timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"] {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  max-width: 100%;
+  padding: 10px 14px;
+  gap: 10px;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="narrow"],
+.timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="narrow"] {
+  padding: 8px 6px;
+  gap: 6px;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="compact"],
+.timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="compact"] {
+  padding: 8px 5px;
+  gap: 6px;
+}
+
+.timeline-rail
+  .timeline-rail-name[data-stacked-width="compact"]
+  .timeline-rail-servants[data-layout="grid"]
+  .timeline-rail-servants-more {
+  font-size: 10px;
+  letter-spacing: -0.03em;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"] .timeline-rail-name-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"] .timeline-rail-title-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"] .timeline-schedule-badge,
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"] .timeline-jp-title,
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"] .timeline-rail-wishlist-star {
+  flex-shrink: 0;
+  margin-inline-end: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

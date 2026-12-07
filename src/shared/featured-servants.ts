@@ -248,3 +248,82 @@ export function fitServantThumbnailGrid({
 
   return best;
 }
+
+export type StackedServantGridFit = {
+  visibleCount: number;
+  overflowCount: number;
+  columns: number;
+  rows: number;
+  size: number;
+  width: number;
+};
+
+export function fitStackedServantGrid({
+  count,
+  innerWidth,
+  availableGridHeight,
+  maxSize,
+  minSize,
+  gap,
+}: {
+  count: number;
+  innerWidth: number;
+  availableGridHeight: number;
+  maxSize: number;
+  minSize: number;
+  gap: number;
+}): StackedServantGridFit {
+  const empty: StackedServantGridFit = {
+    visibleCount: 0,
+    overflowCount: 0,
+    columns: 0,
+    rows: 0,
+    size: 0,
+    width: 0,
+  };
+  if (
+    count <= 0 ||
+    !Number.isFinite(innerWidth) ||
+    !Number.isFinite(availableGridHeight) ||
+    innerWidth < minSize ||
+    availableGridHeight < minSize ||
+    maxSize < minSize ||
+    minSize <= 0
+  ) {
+    return empty;
+  }
+
+  const size = Math.min(
+    maxSize,
+    Math.floor(availableGridHeight),
+    Math.floor(innerWidth),
+  );
+  const columns = Math.floor((innerWidth + gap) / (size + gap));
+  const rows = Math.floor((availableGridHeight + gap) / (size + gap));
+  if (columns <= 0 || rows <= 0) return empty;
+
+  const capacity = columns * rows;
+  if (count <= capacity) {
+    const usedColumns = Math.min(count, columns);
+    return {
+      visibleCount: count,
+      overflowCount: 0,
+      columns: usedColumns,
+      rows: Math.ceil(count / columns),
+      size,
+      width: usedColumns * size + Math.max(0, usedColumns - 1) * gap,
+    };
+  }
+
+  const visibleCount = Math.max(0, capacity - 1);
+  const overflowCount = count - visibleCount;
+  const usedColumns = Math.min(capacity, columns);
+  return {
+    visibleCount,
+    overflowCount,
+    columns: usedColumns,
+    rows,
+    size,
+    width: usedColumns * size + Math.max(0, usedColumns - 1) * gap,
+  };
+}
