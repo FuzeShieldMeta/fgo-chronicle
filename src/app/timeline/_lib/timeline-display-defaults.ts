@@ -2,9 +2,11 @@ import {
   forecastResourceTypes,
   type ForecastResourceType,
 } from "./player-forecast";
+import { timelineLayout } from "./timeline-layout-config";
 
 export const timelineDisplayStorageKeys = {
   resourceDetails: "fgo-chronicle:timeline-resources",
+  resourceDetailsSession: "fgo-chronicle:timeline-resources:session",
   resourceVisibility: (resource: ForecastResourceType) =>
     `fgo-chronicle:timeline-resources:${resource}`,
   pullFragments: "fgo-chronicle:forecast-pull-fragments",
@@ -32,7 +34,26 @@ export const defaultTimelineDisplaySettings = {
   includeFragmentsInPulls: true,
 } as const;
 
-export function loadResourceDetailsPreference(storage: Storage): boolean {
+export function loadResourceDetailsPreference(
+  storage: Storage,
+  options?: {
+    viewportHeight?: number;
+    sessionStorage?: Storage;
+  },
+): boolean {
+  const sessionStored = options?.sessionStorage?.getItem(
+    timelineDisplayStorageKeys.resourceDetailsSession,
+  );
+  if (sessionStored === "true") return true;
+  if (sessionStored === "false") return false;
+
+  if (
+    options?.viewportHeight !== undefined &&
+    options.viewportHeight <= timelineLayout.shortViewportHeightThreshold
+  ) {
+    return false;
+  }
+
   const stored = storage.getItem(timelineDisplayStorageKeys.resourceDetails);
   if (stored === null) {
     return defaultTimelineDisplaySettings.resourceDetailsExpanded;

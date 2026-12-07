@@ -1,4 +1,5 @@
 import type { TimelineCategory } from "~/app/timeline/_lib/schedule-layout";
+import { timelineLayout } from "~/app/timeline/_lib/timeline-layout-config";
 
 type RailArtworkCandidate = {
   category: TimelineCategory;
@@ -44,6 +45,72 @@ export function artworkUrlAfterFailure(
   failedArtworkUrl: string | null,
 ) {
   return artworkUrl && artworkUrl !== failedArtworkUrl ? artworkUrl : null;
+}
+
+const EVENT_BANNER_ASPECT_RATIO =
+  timelineLayout.eventBannerIntrinsicWidth /
+  timelineLayout.eventBannerIntrinsicHeight;
+const MIN_RAIL_ARTWORK_WIDTH = 54;
+const MIN_RAIL_ARTWORK_HEIGHT = 16;
+const MAX_RAIL_ARTWORK_WIDTH = 280;
+const WIDE_RAIL_WIDTH_THRESHOLD = 220;
+const WIDE_RAIL_TEXT_RESERVE = 110;
+const COMPACT_RAIL_TEXT_RESERVE = 76;
+const MAX_ARTWORK_WIDTH_RATIO = 0.55;
+
+export type RailArtworkDimensions = {
+  width: number;
+  height: number;
+  scaled: boolean;
+};
+
+export function railArtworkDimensions(
+  availableWidth: number,
+  availableHeight = 38,
+): RailArtworkDimensions | null {
+  if (
+    availableWidth < timelineLayout.minimumEventArtworkRailWidth ||
+    availableHeight < MIN_RAIL_ARTWORK_HEIGHT
+  ) {
+    return null;
+  }
+
+  const minLabelTextReserve =
+    availableWidth >= WIDE_RAIL_WIDTH_THRESHOLD
+      ? WIDE_RAIL_TEXT_RESERVE
+      : COMPACT_RAIL_TEXT_RESERVE;
+  const maxWidthBudget = Math.min(
+    MAX_RAIL_ARTWORK_WIDTH,
+    availableWidth - minLabelTextReserve,
+    Math.floor(availableWidth * MAX_ARTWORK_WIDTH_RATIO),
+  );
+  if (maxWidthBudget < MIN_RAIL_ARTWORK_WIDTH) {
+    return null;
+  }
+
+  const naturalWidth = Math.round(availableHeight * EVENT_BANNER_ASPECT_RATIO);
+  if (naturalWidth <= maxWidthBudget) {
+    return {
+      width: naturalWidth,
+      height: Math.round(availableHeight),
+      scaled: false,
+    };
+  }
+
+  const scaledWidth = maxWidthBudget;
+  const scaledHeight = Math.round(scaledWidth / EVENT_BANNER_ASPECT_RATIO);
+  if (
+    scaledWidth < MIN_RAIL_ARTWORK_WIDTH ||
+    scaledHeight < MIN_RAIL_ARTWORK_HEIGHT
+  ) {
+    return null;
+  }
+
+  return {
+    width: scaledWidth,
+    height: scaledHeight,
+    scaled: true,
+  };
 }
 
 export function railArtworkUrl(
