@@ -363,11 +363,9 @@ export function TimelineSearchDetails({
   return (
     <TimelinePanel
       className="timeline-search-details"
-      showHandle={false}
       aria-label="Search timeline"
     >
       <div className="timeline-search-controls">
-        <div className="timeline-details-handle" aria-hidden="true" />
         <TimelinePanelHeader
           title="Search"
           headingId="timeline-search-heading"

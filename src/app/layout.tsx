@@ -1,6 +1,6 @@
 import "~/styles/globals.css";
 
-import { type Metadata } from "next";
+import { type Metadata, type Viewport } from "next";
 import { Geist, Roboto } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
@@ -8,6 +8,12 @@ import { siteUrl } from "~/app/_lib/site";
 import { appearanceBootstrap } from "~/app/_lib/appearance";
 import { AppearanceProvider } from "~/app/_components/appearance-control";
 import { TRPCReactProvider } from "~/trpc/react";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   applicationName: "FGO Chronicle",

@@ -4,12 +4,8 @@ export const TimelinePanel = forwardRef<
   HTMLElement,
   ComponentPropsWithoutRef<"aside"> & {
     empty?: boolean;
-    showHandle?: boolean;
   }
->(function TimelinePanel(
-  { className, children, empty = false, showHandle = !empty, ...props },
-  ref,
-) {
+>(function TimelinePanel({ className, children, empty = false, ...props }, ref) {
   return (
     <aside
       ref={ref}
@@ -19,9 +15,6 @@ export const TimelinePanel = forwardRef<
       }
       data-empty={empty ? "true" : "false"}
     >
-      {showHandle ? (
-        <div className="timeline-details-handle" aria-hidden="true" />
-      ) : null}
       {children}
     </aside>
   );

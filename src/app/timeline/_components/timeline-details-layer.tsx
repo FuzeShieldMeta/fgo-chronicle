@@ -8,8 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { timelineLayout } from "../_lib/timeline-layout-config";
 
-const mobileDetailsQuery = "(max-width: 900px)";
+const mobileDetailsQuery = `(max-width: ${timelineLayout.mobileDetailsBreakpointWidth}px)`;
 const focusableSelector = [
   "a[href]",
   "button:not([disabled])",
@@ -161,6 +162,9 @@ export function TimelineDetailsLayer({
       aria-labelledby={labelledBy}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeRef.current();
+      }}
     >
       {children}
     </div>,
