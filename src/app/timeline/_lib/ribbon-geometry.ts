@@ -488,6 +488,161 @@ function verifySegmentsCollisionFree(
 }
 
 /**
+ * Carves a collision-free flat corridor for `item` by trimming overlapping flat
+ * bars strictly within their own existing vertical bounds (monotonic shrink).
+ */
+function tryCarveFlatCorridor({
+  item,
+  placedBars,
+  placedByDay,
+  placedSegmentsByKey,
+  componentResults,
+  gap,
+  padding,
+  maxY,
+}: {
+  item: {
+    key: string;
+    startRow: number;
+    endRow: number;
+    startX: number;
+    endX: number;
+    desiredHeight: number;
+  };
+  placedBars: Array<{
+    item: { key: string; startRow: number; endRow: number; startX: number; endX: number };
+    segments: RibbonBandSegment[];
+  }>;
+  placedByDay: Map<
+    number,
+    Array<{ key: string; startX: number; endX: number; band: RibbonBand }>
+  >;
+  placedSegmentsByKey: Map<string, RibbonBandSegment[]>;
+  componentResults: Map<
+    string,
+    { segments: RibbonBandSegment[]; hasTransitions: boolean }
+  >;
+  gap: number;
+  padding: number;
+  maxY: number;
+}): RibbonBand | null {
+  const overlapping = placedBars.filter(
+    (placed) =>
+      placed.item.endX > item.startX && placed.item.startX < item.endX,
+  );
+  if (overlapping.length === 0) return null;
+
+  const candidateCorridors: RibbonBand[] = [];
+  const flatBlockers = overlapping
+    .filter(
+      (placed) =>
+        placed.segments.length === 1 && placed.segments[0]!.kind === "flat",
+    )
+    .sort((a, b) => {
+      const hA = a.segments[0]!.bot0 - a.segments[0]!.top0;
+      const hB = b.segments[0]!.bot0 - b.segments[0]!.top0;
+      return hB - hA;
+    });
+
+  for (const blocker of flatBlockers) {
+    const seg = blocker.segments[0]!;
+    const halfH = Math.floor((seg.bot0 - seg.top0 - gap) / 2);
+    if (halfH < RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT) continue;
+    const carveH = Math.min(item.desiredHeight, halfH);
+    candidateCorridors.push(
+      { top: seg.bot0 - carveH, bot: seg.bot0 },
+      { top: seg.top0, bot: seg.top0 + carveH },
+    );
+  }
+
+  const minCarveH = Math.min(item.desiredHeight, RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT);
+  candidateCorridors.push(
+    { top: maxY - minCarveH, bot: maxY },
+    { top: padding, bot: padding + minCarveH },
+  );
+
+  for (const corridor of candidateCorridors) {
+    if (
+      corridor.top < padding - COORD_EPSILON ||
+      corridor.bot > maxY + COORD_EPSILON
+    ) {
+      continue;
+    }
+    const envTop = corridor.top - gap;
+    const envBot = corridor.bot + gap;
+
+    const plannedTrims: Array<{
+      placed: (typeof placedBars)[number];
+      newBand: RibbonBand;
+    }> = [];
+    let feasible = true;
+
+    for (const placed of overlapping) {
+      let segTop = Number.POSITIVE_INFINITY;
+      let segBot = Number.NEGATIVE_INFINITY;
+      for (const s of placed.segments) {
+        segTop = Math.min(segTop, s.top0, s.top1);
+        segBot = Math.max(segBot, s.bot0, s.bot1);
+      }
+      if (
+        segBot <= envTop + COLLISION_EDGE_EPSILON ||
+        segTop >= envBot - COLLISION_EDGE_EPSILON
+      ) {
+        continue;
+      }
+      if (placed.segments.length !== 1 || placed.segments[0]!.kind !== "flat") {
+        feasible = false;
+        break;
+      }
+      const seg = placed.segments[0]!;
+      const keepAbove = envTop - seg.top0;
+      const keepBelow = seg.bot0 - envBot;
+      if (keepAbove >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT && keepAbove >= keepBelow) {
+        plannedTrims.push({ placed, newBand: { top: seg.top0, bot: envTop } });
+      } else if (keepBelow >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT) {
+        plannedTrims.push({ placed, newBand: { top: envBot, bot: seg.bot0 } });
+      } else {
+        feasible = false;
+        break;
+      }
+    }
+
+    if (!feasible) continue;
+
+    for (const { placed, newBand } of plannedTrims) {
+      const trimmedSeg: RibbonBandSegment = {
+        ...placed.segments[0]!,
+        top0: newBand.top,
+        bot0: newBand.bot,
+        top1: newBand.top,
+        bot1: newBand.bot,
+      };
+      placed.segments = [trimmedSeg];
+      placedSegmentsByKey.set(placed.item.key, placed.segments);
+      if (componentResults.has(placed.item.key)) {
+        componentResults.set(placed.item.key, {
+          segments: placed.segments,
+          hasTransitions: false,
+        });
+      }
+      for (let day = placed.item.startRow; day <= placed.item.endRow; day += 1) {
+        const entries = placedByDay.get(day);
+        if (!entries) continue;
+        for (const entry of entries) {
+          if (entry.key === placed.item.key) {
+            entry.band = newBand;
+          }
+        }
+      }
+    }
+
+    return corridor;
+  }
+
+  return null;
+}
+
+/**
  * Builds a strictly lane-ordered, 100% flat, non-crossing fallback layout for a
  * small connected overlap component when greedy 2D corridor packing hits an
  * impassable checkerboard. Because every bar keeps its conflict-free `lane` at
@@ -1216,28 +1371,52 @@ export function computeTrackRibbons({
             componentFailed = true;
             break;
           }
-          const h = Math.min(
-            item.desiredHeight,
-            Math.max(RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT, maxY - padding),
-          );
-          const top = Math.min(
-            maxY - h,
-            Math.max(padding, preferredTop),
-          );
+          const carved = tryCarveFlatCorridor({
+            item,
+            placedBars,
+            placedByDay,
+            placedSegmentsByKey,
+            componentResults,
+            gap,
+            padding,
+            maxY,
+          });
+          let band = carved;
+          if (!band) {
+            const fallbackH = Math.min(
+              item.desiredHeight,
+              Math.max(RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT, maxY - padding),
+            );
+            const fallbackTop = Math.min(
+              maxY - fallbackH,
+              Math.max(padding, preferredTop),
+            );
+            band = { top: fallbackTop, bot: fallbackTop + fallbackH };
+          }
           segments = [
             {
               kind: "flat",
               x0: item.startX,
               x1: item.endX,
               xMid: (item.startX + item.endX) / 2,
-              top0: top,
-              bot0: top + h,
-              top1: top,
-              bot1: top + h,
+              top0: band.top,
+              bot0: band.bot,
+              top1: band.top,
+              bot1: band.bot,
             },
           ];
           hasTransitions = false;
           localNecks.length = 0;
+          for (let day = item.startRow; day <= item.endRow; day += 1) {
+            const list = placedByDay.get(day) ?? [];
+            list.push({
+              key: item.key,
+              startX: item.startX,
+              endX: item.endX,
+              band,
+            });
+            placedByDay.set(day, list);
+          }
         }
 
         placedBars.push({ item, segments });
