@@ -48,7 +48,10 @@ import {
   type PullBudget,
   type PullDisplay,
 } from "./timeline-pull-forecast";
-import { forecastPullBudget } from "../_lib/summon-cost";
+import {
+  forecastPullBudget,
+  summonPityThreshold,
+} from "../_lib/summon-cost";
 import type { TimelineSearchState } from "./timeline-search-details";
 import { useRewardChoiceDetails } from "./use-reward-choice-details";
 import { buildPlannerChangeMarkers } from "../_lib/planner-change-markers";
@@ -382,7 +385,7 @@ function TimelineScheduleContent({
   }>({ EVENT: 0, SUMMONING_CAMPAIGN: 0 });
   useEffect(() => {
     const media = window.matchMedia(
-      `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px)`,
+      `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (pointer: coarse)`,
     );
     const update = () => setIsMobileFlat(media.matches);
     update();
@@ -832,6 +835,7 @@ function TimelineScheduleContent({
       endDay,
       timeZone: calendar.timeZone,
       allowSameDayHandover: true,
+      preserveChronologicalOrder: isMobileFlat,
       ...(classicStacking
         ? {}
         : {
@@ -899,6 +903,7 @@ function TimelineScheduleContent({
     forecastReady,
     wishlistByKey,
     classicStacking,
+    isMobileFlat,
   ]);
 
   const ribbonLayouts = useMemo(() => {
@@ -933,7 +938,6 @@ function TimelineScheduleContent({
     };
   }, [classicStacking, isMobileFlat, trackHeights, view.days.length, view.layouts]);
 
-  const VIEWPORT_CHUNK_DAYS = 6;
   const viewportStart = Math.max(
     0,
     dayViewport.chunkFirst - timelineLayout.dayOverscan,
@@ -941,7 +945,7 @@ function TimelineScheduleContent({
   const viewportEnd =
     dayViewport.chunkFirst +
     dayViewport.count +
-    (dayViewport.chunkFirst > 0 ? VIEWPORT_CHUNK_DAYS : 0) +
+    (dayViewport.chunkFirst > 0 ? timelineLayout.viewportChunkDays : 0) +
     timelineLayout.dayOverscan;
   const visibleDays = useMemo(
     () => view.days.slice(viewportStart, viewportEnd),
@@ -979,7 +983,8 @@ function TimelineScheduleContent({
       ),
     );
     const chunkFirst =
-      Math.floor(first / VIEWPORT_CHUNK_DAYS) * VIEWPORT_CHUNK_DAYS;
+      Math.floor(first / timelineLayout.viewportChunkDays) *
+      timelineLayout.viewportChunkDays;
     const count = Math.ceil(scroll.clientWidth / timelineLayout.dayWidth) + 1;
     const atEnd =
       scroll.scrollWidth > scroll.clientWidth &&
@@ -1473,7 +1478,7 @@ function TimelineScheduleContent({
           ? 0
           : startOffset + index * timelineLayout.dayWidth - centreOffset;
       const instant =
-        distanceDays > 45 ||
+        distanceDays > timelineLayout.instantScrollDistanceDays ||
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       scroll.scrollTo({
         left: Math.max(0, left),
@@ -1497,7 +1502,7 @@ function TimelineScheduleContent({
       )
       : 0;
     const instant =
-      currentDayIndex > 45 ||
+      currentDayIndex > timelineLayout.instantScrollDistanceDays ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     scheduleRef.current?.scrollIntoView({
       behavior: instant ? "auto" : "smooth",
@@ -1550,9 +1555,13 @@ function TimelineScheduleContent({
       (window) => window.fromDay <= day && window.throughDay >= day,
     );
     if (!target) throw new Error("The date is outside the timeline.");
+    const needsTrailingWindow =
+      calendarDayDistance(day, target.throughDay) <
+      timelineLayout.monthJumpTrailingDays;
+    const maxIndex = needsTrailingWindow ? target.index + 1 : target.index;
     const missing = windows.filter(
       (window) =>
-        window.index <= target.index && !loadedWindows.has(window.index),
+        window.index <= maxIndex && !loadedWindows.has(window.index),
     );
     const fetched = await Promise.all(
       missing.map((window) =>
@@ -1713,6 +1722,27 @@ function TimelineScheduleContent({
     setSearchPanelOpen(true);
   }, []);
 
+  const visibleRibbonContentHeight = useCallback(
+    (category: "EVENT" | "SUMMONING_CAMPAIGN") => {
+      const track = ribbonLayouts?.[category];
+      if (!track) return 0;
+      if (!isMobileFlat) return track.contentHeight;
+      const minX =
+        Math.max(0, viewportStart - timelineLayout.railOverscanDays) *
+        timelineLayout.dayWidth;
+      const maxX =
+        (viewportEnd + timelineLayout.railOverscanDays) *
+        timelineLayout.dayWidth;
+      let maxBottom = 0;
+      for (const ribbon of track.ribbonsByKey.values()) {
+        if (ribbon.endX < minX || ribbon.startX > maxX) continue;
+        const bot = ribbon.bboxTop + ribbon.bboxHeight;
+        if (bot > maxBottom) maxBottom = bot;
+      }
+      return maxBottom > 0 ? Math.ceil(maxBottom + track.padding) : 0;
+    },
+    [isMobileFlat, ribbonLayouts, viewportEnd, viewportStart],
+  );
   const timelineStyle = {
     "--day-count": view.days.length,
     "--day-width": `${timelineLayout.dayWidth}px`,
@@ -1723,8 +1753,8 @@ function TimelineScheduleContent({
     "--timeline-summon-lanes":
       view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
         ?.laneCount ?? 0,
-    "--timeline-event-content-height": `${Math.max(ribbonLayouts?.EVENT.contentHeight ?? 0, timelineLayout.minimumScheduleCategoryHeight)}px`,
-    "--timeline-summon-content-height": `${Math.max(ribbonLayouts?.SUMMONING_CAMPAIGN.contentHeight ?? 0, timelineLayout.minimumScheduleCategoryHeight)}px`,
+    "--timeline-event-content-height": `${Math.max(visibleRibbonContentHeight("EVENT"), timelineLayout.minimumScheduleCategoryHeight)}px`,
+    "--timeline-summon-content-height": `${Math.max(visibleRibbonContentHeight("SUMMONING_CAMPAIGN"), timelineLayout.minimumScheduleCategoryHeight)}px`,
     "--timeline-income-resource-count": visibleResources.length,
     "--timeline-min-income-row-height": `${timelineLayout.incomeResourceMinRowHeight}px`,
     "--timeline-max-income-row-height": `${timelineLayout.incomeResourceMaxRowHeight}px`,
@@ -1852,14 +1882,14 @@ function TimelineScheduleContent({
   );
   const nextPity = useMemo(() => {
     if (!forecastReady) return { status: "none" as const };
-    if (startPullBudget.total >= 330) {
+    if (startPullBudget.total >= summonPityThreshold) {
       return {
         status: "reached" as const,
-        count: Math.floor(startPullBudget.total / 330),
+        count: Math.floor(startPullBudget.total / summonPityThreshold),
       };
     }
     for (const [day, budget] of pullBudgets) {
-      if (day >= calendar.today && budget.total >= 330) {
+      if (day >= calendar.today && budget.total >= summonPityThreshold) {
         return { status: "upcoming" as const, day };
       }
     }

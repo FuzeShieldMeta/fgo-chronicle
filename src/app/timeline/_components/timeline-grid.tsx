@@ -91,8 +91,8 @@ const categoryNames = {
 
 const shortResourceLabels = {
   SAINT_QUARTZ: "SQ",
-  SUMMON_TICKET: "Tix",
-  SAINT_QUARTZ_FRAGMENT: "Frags",
+  SUMMON_TICKET: "Tickets",
+  SAINT_QUARTZ_FRAGMENT: "Fragments",
   HOLY_GRAIL: "Grails",
   CRYSTALLIZED_LORE: "Lores",
 } as const;
@@ -515,6 +515,7 @@ const Rail = memo(function Rail({
 
   useEffect(() => {
     if (
+      !ribbon.hasTransitions ||
       !onRegisterStickyRibbon ||
       (entry.category !== "EVENT" && entry.category !== "SUMMONING_CAMPAIGN")
     ) {
@@ -791,8 +792,6 @@ function campaignMarker(
     : undefined;
 }
 
-const RAIL_OVERSCAN_DAYS = 10;
-
 const CategoryRow = memo(function CategoryRow({
   layout,
   ribbonLayout,
@@ -828,8 +827,8 @@ const CategoryRow = memo(function CategoryRow({
     registration: StickyRibbonRegistration | null,
   ) => void;
 }) {
-  const minRow = viewportStart - RAIL_OVERSCAN_DAYS;
-  const maxRow = viewportEnd + RAIL_OVERSCAN_DAYS;
+  const minRow = viewportStart - timelineLayout.railOverscanDays;
+  const maxRow = viewportEnd + timelineLayout.railOverscanDays;
   return (
     <section
       className="timeline-category"
@@ -1107,6 +1106,7 @@ export function TimelineGrid({
   );
   const stickyResizeObserverRef = useRef<ResizeObserver | null>(null);
   const stickySyncFrameRef = useRef<number | null>(null);
+  const frozenCategoryTrackRef = useRef<HTMLDivElement>(null);
   const ribbonLayoutsRef = useRef(ribbonLayouts);
   ribbonLayoutsRef.current = ribbonLayouts;
 
@@ -1281,8 +1281,15 @@ export function TimelineGrid({
     const scroll = scrollRef.current;
     if (!scroll) return;
     const onPassiveScroll = () => {
+      const frozenTrack = frozenCategoryTrackRef.current;
+      if (frozenTrack) {
+        const top = scroll.scrollTop;
+        frozenTrack.style.transform =
+          top > 0 ? `translate3d(0, ${-top}px, 0)` : "";
+      }
       scheduleStickySync();
     };
+    onPassiveScroll();
     scroll.addEventListener("scroll", onPassiveScroll, { passive: true });
     return () => {
       scroll.removeEventListener("scroll", onPassiveScroll);
@@ -1514,7 +1521,10 @@ export function TimelineGrid({
         {monthYearFormat.format(new Date(`${visibleMonth}-01T12:00:00Z`))}
       </div>
       <div className="timeline-frozen-categories">
-        <div className="timeline-frozen-category-track">
+        <div
+          ref={frozenCategoryTrackRef}
+          className="timeline-frozen-category-track"
+        >
           {(
             [
               "EVENT",

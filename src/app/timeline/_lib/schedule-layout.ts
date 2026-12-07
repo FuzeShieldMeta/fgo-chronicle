@@ -47,6 +47,7 @@ type LayoutOptions<T extends ScheduleInterval = ScheduleInterval> = {
   timeZone: string;
   getPriority?: (interval: T) => number;
   allowSameDayHandover?: boolean;
+  preserveChronologicalOrder?: boolean;
 };
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -253,27 +254,38 @@ export function layoutSchedule<T extends ScheduleInterval>(
     const allowSameDayHandover = options.allowSameDayHandover ?? false;
     const items = overlapGroups.flatMap((group) => {
       const ordered = options.getPriority
-        ? [...group].sort((left, right) => {
-          const windowDiff =
-            Math.floor(left.startRow / PRIORITY_START_WINDOW_DAYS) -
-            Math.floor(right.startRow / PRIORITY_START_WINDOW_DAYS);
-          if (windowDiff !== 0) return windowDiff;
-          const leftDuration = left.endRow - left.startRow;
-          const rightDuration = right.endRow - right.startRow;
-          const leftLong = leftDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
-          const rightLong = rightDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
-          if (leftLong !== rightLong) return leftLong - rightLong;
-          const priorityDiff =
-            options.getPriority!(left) - options.getPriority!(right);
-          if (priorityDiff !== 0) return priorityDiff;
-          if (rightDuration !== leftDuration) {
-            return rightDuration - leftDuration;
-          }
-          return (
-            left.startRow - right.startRow ||
-            left.key.localeCompare(right.key)
-          );
-        })
+        ? options.preserveChronologicalOrder
+          ? [...group].sort((left, right) => {
+              const priorityDiff =
+                options.getPriority!(left) - options.getPriority!(right);
+              if (priorityDiff !== 0) return priorityDiff;
+              return (
+                left.startRow - right.startRow ||
+                left.endRow - right.endRow ||
+                left.key.localeCompare(right.key)
+              );
+            })
+          : [...group].sort((left, right) => {
+              const windowDiff =
+                Math.floor(left.startRow / PRIORITY_START_WINDOW_DAYS) -
+                Math.floor(right.startRow / PRIORITY_START_WINDOW_DAYS);
+              if (windowDiff !== 0) return windowDiff;
+              const leftDuration = left.endRow - left.startRow;
+              const rightDuration = right.endRow - right.startRow;
+              const leftLong = leftDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+              const rightLong = rightDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+              if (leftLong !== rightLong) return leftLong - rightLong;
+              const priorityDiff =
+                options.getPriority!(left) - options.getPriority!(right);
+              if (priorityDiff !== 0) return priorityDiff;
+              if (rightDuration !== leftDuration) {
+                return rightDuration - leftDuration;
+              }
+              return (
+                left.startRow - right.startRow ||
+                left.key.localeCompare(right.key)
+              );
+            })
         : group;
       type LaneSlot = {
         startRow: number;
