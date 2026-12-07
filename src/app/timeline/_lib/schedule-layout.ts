@@ -1,6 +1,8 @@
 const PRIORITY_START_WINDOW_DAYS = 5;
 const LONG_INTERVAL_PRIORITY_DAYS = 10;
+const EXACT_HANDOVER_MAX_GAP_MS = 2 * 60 * 60 * 1000;
 const HANDOVER_CONTINUATION_MAX_GAP_MS = 36 * 60 * 60 * 1000;
+const MINUTES_PER_DAY = 24 * 60;
 
 export const timelineCategories = [
   "EVENT",
@@ -25,6 +27,8 @@ export type ScheduleLayoutItem<T extends ScheduleInterval> = T & {
   endDay: string;
   startRow: number;
   endRow: number;
+  startDayFraction: number;
+  endDayFraction: number;
   lane: number;
   groupLaneCount: number;
   startsBeforeRange: boolean;
@@ -83,7 +87,7 @@ export function calendarDayKey(
     return value.toISOString().slice(0, 10);
   }
 
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = new Intl.DateTimeFormat("en-NZ", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -146,36 +150,73 @@ export function layoutSchedule<T extends ScheduleInterval>(
     throw new Error("The timeline end day must not be before its start day.");
   }
 
+  const timeOfDayFormat = new Intl.DateTimeFormat("en-NZ", {
+    timeZone: options.timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+  const dayAndFraction = (
+    value: Date,
+    precision: ScheduleTimePrecision,
+    edge: "start" | "end",
+  ) => {
+    if (precision === "DATE_ONLY") {
+      return {
+        day: value.toISOString().slice(0, 10),
+        fraction: edge === "start" ? 0 : 1,
+      };
+    }
+    const parts = timeOfDayFormat.formatToParts(value);
+    const values = new Map(parts.map(({ type, value: part }) => [type, part]));
+    const day = `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
+    const hour = Number(values.get("hour") ?? 0) % 24;
+    const minute = Number(values.get("minute") ?? 0);
+    return {
+      day,
+      fraction: Math.min(1, Math.max(0, (hour * 60 + minute) / MINUTES_PER_DAY)),
+    };
+  };
+
   const visible = intervals.flatMap((interval) => {
-    const startDay = calendarDayKey(
+    const startInfo = dayAndFraction(
       interval.startsAt,
       interval.startsAtPrecision,
-      options.timeZone,
+      "start",
     );
-    const endDay = interval.endsAt
-      ? calendarDayKey(
+    const endInfo = interval.endsAt
+      ? dayAndFraction(
         interval.endsAt,
         interval.endsAtPrecision ?? "EXACT",
-        options.timeZone,
+        "end",
       )
-      : startDay;
-    const start = dayNumber(startDay);
-    const end = Math.max(start, dayNumber(endDay));
+      : { day: startInfo.day, fraction: 1 };
+    const start = dayNumber(startInfo.day);
+    const end = Math.max(start, dayNumber(endInfo.day));
 
     if (end < rangeStart || start > rangeEnd) {
       return [];
     }
 
+    const startsBeforeRange = start < rangeStart;
+    const endsAfterRange = end > rangeEnd;
+
     return [
       {
         ...interval,
-        startDay,
-        endDay,
+        startDay: startInfo.day,
+        endDay: endInfo.day,
         startRow: Math.max(start, rangeStart) - rangeStart,
         endRow: Math.min(end, rangeEnd) - rangeStart,
+        startDayFraction: startsBeforeRange ? 0 : startInfo.fraction,
+        endDayFraction: endsAfterRange ? 1 : endInfo.fraction,
         lane: -1,
-        startsBeforeRange: start < rangeStart,
-        endsAfterRange: end > rangeEnd,
+        startsBeforeRange,
+        endsAfterRange,
       },
     ];
   });
@@ -241,8 +282,13 @@ export function layoutSchedule<T extends ScheduleInterval>(
         endsAtMs: number | null;
       };
       const laneOccupancy: LaneSlot[][] = [];
-      const allocated = ordered.map((interval) => {
-        const startsAtMs = interval.startsAt.getTime();
+      const orderedTimestamps = ordered.map((item) => ({
+        startRow: item.startRow,
+        endRow: item.endRow,
+        startsAtMs: item.startsAt.getTime(),
+      }));
+      const allocated = ordered.map((interval, index) => {
+        const startsAtMs = orderedTimestamps[index]!.startsAtMs;
         const endsAtMs = interval.endsAt ? interval.endsAt.getTime() : null;
         const canFitInLane = (occupied: LaneSlot[]) =>
           occupied.every((slot) => {
@@ -266,23 +312,61 @@ export function layoutSchedule<T extends ScheduleInterval>(
             }
             return false;
           });
-        const isHandoverPredecessor = (slot: LaneSlot) =>
-          slot.endsAtMs !== null &&
-          slot.endsAtMs <= startsAtMs &&
-          (slot.endRow === interval.startRow ||
-            (slot.endRow + 1 === interval.startRow &&
-              startsAtMs - slot.endsAtMs <= HANDOVER_CONTINUATION_MAX_GAP_MS));
+        const handoverGapMs = (slot: LaneSlot): number | null => {
+          if (slot.endsAtMs === null || slot.endsAtMs > startsAtMs) {
+            return null;
+          }
+          const gapMs = startsAtMs - slot.endsAtMs;
+          if (slot.endRow === interval.startRow) return gapMs;
+          if (
+            slot.endRow + 1 === interval.startRow &&
+            gapMs <= HANDOVER_CONTINUATION_MAX_GAP_MS
+          ) {
+            return gapMs;
+          }
+          return null;
+        };
 
-        const handoverLane = allowSameDayHandover
-          ? laneOccupancy.findIndex(
-            (occupied) =>
-              canFitInLane(occupied) && occupied.some(isHandoverPredecessor),
-          )
-          : -1;
+        let handoverLane = -1;
+        let bestHandoverGap = Number.POSITIVE_INFINITY;
+        if (allowSameDayHandover) {
+          for (let laneIndex = 0; laneIndex < laneOccupancy.length; laneIndex += 1) {
+            const occupied = laneOccupancy[laneIndex]!;
+            if (!canFitInLane(occupied)) continue;
+            for (const slot of occupied) {
+              const gapMs = handoverGapMs(slot);
+              if (gapMs !== null && gapMs < bestHandoverGap) {
+                bestHandoverGap = gapMs;
+                handoverLane = laneIndex;
+              }
+            }
+          }
+        }
+
+        const isReservedForPendingHandover = (occupied: LaneSlot[]) => {
+          if (!allowSameDayHandover) return false;
+          for (const slot of occupied) {
+            if (slot.endsAtMs === null) continue;
+            for (let nextIdx = index + 1; nextIdx < orderedTimestamps.length; nextIdx += 1) {
+              const pending = orderedTimestamps[nextIdx]!;
+              if (pending.startsAtMs >= startsAtMs) continue;
+              if (interval.startRow > pending.endRow) continue;
+              const gapMs = pending.startsAtMs - slot.endsAtMs;
+              if (gapMs >= 0 && gapMs <= EXACT_HANDOVER_MAX_GAP_MS) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+
         const reusableLane =
           handoverLane !== -1
             ? handoverLane
-            : laneOccupancy.findIndex(canFitInLane);
+            : laneOccupancy.findIndex(
+              (occupied) =>
+                canFitInLane(occupied) && !isReservedForPendingHandover(occupied),
+            );
         const lane =
           reusableLane !== -1 ? reusableLane : laneOccupancy.length;
         if (lane === laneOccupancy.length) {
