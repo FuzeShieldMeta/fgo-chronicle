@@ -1,16 +1,18 @@
 import type { TimelineCategory } from "./schedule-layout";
+import { ribbonLayout } from "./timeline-layout-config";
 
-export const RIBBON_LANE_GAP = 6;
-export const RIBBON_COMPACT_LANE_GAP = 4;
-export const RIBBON_TRACK_PADDING = 4;
-export const RIBBON_NECK_WIDTH = 72;
-export const RIBBON_MIN_NECK_WIDTH = 24;
-export const RIBBON_MAX_NECK_WIDTH = 128;
-export const RIBBON_MAX_NECK_SLOPE = 0.35;
+export const RIBBON_LANE_GAP = ribbonLayout.laneGap;
+export const RIBBON_COMPACT_LANE_GAP = ribbonLayout.compactLaneGap;
+export const RIBBON_TRACK_PADDING = ribbonLayout.trackPadding;
+export const RIBBON_NECK_WIDTH = ribbonLayout.neckWidth;
+export const RIBBON_MIN_NECK_WIDTH = ribbonLayout.minNeckWidth;
+export const RIBBON_MAX_NECK_WIDTH = ribbonLayout.maxNeckWidth;
+export const RIBBON_MAX_NECK_SLOPE = ribbonLayout.maxNeckSlope;
 
-export const RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT = 14;
-export const MOBILE_FLAT_SLOT_HEIGHT = 44;
-export const DEFAULT_TRACK_HEIGHT = 240;
+export const RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT =
+  ribbonLayout.absoluteMinSlotHeight;
+export const MOBILE_FLAT_SLOT_HEIGHT = ribbonLayout.mobileFlatSlotHeight;
+export const DEFAULT_TRACK_HEIGHT = ribbonLayout.defaultTrackHeight;
 
 const COORD_EPSILON = 0.5;
 const COLLISION_EDGE_EPSILON = 0.25;

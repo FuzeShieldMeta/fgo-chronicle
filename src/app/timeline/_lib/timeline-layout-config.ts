@@ -4,6 +4,10 @@ export const timelineLayout = {
   dayWidth: 64,
   startColumnWidth: 206,
   dayOverscan: 14,
+  viewportChunkDays: 12,
+  railOverscanDays: 10,
+  instantScrollDistanceDays: 45,
+  monthJumpTrailingDays: 21,
   categoryLabelWidth: 112,
   minimumScheduleCategoryHeight: 144,
   incomeResourceCount: 5,
@@ -21,12 +25,16 @@ export const timelineLayout = {
   compactLaneCount: 6,
   shortViewportHeightThreshold: 800,
   mobileViewportWidthThreshold: 768,
+  mobileLandscapeHeightThreshold: 500,
+  mobileDetailsBreakpointWidth: 900,
   minimumEventArtworkRailWidth: 120,
   eventBannerIntrinsicWidth: 456,
   eventBannerIntrinsicHeight: 134,
   eventRailArtworkSizes: "(max-width: 768px) 160px, 280px",
   eventDetailsArtworkSizes: "(max-width: 768px) 100vw, 520px",
   stickyLabelInset: 4,
+  tooltipMaxWidth: 280,
+  tooltipViewportGutter: 12,
   servantSummaryMaximum: 3,
   servantThumbnailSize: 28,
   servantThumbnailMaximumSize: 40,
@@ -57,6 +65,29 @@ export const timelineLayout = {
   servantDetailsThumbnailSize: 48,
   servantSearchThumbnailSize: 36,
   servantSearchPreviewCount: 3,
+} as const;
+
+export const ribbonLayout = {
+  laneGap: 6,
+  compactLaneGap: 4,
+  trackPadding: 4,
+  neckWidth: 72,
+  minNeckWidth: 24,
+  maxNeckWidth: 128,
+  maxNeckSlope: 0.35,
+  absoluteMinSlotHeight: 14,
+  mobileFlatSlotHeight: 36,
+  defaultTrackHeight: 240,
+} as const;
+
+export const railArtworkLayout = {
+  minWidth: 54,
+  minHeight: 16,
+  maxWidth: 280,
+  wideRailWidthThreshold: 220,
+  wideRailTextReserve: 110,
+  compactRailTextReserve: 76,
+  maxWidthRatio: 0.55,
 } as const;
 
 export const timelineSchedule = {

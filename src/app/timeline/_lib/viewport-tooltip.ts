@@ -1,3 +1,5 @@
+import { timelineLayout } from "./timeline-layout-config";
+
 type ViewportTooltipInput = {
   anchorX: number;
   anchorY: number;
@@ -6,8 +8,8 @@ type ViewportTooltipInput = {
   viewportWidth: number;
 };
 
-const TOOLTIP_MAX_WIDTH = 280;
-const VIEWPORT_GUTTER = 12;
+const TOOLTIP_MAX_WIDTH = timelineLayout.tooltipMaxWidth;
+const VIEWPORT_GUTTER = timelineLayout.tooltipViewportGutter;
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
