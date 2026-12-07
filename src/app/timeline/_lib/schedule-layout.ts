@@ -1,3 +1,7 @@
+const PRIORITY_START_WINDOW_DAYS = 5;
+const LONG_INTERVAL_PRIORITY_DAYS = 10;
+const HANDOVER_CONTINUATION_MAX_GAP_MS = 36 * 60 * 60 * 1000;
+
 export const timelineCategories = [
   "EVENT",
   "SUMMONING_CAMPAIGN",
@@ -33,10 +37,12 @@ export type ScheduleCategoryLayout<T extends ScheduleInterval> = {
   items: Array<ScheduleLayoutItem<T>>;
 };
 
-type LayoutOptions = {
+type LayoutOptions<T extends ScheduleInterval = ScheduleInterval> = {
   startDay: string;
   endDay: string;
   timeZone: string;
+  getPriority?: (interval: T) => number;
+  allowSameDayHandover?: boolean;
 };
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -131,7 +137,7 @@ export function visibleDayIndex({
 
 export function layoutSchedule<T extends ScheduleInterval>(
   intervals: T[],
-  options: LayoutOptions,
+  options: LayoutOptions<T>,
 ) {
   const rangeStart = dayNumber(options.startDay);
   const rangeEnd = dayNumber(options.endDay);
@@ -148,10 +154,10 @@ export function layoutSchedule<T extends ScheduleInterval>(
     );
     const endDay = interval.endsAt
       ? calendarDayKey(
-          interval.endsAt,
-          interval.endsAtPrecision ?? "EXACT",
-          options.timeZone,
-        )
+        interval.endsAt,
+        interval.endsAtPrecision ?? "EXACT",
+        options.timeZone,
+      )
       : startDay;
     const start = dayNumber(startDay);
     const end = Math.max(start, dayNumber(endDay));
@@ -203,19 +209,99 @@ export function layoutSchedule<T extends ScheduleInterval>(
     }
 
     let categoryLaneCount = 0;
+    const allowSameDayHandover = options.allowSameDayHandover ?? false;
     const items = overlapGroups.flatMap((group) => {
-      const laneEnds: number[] = [];
-      const allocated = group.map((interval) => {
-        const reusableLane = laneEnds.findIndex(
-          (laneEnd) => laneEnd < interval.startRow,
-        );
-        const lane = reusableLane === -1 ? laneEnds.length : reusableLane;
-        laneEnds[lane] = interval.endRow;
+      const ordered = options.getPriority
+        ? [...group].sort((left, right) => {
+          const windowDiff =
+            Math.floor(left.startRow / PRIORITY_START_WINDOW_DAYS) -
+            Math.floor(right.startRow / PRIORITY_START_WINDOW_DAYS);
+          if (windowDiff !== 0) return windowDiff;
+          const leftDuration = left.endRow - left.startRow;
+          const rightDuration = right.endRow - right.startRow;
+          const leftLong = leftDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+          const rightLong = rightDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+          if (leftLong !== rightLong) return leftLong - rightLong;
+          const priorityDiff =
+            options.getPriority!(left) - options.getPriority!(right);
+          if (priorityDiff !== 0) return priorityDiff;
+          if (rightDuration !== leftDuration) {
+            return rightDuration - leftDuration;
+          }
+          return (
+            left.startRow - right.startRow ||
+            left.key.localeCompare(right.key)
+          );
+        })
+        : group;
+      type LaneSlot = {
+        startRow: number;
+        endRow: number;
+        startsAtMs: number;
+        endsAtMs: number | null;
+      };
+      const laneOccupancy: LaneSlot[][] = [];
+      const allocated = ordered.map((interval) => {
+        const startsAtMs = interval.startsAt.getTime();
+        const endsAtMs = interval.endsAt ? interval.endsAt.getTime() : null;
+        const canFitInLane = (occupied: LaneSlot[]) =>
+          occupied.every((slot) => {
+            if (slot.endRow < interval.startRow || slot.startRow > interval.endRow) {
+              return true;
+            }
+            if (!allowSameDayHandover) return false;
+            if (
+              slot.endRow === interval.startRow &&
+              slot.endsAtMs !== null &&
+              slot.endsAtMs <= startsAtMs
+            ) {
+              return true;
+            }
+            if (
+              interval.endRow === slot.startRow &&
+              endsAtMs !== null &&
+              endsAtMs <= slot.startsAtMs
+            ) {
+              return true;
+            }
+            return false;
+          });
+        const isHandoverPredecessor = (slot: LaneSlot) =>
+          slot.endsAtMs !== null &&
+          slot.endsAtMs <= startsAtMs &&
+          (slot.endRow === interval.startRow ||
+            (slot.endRow + 1 === interval.startRow &&
+              startsAtMs - slot.endsAtMs <= HANDOVER_CONTINUATION_MAX_GAP_MS));
+
+        const handoverLane = allowSameDayHandover
+          ? laneOccupancy.findIndex(
+            (occupied) =>
+              canFitInLane(occupied) && occupied.some(isHandoverPredecessor),
+          )
+          : -1;
+        const reusableLane =
+          handoverLane !== -1
+            ? handoverLane
+            : laneOccupancy.findIndex(canFitInLane);
+        const lane =
+          reusableLane !== -1 ? reusableLane : laneOccupancy.length;
+        if (lane === laneOccupancy.length) {
+          laneOccupancy.push([]);
+        }
+        laneOccupancy[lane]!.push({
+          startRow: interval.startRow,
+          endRow: interval.endRow,
+          startsAtMs,
+          endsAtMs,
+        });
 
         return { ...interval, lane };
       });
-      const groupLaneCount = Math.max(laneEnds.length, DEFAULT_VISIBLE_LANES);
-      categoryLaneCount = Math.max(categoryLaneCount, laneEnds.length);
+      const groupLaneCount = Math.max(
+        laneOccupancy.length,
+        DEFAULT_VISIBLE_LANES,
+      );
+      categoryLaneCount = Math.max(categoryLaneCount, laneOccupancy.length);
 
       return allocated.map((interval) => ({
         ...interval,
