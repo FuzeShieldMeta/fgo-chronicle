@@ -4,13 +4,4 @@ import { env } from "~/env";
 
 const FALLBACK_SITE_URL = "https://fgochronicle.com";
 
-function resolveSiteUrl() {
-  if (env.SITE_URL) return new URL(env.SITE_URL);
-
-  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return new URL(
-    productionHost ? `https://${productionHost}` : FALLBACK_SITE_URL,
-  );
-}
-
-export const siteUrl = resolveSiteUrl();
+export const siteUrl = new URL(env.SITE_URL ?? FALLBACK_SITE_URL);

@@ -1,6 +1,5 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
-import { BANNER_SYNC_LIMITS } from "./shared/banner-sync-config.mjs";
 
 export const env = createEnv({
   /**
@@ -15,15 +14,10 @@ export const env = createEnv({
     AUTH_GOOGLE_ID: z.string(),
     AUTH_GOOGLE_SECRET: z.string(),
     CRON_SECRET: z.string().min(16).optional(),
-    BANNER_SPREADSHEET_ID: z
-      .string()
-      .regex(/^[A-Za-z0-9_-]+$/)
-      .max(BANNER_SYNC_LIMITS.maxTextCharacters)
-      .optional(),
     DATABASE_URL: z.url(),
     SITE_URL: z.url().optional(),
-    SUPABASE_URL: z.url().optional(),
-    SUPABASE_SECRET_KEY: z.string().min(1).optional(),
+    IMAGE_STORAGE_URL: z.url().optional(),
+    IMAGE_STORAGE_SECRET_KEY: z.string().min(1).optional(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -47,11 +41,10 @@ export const env = createEnv({
     AUTH_GOOGLE_ID: process.env.AUTH_GOOGLE_ID,
     AUTH_GOOGLE_SECRET: process.env.AUTH_GOOGLE_SECRET,
     CRON_SECRET: process.env.CRON_SECRET,
-    BANNER_SPREADSHEET_ID: process.env.BANNER_SPREADSHEET_ID,
     DATABASE_URL: process.env.DATABASE_URL,
     SITE_URL: process.env.SITE_URL,
-    SUPABASE_URL: process.env.SUPABASE_URL,
-    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+    IMAGE_STORAGE_URL: process.env.IMAGE_STORAGE_URL,
+    IMAGE_STORAGE_SECRET_KEY: process.env.IMAGE_STORAGE_SECRET_KEY,
     NODE_ENV: process.env.NODE_ENV,
   },
   /**

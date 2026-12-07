@@ -7,7 +7,7 @@ import {
   servantThumbnailPublicPath,
   servantStorageOrigin,
 } from "./src/server/services/servant-storage-config.mjs";
-const storageOrigin = servantStorageOrigin(process.env.SUPABASE_URL);
+const storageOrigin = servantStorageOrigin(process.env.IMAGE_STORAGE_URL);
 
 /** @type {import("next").NextConfig} */
 const config = {

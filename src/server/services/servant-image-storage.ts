@@ -79,22 +79,23 @@ export type ServantImageStore = {
 // This module belongs only to server services; clients receive public URLs, never this key.
 export function createServantImageStore(
   settings: {
-    SUPABASE_URL?: string;
-    SUPABASE_SECRET_KEY?: string;
+    IMAGE_STORAGE_URL?: string;
+    IMAGE_STORAGE_SECRET_KEY?: string;
   } = {
-    SUPABASE_URL: process.env.SUPABASE_URL,
-    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+    IMAGE_STORAGE_URL: process.env.IMAGE_STORAGE_URL,
+    IMAGE_STORAGE_SECRET_KEY: process.env.IMAGE_STORAGE_SECRET_KEY,
   },
 ): ServantImageStore | null {
-  if (!settings.SUPABASE_URL || !settings.SUPABASE_SECRET_KEY) return null;
-  const origin = servantStorageOrigin(settings.SUPABASE_URL)!;
+  if (!settings.IMAGE_STORAGE_URL || !settings.IMAGE_STORAGE_SECRET_KEY)
+    return null;
+  const origin = servantStorageOrigin(settings.IMAGE_STORAGE_URL)!;
   const timedFetch: typeof fetch = (input, init) =>
     fetch(input, {
       ...init,
       redirect: "error",
       signal: AbortSignal.timeout(servantAssets.timeoutMs),
     });
-  const client = createClient(origin, settings.SUPABASE_SECRET_KEY, {
+  const client = createClient(origin, settings.IMAGE_STORAGE_SECRET_KEY, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
