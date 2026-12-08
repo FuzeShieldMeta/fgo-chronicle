@@ -1,4 +1,4 @@
-import { defineConfig, mergeConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 import base from "./vitest.config.ts";
 
 const disposableDatabase =
@@ -12,7 +12,9 @@ export default mergeConfig(
   base,
   defineConfig({
     test: {
+      exclude: [...configDefaults.exclude],
       include: [
+        "tests/curator/maintenance-compensation-database.test.ts",
         "tests/event-import/banner-import-database.test.ts",
         "tests/timeline/planner-state-database.test.ts",
       ],

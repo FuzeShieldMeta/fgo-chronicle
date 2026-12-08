@@ -2,26 +2,40 @@
 
 # dependencies
 /node_modules
+/tests/node_modules
+/tests/.playwright-results
+/tests/browser/
+/tests/playwright.config.ts
+/tests/importer/vitest.integration.local.config.ts
 /.pnp
 .pnp.js
 /.yarn/
 
 # testing
 /coverage
-/tests/*
-!/tests/README.md
-!/tests/event-import/
-/tests/event-import/*
+/.stryker-tmp/
+/reports/
+# Keep DB integration tests scoped to the 3 core CI suites
+/tests/**/*-database.test.ts
+!/tests/curator/maintenance-compensation-database.test.ts
 !/tests/event-import/banner-import-database.test.ts
-!/tests/timeline/
-/tests/timeline/*
-!/tests/timeline/appearance-control.test.tsx
-!/tests/timeline/forecast-history.test.ts
-!/tests/timeline/rail-thumbnail-lifecycle.test.tsx
-!/tests/timeline/reward-choice-details.test.ts
-!/tests/timeline/servant-details-loading.test.ts
-!/tests/timeline/summon-plan-submission.test.tsx
 !/tests/timeline/planner-state-database.test.ts
+# Keep local corpus tests that depend on untracked docs/local/ dumps out of Git
+/tests/curator/global-banner-automatic.test.ts
+/tests/curator/global-summon-canonical-fixture.test.ts
+/tests/curator/global-summon-sections.test.ts
+/tests/importer/event-timing-backfill-command.test.js
+/tests/importer/event-timing-backfill-execution.test.js
+/tests/importer/global-banner-publication.test.ts
+/tests/importer/global-single-pickup.test.ts
+/tests/importer/jp-banner-discovery.test.ts
+/tests/importer/jp-banner-full-article-corpus.test.ts
+/tests/importer/jp-banner-pickup-boundary.test.ts
+/tests/importer/jp-banner-roster.test.ts
+/tests/importer/na-worldwide-announcements.test.ts
+/tests/importer/publisher-schedule-images.test.ts
+/tests/importer/reviewed-banner-timing.test.ts
+/tests/importer/servant-catalogue-independence.test.ts
 
 # database
 /prisma/db.sqlite
