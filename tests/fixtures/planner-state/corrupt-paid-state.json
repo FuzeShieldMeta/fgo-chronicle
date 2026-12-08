@@ -1,0 +1,20 @@
+{
+  "gssrRatings": {
+    "284": "want",
+    "316": "okay",
+    "0": "want",
+    "-7": "skip",
+    "999": "invalid_rating"
+  },
+  "destinyOrderPicks": {
+    "anniv-2027": {
+      "saber": 2,
+      "caster": 284,
+      "broken": -1,
+      "zero": 0
+    },
+    "empty-after-clean": {
+      "archer": 0
+    }
+  }
+}

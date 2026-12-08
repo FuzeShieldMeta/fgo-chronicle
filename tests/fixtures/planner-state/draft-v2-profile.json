@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "snapshot": {
+    "effectiveDate": "2026-11-15",
+    "balances": {
+      "SAINT_QUARTZ": 180,
+      "SUMMON_TICKET": 6,
+      "SAINT_QUARTZ_FRAGMENT": 14,
+      "HOLY_GRAIL": 1,
+      "CRYSTALLIZED_LORE": 1
+    }
+  },
+  "cumulativeLoginCount": 510,
+  "consecutiveLoginDay": 5,
+  "monthlyManaPrismTickets": 5,
+  "includeWeeklyMasterMissions": true
+}

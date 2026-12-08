@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "snapshot": {
+    "effectiveDate": "2026-10-01",
+    "balances": {
+      "SAINT_QUARTZ": 420,
+      "SUMMON_TICKET": 15,
+      "SAINT_QUARTZ_FRAGMENT": 49,
+      "HOLY_GRAIL": 2,
+      "CRYSTALLIZED_LORE": 4
+    }
+  },
+  "cumulativeLoginCount": 365
+}
