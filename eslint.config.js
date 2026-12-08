@@ -7,7 +7,15 @@ const compat = new FlatCompat({
 
 export default tseslint.config(
   {
-    ignores: [".next", "generated", "next-env.d.ts"],
+    ignores: [
+      ".next",
+      ".stryker-tmp",
+      "coverage",
+      "docs/local",
+      "generated",
+      "next-env.d.ts",
+      "reports",
+    ],
   },
   ...compat.extends("next/core-web-vitals"),
   {

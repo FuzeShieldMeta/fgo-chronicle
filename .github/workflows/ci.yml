@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Coverage & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint and typecheck
+        run: npm run check
+
+      - name: Run unit tests with V8 coverage
+        run: npm run test:coverage
+
+      - name: Upload coverage summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-coverage
+          path: coverage/coverage-summary.json
+          retention-days: 14
+
+      - name: Build Next.js application
+        env:
+          SKIP_ENV_VALIDATION: "1"
+        run: npm run build
+
+  timezone-matrix:
+    name: Unit Tests (${{ matrix.tz }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz:
+          - UTC
+          - America/Los_Angeles
+          - Pacific/Auckland
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests in ${{ matrix.tz }}
+        env:
+          TZ: ${{ matrix.tz }}
+        run: npm test
+
+  integration-tests:
+    name: PostgreSQL Migrations & Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: curator-test-only
+          POSTGRES_DB: fgo_curator_qa
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create API roles in disposable database
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: |
+          npx prisma db execute --stdin --url "$DATABASE_URL" <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          SQL
+
+      - name: Deploy Prisma migrations to fresh database
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: npx prisma migrate deploy
+
+      - name: Run PostgreSQL integration tests
+        env:
+          CURATOR_QA_DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: npm run test:integration

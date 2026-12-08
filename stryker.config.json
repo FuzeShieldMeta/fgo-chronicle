@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.ts",
+    "related": true
+  },
+  "ignorePatterns": [
+    ".next/**",
+    ".stryker-tmp/**",
+    "coverage/**",
+    "docs/**",
+    "reports/**"
+  ],
+  "ignoreStatic": true,
+  "disableTypeChecks": false,
+  "incremental": true,
+  "incrementalFile": ".stryker-tmp/incremental.json",
+  "reporters": ["progress", "clear-text", "html"],
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/app/timeline/_lib/summon-cost.ts",
+    "src/app/timeline/_lib/summon-probability.ts",
+    "src/app/timeline/_lib/summon-session.ts",
+    "src/app/timeline/_lib/income-ledger.ts",
+    "src/app/timeline/_lib/player-forecast.ts",
+    "src/app/timeline/_lib/schedule-date.ts",
+    "src/app/timeline/_lib/schedule-layout.ts",
+    "src/app/timeline/_lib/ribbon-geometry.ts",
+    "src/app/timeline/_lib/banner-campaign.ts",
+    "src/app/timeline/_lib/planner-state.ts",
+    "src/shared/event-classification.ts",
+    "src/shared/banner-format.ts",
+    "src/shared/timeline-search.ts",
+    "src/server/services/maintenance-compensation.ts",
+    "src/server/services/maintenance-notices.ts"
+  ],
+  "thresholds": {
+    "high": 85,
+    "low": 75,
+    "break": 75
+  }
+}

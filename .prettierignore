@@ -1,0 +1,7 @@
+.next/
+.stryker-tmp/
+coverage/
+docs/local/
+generated/
+node_modules/
+reports/
