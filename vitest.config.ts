@@ -43,6 +43,18 @@ export default defineConfig({
         "src/server/auth/**/*.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.test.tsx", "**/*.d.ts", "**/types.ts"],
+      thresholds: {
+        "src/app/timeline/_lib/{summon-cost,summon-probability,summon-session,income-ledger,player-forecast,schedule-date,schedule-layout,wishlist,timeline-display-defaults,planner-change-markers,schedule-badges,reward-labels,paid-planner-state}.ts":
+          {
+            branches: 85,
+            statements: 90,
+          },
+        "src/shared/{event-classification,banner-format,featured-servants,timeline-search}.ts":
+          {
+            branches: 85,
+            statements: 90,
+          },
+      },
     },
   },
 });
