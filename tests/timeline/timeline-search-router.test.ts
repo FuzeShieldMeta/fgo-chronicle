@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const { database, cache } = vi.hoisted(() => ({
+  database: {
+    event: { findMany: vi.fn() },
+    banner: { findMany: vi.fn() },
+    curatorChange: { count: vi.fn() },
+  },
+  cache: new Map<string, unknown>(),
+}));
+vi.mock("~/server/db", () => ({ db: database }));
+vi.mock("next/cache", () => ({
+  unstable_cache:
+    (fn: (...args: unknown[]) => Promise<unknown>, keys: string[]) =>
+    async (...args: unknown[]) => {
+      const key = JSON.stringify([keys, args]);
+      if (!cache.has(key)) cache.set(key, await fn(...args));
+      return cache.get(key);
+    },
+}));
+import { timelineRouter } from "~/server/api/routers/timeline";
+const today = new Date().toISOString().slice(0, 10);
+const event = {
+  id: "one",
+  name: "Imported title",
+  type: "MAIN_EVENT",
+  status: "PROJECTED",
+  startsAt: new Date(`${today}T12:00:00Z`),
+  endsAt: null,
+  startsAtPrecision: "EXACT",
+  endsAtPrecision: null,
+  family: null,
+  updatedAt: new Date(),
+  curation: null,
+};
+const lineupStartsAt = new Date(`${today}T15:00:00Z`);
+const lineupEndsAt = new Date(`${today}T22:59:00Z`);
+const caller = () =>
+  timelineRouter.createCaller({
+    db: database as never,
+    headers: new Headers(),
+    session: null,
+  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  cache.clear();
+  database.curatorChange.count.mockResolvedValue(0);
+  database.event.findMany.mockResolvedValue([event]);
+  database.banner.findMany.mockImplementation(
+    async (args: { select: { featured?: unknown; dateOverlay?: unknown } }) =>
+      args.select.featured && !args.select.dateOverlay
+        ? [
+            {
+              id: "banner",
+              featured: [
+                {
+                  servant: { id: 1, name: "Cú Chulainn", className: "Caster" },
+                },
+              ],
+              summonLineups: [
+                {
+                  id: "pickup",
+                  startsAt: lineupStartsAt,
+                  endsAt: lineupEndsAt,
+                  featured: [
+                    {
+                      servant: {
+                        id: 1,
+                        name: "Cú Chulainn",
+                        className: "Caster",
+                      },
+                    },
+                    { servant: { id: 2, name: "Gareth", className: "Lancer" } },
+                  ],
+                },
+              ],
+            },
+          ]
+        : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
+  );
+});
+describe("public timeline search", () => {
+  it("resolves thumbnail URLs from catalogue fields in the existing joined query", async () => {
+    database.banner.findMany.mockImplementation(
+      async (args: {
+        select: { featured?: unknown; dateOverlay?: unknown };
+      }) =>
+        args.select.featured && !args.select.dateOverlay
+          ? [
+              {
+                id: "banner",
+                featured: [
+                  {
+                    servant: {
+                      id: 2,
+                      name: "Gareth",
+                      className: "Lancer",
+                      faceId: 1001000,
+                      thumbnailPath: null,
+                    },
+                  },
+                ],
+                summonLineups: [],
+              },
+            ]
+          : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
+    );
+    const response = await caller().search({
+      scheduleStartDay: today,
+      query: "gareth",
+    });
+    expect(response.results[0]?.servants[0]).toEqual({
+      id: 2,
+      name: "Gareth",
+      className: "Lancer",
+      thumbnailUrl: "https://static.atlasacademy.io/JP/Faces/f_1001000.png",
+    });
+    const selection: unknown = expect.objectContaining({
+      featured: {
+        select: {
+          servant: {
+            select: {
+              id: true,
+              name: true,
+              className: true,
+              faceId: true,
+              thumbnailPath: true,
+            },
+          },
+        },
+      },
+    });
+    expect(database.banner.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ select: selection }),
+    );
+  });
+  it("finds imported banner and lineup servants without exposing internal records", async () => {
+    const response = await caller().search({
+      scheduleStartDay: today,
+      query: "gareth",
+    });
+    expect(response.results).toHaveLength(1);
+    expect(response.results[0]?.servants).toHaveLength(2);
+    expect(response.results[0]).toMatchObject({
+      startsAt: lineupStartsAt,
+      endsAt: lineupEndsAt,
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+    });
+    expect(Object.keys(response.results[0]!).sort()).toEqual(
+      [
+        "key",
+        "resultKey",
+        "name",
+        "kind",
+        "startsAt",
+        "endsAt",
+        "startsAtPrecision",
+        "endsAtPrecision",
+        "status",
+        "servants",
+      ].sort(),
+    );
+    expect(database.banner.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ relationLoadStrategy: "join" }),
+    );
+    for (const servant of response.results[0]!.servants) {
+      expect(servant).toHaveProperty("thumbnailUrl");
+      expect(servant).not.toHaveProperty("faceId");
+      expect(servant).not.toHaveProperty("thumbnailPath");
+    }
+  });
+  it("shares the full index across queries and refreshes curated changes", async () => {
+    await caller().search({ scheduleStartDay: today, query: "imported" });
+    await caller().search({ scheduleStartDay: today, query: "pickup" });
+    expect(database.event.findMany).toHaveBeenCalledTimes(1);
+    database.curatorChange.count.mockResolvedValue(1);
+    database.event.findMany.mockResolvedValue([
+      {
+        ...event,
+        curation: {
+          active: true,
+          name: "Global title",
+          hidden: false,
+          updatedAt: new Date(),
+          ownedFields: ["name"],
+        },
+      },
+    ]);
+    const response = await caller().search({
+      scheduleStartDay: today,
+      query: "global title",
+    });
+    expect(response.results[0]?.name).toBe("Global title");
+    expect(database.event.findMany).toHaveBeenCalledTimes(2);
+  });
+  it("excludes hidden events", async () => {
+    database.event.findMany.mockResolvedValue([
+      { ...event, curation: { active: true, hidden: true } },
+    ]);
+    expect(
+      (await caller().search({ scheduleStartDay: today, query: "imported" }))
+        .results,
+    ).toEqual([]);
+  });
+  it("rejects invalid input before querying the index", async () => {
+    await expect(
+      caller().search({ scheduleStartDay: today, query: "a" }),
+    ).rejects.toThrow();
+    await expect(
+      caller().search({ scheduleStartDay: "2000-01-01", query: "name" }),
+    ).rejects.toThrow();
+    await expect(
+      caller().search({ scheduleStartDay: today, query: "x".repeat(101) }),
+    ).rejects.toThrow();
+    expect(database.event.findMany).not.toHaveBeenCalled();
+  });
+});

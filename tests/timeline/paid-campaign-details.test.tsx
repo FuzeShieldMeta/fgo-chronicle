@@ -1,0 +1,302 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  evaluateLuckyBagPool,
+  formatPoolOddsPercent,
+  rankLuckyBagPools,
+} from "~/shared/banner-format";
+import { normaliseServantClassName } from "~/shared/featured-servants";
+import { reviewedPaidBannersManifestSchema } from "~/shared/paid-banner-manifest";
+import { destinyOrderExportFilename } from "~/app/timeline/_lib/destiny-order-export";
+import {
+  PaidCampaignDetails,
+  type PaidCampaignEntry,
+} from "~/app/timeline/_components/paid-campaign-details";
+import manifestJson from "../../data/reviewed-paid-banners.json";
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  if (
+    typeof window !== "undefined" &&
+    typeof window.localStorage?.clear === "function"
+  ) {
+    window.localStorage.clear();
+  }
+});
+
+describe("banner-format dynamic probability math", () => {
+  it("computes dynamic odds for 7-slot, 9-slot, and 3-servant Beast Order pools", () => {
+    expect(formatPoolOddsPercent(7)).toBe("14.3%");
+    expect(formatPoolOddsPercent(9)).toBe("11.1%");
+    expect(formatPoolOddsPercent(3)).toBe("33.3%");
+    expect(formatPoolOddsPercent(8)).toBe("12.5%");
+  });
+
+  it("ranks Lucky Bag pools by wantPct DESC, acceptablePct DESC, then pool size ASC", () => {
+    const pools = [
+      { id: "large", ssrServantIds: [1, 2, 3, 4] },
+      { id: "small", ssrServantIds: [1, 2] },
+      { id: "best", ssrServantIds: [5, 6] },
+    ];
+    const ratings = {
+      1: "want" as const,
+      5: "want" as const,
+      6: "want" as const,
+    };
+    const ranked = rankLuckyBagPools(pools, ratings);
+    expect(ranked.map((p) => p.id)).toEqual(["best", "small", "large"]);
+    expect(
+      evaluateLuckyBagPool([1, 2, 3, 4], { 1: "want", 2: "okay", 3: "skip" }),
+    ).toMatchObject({
+      wantPct: 25,
+      acceptablePct: 50,
+      skipPct: 25,
+    });
+  });
+
+  it("validates data/reviewed-paid-banners.json cleanly", () => {
+    const parsed = reviewedPaidBannersManifestSchema.safeParse(manifestJson);
+    expect(parsed.success).toBe(true);
+  });
+
+  it("normalises raw Atlas Academy class keys and builds Destiny Order filenames", () => {
+    expect(normaliseServantClassName("beastEresh")).toBe("Beast");
+    expect(normaliseServantClassName("unBeast")).toBe("Beast");
+    expect(normaliseServantClassName("unBeastOlgaMarie")).toBe("Beast");
+    expect(normaliseServantClassName("moonCancer")).toBe("Moon Cancer");
+    expect(normaliseServantClassName("alterEgo")).toBe("Alter Ego");
+    expect(normaliseServantClassName("Saber")).toBe("Saber");
+
+    expect(
+      destinyOrderExportFilename(
+        "10th Anniversary Destiny Order Summon (Seven Classes)",
+        2027,
+      ),
+    ).toBe("fgo-chronicle-destiny-order-seven-classes-2027.png");
+    expect(
+      destinyOrderExportFilename(
+        "11th Anniversary Destiny Order Summon (Extra Classes)",
+        2028,
+      ),
+    ).toBe("fgo-chronicle-destiny-order-extra-classes-2028.png");
+  });
+});
+
+describe("PaidCampaignDetails", () => {
+  const beastOrder: PaidCampaignEntry = {
+    key: "banner:beast-order",
+    campaignKey: "paid:na:2028-11th-anniv-beast-order",
+    name: "11th Anniversary Beast Order Summon",
+    startsAt: new Date("2028-07-04T04:00:00Z"),
+    endsAt: new Date("2028-07-18T03:59:59Z"),
+    startsAtPrecision: "EXACT",
+    endsAtPrecision: "EXACT",
+    status: "PROJECTED",
+    format: "LUCKY_BAG",
+    paidSqCost: 30,
+    sourceUrl: "https://news.fate-go.jp/2026/11th_beast_order/",
+    paidPools: [
+      {
+        id: "pool-beast",
+        sourceKey: "pool:beast",
+        label: "Beast SSRs",
+        groupTag: null,
+        slotIndex: null,
+        sortOrder: 1,
+        servants: [
+          {
+            id: 377,
+            name: "Sodom's Beast/Draco",
+            rarity: 5,
+            className: "Beast",
+          },
+          { id: 417, name: "Ereshkigal", rarity: 5, className: "beastEresh" },
+          {
+            id: 444,
+            name: "U-Olga Marie",
+            rarity: 5,
+            className: "unBeastOlgaMarie",
+          },
+        ],
+      },
+    ],
+  };
+
+  it("renders 1-pool Beast Order (30 Paid SQ, 33.3% each) without an Evaluate tab or Free-SQ Plan button", () => {
+    render(
+      <PaidCampaignDetails
+        entry={beastOrder}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        /30 Paid SQ · 1 pool \(excluded from Free SQ forecast\)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/3 SSRs · 33\.3% each/)).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Evaluate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Plan$/ })).toBeNull();
+  });
+
+  it("freezes GSSR Evaluate pool order while clicking and re-sorts on demand", () => {
+    const gssr: PaidCampaignEntry = {
+      ...beastOrder,
+      key: "banner:gssr",
+      campaignKey: "paid:na:2027-ny",
+      name: "New Year 2027 Lucky Bag",
+      paidSqCost: 15,
+      paidPools: [
+        {
+          id: "p1",
+          sourceKey: "p1",
+          label: "Pool Alpha",
+          groupTag: "Class",
+          slotIndex: null,
+          sortOrder: 1,
+          servants: [
+            { id: 10, name: "Alpha One", rarity: 5, className: "Saber" },
+            { id: 11, name: "Alpha Two", rarity: 5, className: "Saber" },
+          ],
+        },
+        {
+          id: "p2",
+          sourceKey: "p2",
+          label: "Pool Beta",
+          groupTag: "Class",
+          slotIndex: null,
+          sortOrder: 2,
+          servants: [
+            { id: 20, name: "Beta One", rarity: 5, className: "Archer" },
+            { id: 21, name: "Beta Two", rarity: 5, className: "Archer" },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <PaidCampaignDetails
+        entry={gssr}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
+    fireEvent.click(screen.getByRole("button", { name: /Beta One: unrated/ }));
+    expect(screen.getByText(/Want 50\.0% \(1\/2\)/)).toBeTruthy();
+    expect(
+      container.querySelector('.paid-rating-tag[data-rating="want"]')
+        ?.textContent,
+    ).toBe("Want");
+
+    // Order stays frozen in default order while rating
+    const poolTitlesBefore = Array.from(
+      container.querySelectorAll(".paid-pool-header strong"),
+    ).map((el) => el.textContent);
+    expect(poolTitlesBefore).toEqual(["Pool Alpha", "Pool Beta"]);
+
+    // Explicit Sort by Want % moves Pool Beta to the top
+    fireEvent.click(screen.getByRole("button", { name: "Sort by Want %" }));
+    const poolTitlesAfter = Array.from(
+      container.querySelectorAll(".paid-pool-header strong"),
+    ).map((el) => el.textContent);
+    expect(poolTitlesAfter).toEqual(["Pool Beta", "Pool Alpha"]);
+  });
+
+  it("renders 7-slot Destiny Order picker with sibling switcher, full-span 7th slot, and export guard", () => {
+    const onSelectSibling = vi.fn();
+    const destiny: PaidCampaignEntry = {
+      ...beastOrder,
+      key: "banner:do-seven",
+      campaignKey: "paid:na:2027-do-seven",
+      name: "10th Anniversary Destiny Order Summon (Seven Classes)",
+      format: "DESTINY_ORDER",
+      paidSqCost: 30,
+      siblingGroupKey: "anniv-10-destiny-order",
+      paidPools: Array.from({ length: 7 }, (_, i) => ({
+        id: `slot-${i + 1}`,
+        sourceKey: `slot-${i + 1}`,
+        label: `Class ${i + 1}`,
+        groupTag: null,
+        slotIndex: i + 1,
+        sortOrder: i + 1,
+        servants: [
+          {
+            id: 100 + i,
+            name: `Servant ${i + 1}`,
+            rarity: 5,
+            className: `Class ${i + 1}`,
+          },
+        ],
+      })),
+    };
+
+    const { container } = render(
+      <PaidCampaignDetails
+        entry={destiny}
+        timeZone="UTC"
+        today="2026-12-04"
+        siblingCampaign={{
+          key: "banner:do-extra",
+          name: "10th Anniversary Destiny Order Summon (Extra Classes)",
+        }}
+        onSelectSibling={onSelectSibling}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        /30 Paid SQ · Pick 7 SSRs \(excluded from Free SQ forecast\)/,
+      ),
+    ).toBeTruthy();
+
+    // 7th slot spans full width
+    const slots = container.querySelectorAll(".paid-destiny-slot");
+    expect(slots[6]?.getAttribute("data-full-span")).toBe("true");
+
+    // Export PNG is disabled until all 7 slots are selected
+    const exportBtn = screen.getByRole("button", { name: "Export PNG" });
+    expect((exportBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(exportBtn.getAttribute("title")).toBe(
+      "Select all 7 slots to export",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Also running: 10th Anniversary Destiny Order Summon \(Extra Classes\)/,
+      }),
+    );
+    expect(onSelectSibling).toHaveBeenCalledWith("banner:do-extra");
+
+    fireEvent.click(screen.getByRole("button", { name: /Class 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Servant 1" }));
+    expect(screen.getByText("1 / 7")).toBeTruthy();
+  });
+
+  it("shows graceful fallback when a future Paid campaign has no curated pools yet", () => {
+    render(
+      <PaidCampaignDetails
+        entry={{ ...beastOrder, paidPools: [] }}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Pool lineup not yet curated/)).toBeTruthy();
+  });
+});
