@@ -360,7 +360,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   }
 
   const activeSlot = activeSlotKey
-    ? pools.find((p) => p.sourceKey === activeSlotKey) ?? null
+    ? (pools.find((p) => p.sourceKey === activeSlotKey) ?? null)
     : null;
 
   const activeSlotIndex = activeSlot
@@ -372,7 +372,10 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       ? -1
       : activeSlotIndex === pools.length - 1 && pools.length % 2 === 1
         ? activeSlotIndex
-        : Math.min(pools.length - 1, activeSlotIndex - (activeSlotIndex % 2) + 1);
+        : Math.min(
+            pools.length - 1,
+            activeSlotIndex - (activeSlotIndex % 2) + 1,
+          );
 
   const activeSlotCandidates = useMemo(() => {
     if (!activeSlot) return [];

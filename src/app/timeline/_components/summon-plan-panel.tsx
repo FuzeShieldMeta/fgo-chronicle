@@ -476,7 +476,8 @@ export function SummonPlanPanel({
                   const startingNp = target?.startingNp ?? 0;
                   const nextNp = Math.min(6, startingNp + 1);
                   const reachesPity =
-                    cost.totalResults + (target?.startingGuaranteedCount ?? 0) >=
+                    cost.totalResults +
+                      (target?.startingGuaranteedCount ?? 0) >=
                     summonPityThreshold;
                   if (reachesPity) {
                     return startingNp > 0

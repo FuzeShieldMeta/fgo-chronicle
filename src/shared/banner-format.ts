@@ -1,8 +1,5 @@
 export type BannerFormat =
-  | "STANDARD"
-  | "CE_POOL_INFO"
-  | "LUCKY_BAG"
-  | "DESTINY_ORDER";
+  "STANDARD" | "CE_POOL_INFO" | "LUCKY_BAG" | "DESTINY_ORDER";
 
 export type GssrServantRating = "want" | "okay" | "skip";
 

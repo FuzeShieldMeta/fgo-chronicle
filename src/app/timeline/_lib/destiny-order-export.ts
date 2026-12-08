@@ -58,9 +58,7 @@ export function destinyOrderExportFilename(
     ? "extra-classes"
     : lower.includes("seven")
       ? "seven-classes"
-      : lower
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "") || "lineup";
+      : lower.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "lineup";
   return `fgo-chronicle-destiny-order-${variant}-${year}.png`;
 }
 

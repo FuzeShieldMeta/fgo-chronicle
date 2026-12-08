@@ -338,13 +338,15 @@ export function PlannerChangesDetails({
                   };
                 });
                 const itemsWithBalances = exportItems.filter(
-                  (item) => item.before !== undefined && item.after !== undefined,
+                  (item) =>
+                    item.before !== undefined && item.after !== undefined,
                 );
                 const firstBalanced = itemsWithBalances[0];
                 const lastBalanced =
                   itemsWithBalances[itemsWithBalances.length - 1];
                 const beforeFirst = firstBalanced?.before ?? starting;
-                const beforeFirstDay = firstBalanced?.day ?? exportItems[0]?.day;
+                const beforeFirstDay =
+                  firstBalanced?.day ?? exportItems[0]?.day;
                 const afterFinal = lastBalanced?.after ?? starting;
                 const afterFinalDay =
                   lastBalanced?.day ?? exportItems[exportItems.length - 1]?.day;

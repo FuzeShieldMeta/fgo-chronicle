@@ -226,7 +226,10 @@ export interface TimelineSidebarProps {
     picks: Record<string, number>,
   ) => void;
   onPreviewAvailability: (preview: CampaignAvailabilityPreview | null) => void;
-  onPlanPickup: (pickup: CampaignPickup, servantId?: number) => Promise<boolean>;
+  onPlanPickup: (
+    pickup: CampaignPickup,
+    servantId?: number,
+  ) => Promise<boolean>;
   selectedEntry: TimelineEntry | null;
   onOpenStartingBalances: () => void;
   onToggleSummonDateSelection: () => void;
@@ -390,7 +393,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
               <div className="timeline-settings-subsection">
                 <h4>Timeline stacking</h4>
                 <p>
-                  Keep events and banners in straight, uniform rows instead of expanding to fill height.
+                  Keep events and banners in straight, uniform rows instead of
+                  expanding to fill height.
                 </p>
                 <div className="timeline-settings-checkbox-list">
                   <label className="summon-checkbox-field">
@@ -598,17 +602,17 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           siblingCampaign={
             selectedCampaignEntry.siblingGroupKey
               ? (() => {
-                const sibling = entries.find(
-                  (candidate) =>
-                    candidate.kind === "BANNER" &&
-                    candidate.key !== selectedCampaignEntry.key &&
-                    candidate.siblingGroupKey ===
-                    selectedCampaignEntry.siblingGroupKey,
-                );
-                return sibling
-                  ? { key: sibling.key, name: sibling.name }
-                  : null;
-              })()
+                  const sibling = entries.find(
+                    (candidate) =>
+                      candidate.kind === "BANNER" &&
+                      candidate.key !== selectedCampaignEntry.key &&
+                      candidate.siblingGroupKey ===
+                        selectedCampaignEntry.siblingGroupKey,
+                  );
+                  return sibling
+                    ? { key: sibling.key, name: sibling.name }
+                    : null;
+                })()
               : null
           }
           onSelectSibling={onSelectSiblingKey}
@@ -616,7 +620,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onChangeGssrRatings={onChangeGssrRatings}
           destinyOrderPicks={
             destinyOrderPicks?.[
-            selectedCampaignEntry.campaignKey ?? selectedCampaignEntry.key
+              selectedCampaignEntry.campaignKey ?? selectedCampaignEntry.key
             ]
           }
           onChangeDestinyOrderPicks={onChangeDestinyOrderPicks}
@@ -627,14 +631,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onSetWishlistTier={
             onSetWishlistTier
               ? (tier) =>
-                onSetWishlistTier(
-                  {
-                    key: selectedCampaignEntry.key,
-                    name: selectedCampaignEntry.name,
-                    startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
-                  },
-                  tier,
-                )
+                  onSetWishlistTier(
+                    {
+                      key: selectedCampaignEntry.key,
+                      name: selectedCampaignEntry.name,
+                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                    },
+                    tier,
+                  )
               : undefined
           }
           onClose={onClose}
@@ -665,14 +669,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onSetWishlistTier={
             onSetWishlistTier
               ? (tier) =>
-                onSetWishlistTier(
-                  {
-                    key: selectedCampaignEntry.key,
-                    name: selectedCampaignEntry.name,
-                    startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
-                  },
-                  tier,
-                )
+                  onSetWishlistTier(
+                    {
+                      key: selectedCampaignEntry.key,
+                      name: selectedCampaignEntry.name,
+                      startsAtIso: selectedCampaignEntry.startsAt.toISOString(),
+                    },
+                    tier,
+                  )
               : undefined
           }
           onClose={onClose}

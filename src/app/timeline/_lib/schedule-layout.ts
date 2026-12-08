@@ -179,7 +179,10 @@ export function layoutSchedule<T extends ScheduleInterval>(
     const minute = Number(values.get("minute") ?? 0);
     return {
       day,
-      fraction: Math.min(1, Math.max(0, (hour * 60 + minute) / MINUTES_PER_DAY)),
+      fraction: Math.min(
+        1,
+        Math.max(0, (hour * 60 + minute) / MINUTES_PER_DAY),
+      ),
     };
   };
 
@@ -191,10 +194,10 @@ export function layoutSchedule<T extends ScheduleInterval>(
     );
     const endInfo = interval.endsAt
       ? dayAndFraction(
-        interval.endsAt,
-        interval.endsAtPrecision ?? "EXACT",
-        "end",
-      )
+          interval.endsAt,
+          interval.endsAtPrecision ?? "EXACT",
+          "end",
+        )
       : { day: startInfo.day, fraction: 1 };
     const start = dayNumber(startInfo.day);
     const end = Math.max(start, dayNumber(endInfo.day));
@@ -272,8 +275,10 @@ export function layoutSchedule<T extends ScheduleInterval>(
               if (windowDiff !== 0) return windowDiff;
               const leftDuration = left.endRow - left.startRow;
               const rightDuration = right.endRow - right.startRow;
-              const leftLong = leftDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
-              const rightLong = rightDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+              const leftLong =
+                leftDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
+              const rightLong =
+                rightDuration >= LONG_INTERVAL_PRIORITY_DAYS ? 0 : 1;
               if (leftLong !== rightLong) return leftLong - rightLong;
               const priorityDiff =
                 options.getPriority!(left) - options.getPriority!(right);
@@ -304,7 +309,10 @@ export function layoutSchedule<T extends ScheduleInterval>(
         const endsAtMs = interval.endsAt ? interval.endsAt.getTime() : null;
         const canFitInLane = (occupied: LaneSlot[]) =>
           occupied.every((slot) => {
-            if (slot.endRow < interval.startRow || slot.startRow > interval.endRow) {
+            if (
+              slot.endRow < interval.startRow ||
+              slot.startRow > interval.endRow
+            ) {
               return true;
             }
             if (!allowSameDayHandover) return false;
@@ -342,7 +350,11 @@ export function layoutSchedule<T extends ScheduleInterval>(
         let handoverLane = -1;
         let bestHandoverGap = Number.POSITIVE_INFINITY;
         if (allowSameDayHandover) {
-          for (let laneIndex = 0; laneIndex < laneOccupancy.length; laneIndex += 1) {
+          for (
+            let laneIndex = 0;
+            laneIndex < laneOccupancy.length;
+            laneIndex += 1
+          ) {
             const occupied = laneOccupancy[laneIndex]!;
             if (!canFitInLane(occupied)) continue;
             for (const slot of occupied) {
@@ -359,7 +371,11 @@ export function layoutSchedule<T extends ScheduleInterval>(
           if (!allowSameDayHandover) return false;
           for (const slot of occupied) {
             if (slot.endsAtMs === null) continue;
-            for (let nextIdx = index + 1; nextIdx < orderedTimestamps.length; nextIdx += 1) {
+            for (
+              let nextIdx = index + 1;
+              nextIdx < orderedTimestamps.length;
+              nextIdx += 1
+            ) {
               const pending = orderedTimestamps[nextIdx]!;
               if (pending.startsAtMs >= startsAtMs) continue;
               if (interval.startRow > pending.endRow) continue;
@@ -376,11 +392,11 @@ export function layoutSchedule<T extends ScheduleInterval>(
           handoverLane !== -1
             ? handoverLane
             : laneOccupancy.findIndex(
-              (occupied) =>
-                canFitInLane(occupied) && !isReservedForPendingHandover(occupied),
-            );
-        const lane =
-          reusableLane !== -1 ? reusableLane : laneOccupancy.length;
+                (occupied) =>
+                  canFitInLane(occupied) &&
+                  !isReservedForPendingHandover(occupied),
+              );
+        const lane = reusableLane !== -1 ? reusableLane : laneOccupancy.length;
         if (lane === laneOccupancy.length) {
           laneOccupancy.push([]);
         }

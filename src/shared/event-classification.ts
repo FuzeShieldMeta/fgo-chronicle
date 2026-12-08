@@ -85,7 +85,8 @@ function findManifestOverride(
   if (overrides.length === 0) return null;
   if (input.sourceKey) {
     const byKey = overrides.find(
-      (override) => override.sourceKey && override.sourceKey === input.sourceKey,
+      (override) =>
+        override.sourceKey && override.sourceKey === input.sourceKey,
     );
     if (byKey) return byKey;
   }

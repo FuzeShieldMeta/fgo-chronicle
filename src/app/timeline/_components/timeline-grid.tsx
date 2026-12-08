@@ -52,10 +52,7 @@ import {
 } from "../_lib/ribbon-geometry";
 import type { SummonSession } from "../_lib/summon-session";
 import { timelineLayout } from "../_lib/timeline-layout-config";
-import {
-  getScheduleBadges,
-  getTimelineBarTone,
-} from "../_lib/schedule-badges";
+import { getScheduleBadges, getTimelineBarTone } from "../_lib/schedule-badges";
 import type { WishlistTier } from "../_lib/wishlist";
 import {
   artworkUrlAfterFailure,
@@ -119,11 +116,11 @@ function intervalLabel(entry: CampaignEntry, timeZone: string) {
       : [];
   const featured = servants.length
     ? ` Featured: ${servants
-      .slice(0, timelineLayout.servantSummaryMaximum)
-      .map((servant) => servant.name)
-      .join(
-        ", ",
-      )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
+        .slice(0, timelineLayout.servantSummaryMaximum)
+        .map((servant) => servant.name)
+        .join(
+          ", ",
+        )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
     : "";
   return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
@@ -224,7 +221,8 @@ const ClassicRail = memo(function ClassicRail({
   const innerBarWidth = railWidth - timelineLayout.railLabelHorizontalInset * 2;
   const showInlineBadges =
     innerBarWidth >= timelineLayout.minimumInlineBadgeInnerWidth;
-  const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
+  const paidBanner =
+    entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
   const paidPoolCount =
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
       ? entry.paidPools.length
@@ -276,28 +274,28 @@ const ClassicRail = memo(function ClassicRail({
       />
       {availability?.campaignKey === entry.key
         ? availability.ranges.map((range) => {
-          const first =
-            range.start > entry.startDay ? range.start : entry.startDay;
-          const last = range.end < entry.endDay ? range.end : entry.endDay;
-          if (last < first) return null;
-          const firstDayWorldX =
-            (entry.startRow + calendarDayDistance(entry.startDay, first)) *
-            dayWidth;
-          const lastDayWorldX =
-            (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
-            dayWidth;
-          const left = Math.max(0, firstDayWorldX - startX);
-          const right = Math.min(railWidth, lastDayWorldX - startX);
-          return (
-            <span
-              key={`${first}:${last}`}
-              className="timeline-availability-rail-segment"
-              data-estimated={range.estimated}
-              aria-hidden="true"
-              style={{ left, width: right - left }}
-            />
-          );
-        })
+            const first =
+              range.start > entry.startDay ? range.start : entry.startDay;
+            const last = range.end < entry.endDay ? range.end : entry.endDay;
+            if (last < first) return null;
+            const firstDayWorldX =
+              (entry.startRow + calendarDayDistance(entry.startDay, first)) *
+              dayWidth;
+            const lastDayWorldX =
+              (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
+              dayWidth;
+            const left = Math.max(0, firstDayWorldX - startX);
+            const right = Math.min(railWidth, lastDayWorldX - startX);
+            return (
+              <span
+                key={`${first}:${last}`}
+                className="timeline-availability-rail-segment"
+                data-estimated={range.estimated}
+                aria-hidden="true"
+                style={{ left, width: right - left }}
+              />
+            );
+          })
         : null}
       <span className="timeline-rail-start" aria-hidden="true" />
       <span
@@ -348,14 +346,14 @@ const ClassicRail = memo(function ClassicRail({
             ) : null}
             {showInlineBadges
               ? badges.map((badge) => (
-                <span
-                  key={badge}
-                  className="timeline-schedule-badge"
-                  data-badge={badge}
-                >
-                  {badge}
-                </span>
-              ))
+                  <span
+                    key={badge}
+                    className="timeline-schedule-badge"
+                    data-badge={badge}
+                  >
+                    {badge}
+                  </span>
+                ))
               : null}
             <span className="timeline-rail-title-label">{entry.name}</span>
             {hasJapaneseScheduleTitle(entry.name) ? (
@@ -381,10 +379,10 @@ const ClassicRail = memo(function ClassicRail({
       </span>
       <span className="timeline-rail-end" aria-hidden="true" />
       {onPlan &&
-        entry.kind === "BANNER" &&
-        isStandardPlannableBanner(entry.format) &&
-        !entry.campaignAggregate &&
-        railWidth >=
+      entry.kind === "BANNER" &&
+      isStandardPlannableBanner(entry.format) &&
+      !entry.campaignAggregate &&
+      railWidth >=
         timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
         <button
           type="button"
@@ -483,9 +481,9 @@ const Rail = memo(function Rail({
   const candidateArtworkUrl =
     artworkDimensions !== null
       ? railArtworkUrl(entry, {
-        availableWidth: usableWidth,
-        minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
-      })
+          availableWidth: usableWidth,
+          minimumWidth: timelineLayout.minimumEventArtworkRailWidth,
+        })
       : null;
   const artworkUrl = artworkUrlAfterFailure(
     candidateArtworkUrl,
@@ -496,7 +494,8 @@ const Rail = memo(function Rail({
   const showInlineBadges =
     usableWidth - timelineLayout.railLabelHorizontalInset * 2 >=
     timelineLayout.minimumInlineBadgeInnerWidth;
-  const paidBanner = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
+  const paidBanner =
+    entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
   const paidPoolCount =
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
       ? entry.paidPools.length
@@ -565,9 +564,9 @@ const Rail = memo(function Rail({
     height: `${contentHeight}px`,
     ...(artworkUrl && artworkDimensions
       ? {
-        "--timeline-rail-artwork-width": `${artworkDimensions.width}px`,
-        "--timeline-rail-artwork-height": `${artworkDimensions.height}px`,
-      }
+          "--timeline-rail-artwork-width": `${artworkDimensions.width}px`,
+          "--timeline-rail-artwork-height": `${artworkDimensions.height}px`,
+        }
       : {}),
   } as CSSProperties;
 
@@ -638,28 +637,28 @@ const Rail = memo(function Rail({
       />
       {availability?.campaignKey === entry.key
         ? availability.ranges.map((range) => {
-          const first =
-            range.start > entry.startDay ? range.start : entry.startDay;
-          const last = range.end < entry.endDay ? range.end : entry.endDay;
-          if (last < first) return null;
-          const firstDayWorldX =
-            (entry.startRow + calendarDayDistance(entry.startDay, first)) *
-            timelineLayout.dayWidth;
-          const lastDayWorldX =
-            (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
-            timelineLayout.dayWidth;
-          const left = Math.max(0, firstDayWorldX - ribbon.startX);
-          const right = Math.min(railWidth, lastDayWorldX - ribbon.startX);
-          return (
-            <span
-              key={`${first}:${last}`}
-              className="timeline-availability-rail-segment"
-              data-estimated={range.estimated}
-              aria-hidden="true"
-              style={{ left, width: right - left }}
-            />
-          );
-        })
+            const first =
+              range.start > entry.startDay ? range.start : entry.startDay;
+            const last = range.end < entry.endDay ? range.end : entry.endDay;
+            if (last < first) return null;
+            const firstDayWorldX =
+              (entry.startRow + calendarDayDistance(entry.startDay, first)) *
+              timelineLayout.dayWidth;
+            const lastDayWorldX =
+              (entry.startRow + calendarDayDistance(entry.startDay, last) + 1) *
+              timelineLayout.dayWidth;
+            const left = Math.max(0, firstDayWorldX - ribbon.startX);
+            const right = Math.min(railWidth, lastDayWorldX - ribbon.startX);
+            return (
+              <span
+                key={`${first}:${last}`}
+                className="timeline-availability-rail-segment"
+                data-estimated={range.estimated}
+                aria-hidden="true"
+                style={{ left, width: right - left }}
+              />
+            );
+          })
         : null}
       <div
         ref={clipRef}
@@ -687,7 +686,9 @@ const Rail = memo(function Rail({
               className="timeline-rail-name"
               data-has-artwork={artworkUrl ? "true" : undefined}
               data-curved={ribbon.hasTransitions ? "true" : undefined}
-              data-stacked-grid={stackedGridMode !== "none" ? "true" : undefined}
+              data-stacked-grid={
+                stackedGridMode !== "none" ? "true" : undefined
+              }
               data-stacked-single-row={
                 stackedGridMode !== "none" && stackedGridRows === 1
                   ? "true"
@@ -702,7 +703,9 @@ const Rail = memo(function Rail({
               {artworkUrl ? (
                 <Image
                   className="timeline-rail-artwork"
-                  data-fade-right={artworkDimensions?.scaled ? "true" : undefined}
+                  data-fade-right={
+                    artworkDimensions?.scaled ? "true" : undefined
+                  }
                   src={artworkUrl}
                   alt=""
                   width={timelineLayout.eventBannerIntrinsicWidth}
@@ -728,14 +731,14 @@ const Rail = memo(function Rail({
                 ) : null}
                 {showInlineBadges
                   ? badges.map((badge) => (
-                    <span
-                      key={badge}
-                      className="timeline-schedule-badge timeline-ribbon-token"
-                      data-badge={badge}
-                    >
-                      {badge}
-                    </span>
-                  ))
+                      <span
+                        key={badge}
+                        className="timeline-schedule-badge timeline-ribbon-token"
+                        data-badge={badge}
+                      >
+                        {badge}
+                      </span>
+                    ))
                   : null}
                 {ribbon.hasTransitions ? (
                   renderCurveChars(entry.name)
@@ -770,10 +773,10 @@ const Rail = memo(function Rail({
         </div>
       </div>
       {onPlan &&
-        entry.kind === "BANNER" &&
-        isStandardPlannableBanner(entry.format) &&
-        !entry.campaignAggregate &&
-        railWidth >=
+      entry.kind === "BANNER" &&
+      isStandardPlannableBanner(entry.format) &&
+      !entry.campaignAggregate &&
+      railWidth >=
         timelineLayout.dayWidth * 2 - timelineLayout.railHorizontalInset * 2 ? (
         <button
           type="button"
@@ -800,9 +803,9 @@ function campaignMarker(
   );
   return changes.length
     ? {
-      reward: changes.some((change) => change.reward),
-      summon: changes.some((change) => change.summon),
-    }
+        reward: changes.some((change) => change.reward),
+        summon: changes.some((change) => change.summon),
+      }
     : undefined;
 }
 
@@ -1191,14 +1194,8 @@ export function TimelineGrid({
     }
 
     for (const { reg, localLeft, localRight, translateX, items } of measured) {
-      const {
-        ribbon,
-        pillPathEl,
-        pillAccentEl,
-        clipEl,
-        contentEl,
-        baseMidY,
-      } = reg;
+      const { ribbon, pillPathEl, pillAccentEl, clipEl, contentEl, baseMidY } =
+        reg;
       contentEl.style.transform = `translate3d(${translateX.toFixed(1)}px, 0, 0)`;
       reg.lastTranslateX = translateX;
       reg.dirty = false;
@@ -1254,7 +1251,10 @@ export function TimelineGrid({
       if (registration) {
         stickyRibbonsRef.current.set(key, registration);
         stickyElToRegRef.current.set(registration.contentEl, registration);
-        if (!stickyResizeObserverRef.current && typeof ResizeObserver !== "undefined") {
+        if (
+          !stickyResizeObserverRef.current &&
+          typeof ResizeObserver !== "undefined"
+        ) {
           stickyResizeObserverRef.current = new ResizeObserver((entries) => {
             let changed = false;
             for (const entry of entries) {
@@ -1345,8 +1345,8 @@ export function TimelineGrid({
               "button, a, input, select, summary, .timeline-start-cell",
             ) ||
             event.clientY >=
-            event.currentTarget.getBoundingClientRect().top +
-            event.currentTarget.clientHeight
+              event.currentTarget.getBoundingClientRect().top +
+                event.currentTarget.clientHeight
           )
             return;
           pan.current = {

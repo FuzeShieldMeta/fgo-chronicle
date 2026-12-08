@@ -35,7 +35,9 @@ export const plannerStatePayloadSchema = z.object({
 });
 
 export type PlannerStatePayload = z.infer<typeof plannerStatePayloadSchema>;
-export type PlannerStatePayloadInput = z.input<typeof plannerStatePayloadSchema>;
+export type PlannerStatePayloadInput = z.input<
+  typeof plannerStatePayloadSchema
+>;
 
 export type PlannerCloudSnapshot = {
   payload: PlannerStatePayload;

@@ -109,7 +109,10 @@ export const reviewedJpBannerSchema = z
       .min(1)
       .max(BANNER_SYNC_LIMITS.maxTextCharacters)
       .optional(),
-    reviewedPickups: z.array(reviewedJpPickupSchema).min(1).max(MAX_REVIEWED_PICKUPS),
+    reviewedPickups: z
+      .array(reviewedJpPickupSchema)
+      .min(1)
+      .max(MAX_REVIEWED_PICKUPS),
   })
   .strict()
   .superRefine((review, ctx) => {
@@ -143,17 +146,16 @@ export type ReviewedJpUnanchoredFamilyContext = {
 };
 
 export type ReviewedJpFamilyContext =
-  | ReviewedJpFamilyAnchorContext
-  | ReviewedJpUnanchoredFamilyContext;
+  ReviewedJpFamilyAnchorContext | ReviewedJpUnanchoredFamilyContext;
 
 function hasFamilyAnchor(
   context: ReviewedJpFamilyContext | null,
 ): context is ReviewedJpFamilyAnchorContext {
   return Boolean(
     context &&
-      "jpResetDay" in context &&
-      "naResetDay" in context &&
-      "referenceStartsAt" in context,
+    "jpResetDay" in context &&
+    "naResetDay" in context &&
+    "referenceStartsAt" in context,
   );
 }
 
@@ -315,7 +317,8 @@ export function buildReviewedJpBannerCampaign(
   if (article.kind !== "SUMMON_CONTENT" || article.restrictionEvidence)
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Reviewed JP banner article is not an eligible SUMMON_CONTENT notice.",
+      message:
+        "Reviewed JP banner article is not an eligible SUMMON_CONTENT notice.",
     });
   if (
     review.familyId !== null &&
@@ -325,7 +328,8 @@ export function buildReviewedJpBannerCampaign(
   )
     throw new TRPCError({
       code: "CONFLICT",
-      message: "Family-anchored reviewed JP banner requires an exact family anchor.",
+      message:
+        "Family-anchored reviewed JP banner requires an exact family anchor.",
     });
 
   const articleImageUrls = new Set(
@@ -346,7 +350,10 @@ export function buildReviewedJpBannerCampaign(
   }
 
   const pickups: BannerImportPickup[] = review.reviewedPickups.map((pickup) => {
-    if (pickup.scheduleImageUrl && !articleImageUrls.has(pickup.scheduleImageUrl))
+    if (
+      pickup.scheduleImageUrl &&
+      !articleImageUrls.has(pickup.scheduleImageUrl)
+    )
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: `Schedule image URL is not present in JP article: ${pickup.scheduleImageUrl}`,
@@ -475,7 +482,8 @@ export function buildReviewedJpBannerCampaign(
               revision: familyAnchor.revision,
               sourceStartsAt: pickup.startsAt,
               sourceEndsAt: pickup.endsAt,
-              appliedAnchorStartsAt: familyAnchor.effectiveStartsAt.toISOString(),
+              appliedAnchorStartsAt:
+                familyAnchor.effectiveStartsAt.toISOString(),
             },
           }
         : {}),
@@ -491,7 +499,9 @@ export function buildReviewedJpBannerCampaign(
       review.campaignName ??
       article.title ??
       review.campaignKey,
-    ...(familyAnchor?.proposed ? { projectionAnchor: familyAnchor.proposed } : {}),
+    ...(familyAnchor?.proposed
+      ? { projectionAnchor: familyAnchor.proposed }
+      : {}),
     pickups,
   };
 }
@@ -539,7 +549,8 @@ export async function publishReviewedJpBannerCampaign(
       campaignKey: preview.campaignKey,
       fingerprint: preview.fingerprint,
       rows: preview.rows,
-      wouldChange: preview.rows.filter((row) => row.status !== "UNCHANGED").length,
+      wouldChange: preview.rows.filter((row) => row.status !== "UNCHANGED")
+        .length,
     };
 
   const trimmedReason = options.reason?.trim();

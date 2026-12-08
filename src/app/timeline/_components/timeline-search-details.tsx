@@ -456,11 +456,11 @@ export function TimelineSearchDetails({
                           : null;
                       const ended = Boolean(
                         entry.endsAt &&
-                          calendarDayKey(
-                            entry.endsAt,
-                            entry.endsAtPrecision ?? "DATE_ONLY",
-                            timeZone,
-                          ) < scheduleStartDay,
+                        calendarDayKey(
+                          entry.endsAt,
+                          entry.endsAtPrecision ?? "DATE_ONLY",
+                          timeZone,
+                        ) < scheduleStartDay,
                       );
                       return (
                         <TimelineSearchResult

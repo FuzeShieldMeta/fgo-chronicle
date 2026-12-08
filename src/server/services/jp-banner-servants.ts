@@ -239,7 +239,8 @@ function compoundAscensionAlias(
     outerName && candidates?.size === 1
       ? candidates.values().next().value
       : undefined;
-  return candidate && (!names.has(outerName!) || normalize(candidate.name) === outerName)
+  return candidate &&
+    (!names.has(outerName!) || normalize(candidate.name) === outerName)
     ? candidate
     : undefined;
 }

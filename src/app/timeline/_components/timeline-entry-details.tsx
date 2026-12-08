@@ -220,7 +220,10 @@ export function TimelineDetailsPlaceholder({
 
       <section className="timeline-overview-section timeline-detail-section">
         <h3>Schedule confidence</h3>
-        <ul className="timeline-confidence-key" aria-label="Schedule confidence key">
+        <ul
+          className="timeline-confidence-key"
+          aria-label="Schedule confidence key"
+        >
           <li data-status="OFFICIAL">
             <i aria-hidden="true" />
             <span>
@@ -427,7 +430,7 @@ export function TimelineIncomeDetails({
                   <small>{contribution.inclusionReason}</small>
                 ) : null}
                 {englishRewardLabel(contribution.rewardSource.name) !==
-                  contribution.rewardSource.name ? (
+                contribution.rewardSource.name ? (
                   <details>
                     <summary>Japanese source name</summary>
                     {contribution.rewardSource.name}
@@ -787,7 +790,7 @@ export function TimelineEntryDetails({
                                 label={`${englishRewardLabel(source.name)}: ${reward.amount} ${incomeResourceLabels[reward.itemType]}`}
                                 override={
                                   rewardPreferences.includedByRewardId[
-                                  reward.id
+                                    reward.id
                                   ]
                                 }
                                 onSetRewardInclusion={onSetRewardInclusion}
@@ -854,7 +857,7 @@ export function TimelineEntryDetails({
               <dt>Region</dt>
               <dd>
                 {(data?.sourceRegion ?? entry.sourceRegion) === "JP" ||
-                  (data?.sourceRegion ?? entry.sourceRegion) === "JP_PROJECTED"
+                (data?.sourceRegion ?? entry.sourceRegion) === "JP_PROJECTED"
                   ? "Japan"
                   : (data?.sourceRegion ?? entry.sourceRegion) === "NA"
                     ? "Global / NA"

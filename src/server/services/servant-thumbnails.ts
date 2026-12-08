@@ -29,9 +29,9 @@ export function withServantThumbnail<
   const normalised =
     typeof details.className === "string"
       ? {
-        ...details,
-        className: normaliseServantClassName(details.className),
-      }
+          ...details,
+          className: normaliseServantClassName(details.className),
+        }
       : details;
   return {
     ...normalised,

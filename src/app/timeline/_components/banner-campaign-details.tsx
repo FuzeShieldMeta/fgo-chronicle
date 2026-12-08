@@ -228,10 +228,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   useEffect(() => {
     const activeKey =
       pinnedRef.current ?? focusedRef.current ?? hoveredRef.current;
-    if (
-      activeKey &&
-      !shownPickups.some((pickup) => pickup.key === activeKey)
-    ) {
+    if (activeKey && !shownPickups.some((pickup) => pickup.key === activeKey)) {
       clearPreview();
     }
   }, [clearPreview, shownPickups]);
@@ -322,9 +319,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
               data-tier="MAYBE"
               aria-pressed={wishlistTier === "MAYBE"}
               onClick={() =>
-                onSetWishlistTier(
-                  wishlistTier === "MAYBE" ? null : "MAYBE",
-                )
+                onSetWishlistTier(wishlistTier === "MAYBE" ? null : "MAYBE")
               }
             >
               ☆ Maybe
@@ -381,7 +376,8 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
               ? sortFeaturedServants(pickup.featuredServants)
               : [];
             const repeatsRoster =
-              title === sortedServants.map((servant) => servant.name).join(" / ") ||
+              title ===
+                sortedServants.map((servant) => servant.name).join(" / ") ||
               title ===
                 pickup.featuredServants
                   ?.map((servant) => servant.name)
@@ -502,7 +498,9 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                                   ★{servant.rarity}
                                 </span>
                               ) : null}
-                              <span>{servant.className ?? "Unknown class"}</span>
+                              <span>
+                                {servant.className ?? "Unknown class"}
+                              </span>
                             </small>
                           </span>
                         </>

@@ -5,7 +5,10 @@ export const TimelinePanel = forwardRef<
   ComponentPropsWithoutRef<"aside"> & {
     empty?: boolean;
   }
->(function TimelinePanel({ className, children, empty = false, ...props }, ref) {
+>(function TimelinePanel(
+  { className, children, empty = false, ...props },
+  ref,
+) {
   return (
     <aside
       ref={ref}

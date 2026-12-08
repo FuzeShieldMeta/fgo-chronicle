@@ -14,10 +14,7 @@ import {
   verifiedBannerCampaign,
   weeklyJpCampaignLabel,
 } from "~/server/services/banner-campaign";
-import {
-  isPaidBannerFormat,
-  type BannerFormat,
-} from "~/shared/banner-format";
+import { isPaidBannerFormat, type BannerFormat } from "~/shared/banner-format";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import superjson from "superjson";
@@ -1233,7 +1230,9 @@ const cachedSearchIndex = unstable_cache(
                           id: pool.id,
                           label: pool.label,
                           slotIndex: pool.slotIndex,
-                          servantIds: pool.servants.map((servant) => servant.id),
+                          servantIds: pool.servants.map(
+                            (servant) => servant.id,
+                          ),
                         }))
                       : undefined,
                 }

@@ -157,7 +157,8 @@ const defaultMaxRelinkDateShiftDays = 21;
 function calendarDayDistance(left: string, right: string) {
   return Math.round(
     Math.abs(
-      Date.parse(`${left}T00:00:00.000Z`) - Date.parse(`${right}T00:00:00.000Z`),
+      Date.parse(`${left}T00:00:00.000Z`) -
+        Date.parse(`${right}T00:00:00.000Z`),
     ) / 86_400_000,
   );
 }

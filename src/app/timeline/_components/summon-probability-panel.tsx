@@ -155,7 +155,9 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             }
           }}
         >
-          <option value="target">Current target · {(settings.rate * 100).toLocaleString("en-NZ")}%</option>
+          <option value="target">
+            Current target · {(settings.rate * 100).toLocaleString("en-NZ")}%
+          </option>
           <option value="ssr">SSR estimate · 0.8%</option>
           <option value="sr">SR estimate · 1.5%</option>
         </select>
@@ -226,7 +228,9 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
           </div>
           {currentPlan ? (
             <div className="summon-cost-summary">
-              <h4>{currentPlan.summonResults.toLocaleString("en-NZ")} summons</h4>
+              <h4>
+                {currentPlan.summonResults.toLocaleString("en-NZ")} summons
+              </h4>
               <dl>
                 {npTargets.map((target) => (
                   <div key={target}>

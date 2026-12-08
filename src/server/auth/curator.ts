@@ -15,7 +15,10 @@ export async function hasCuratorAccess(
     });
     return user?.isCurator === true;
   } catch {
-    throw new TRPCError({code: "INTERNAL_SERVER_ERROR", message: "Curator access could not be checked."});
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Curator access could not be checked.",
+    });
   }
 }
 

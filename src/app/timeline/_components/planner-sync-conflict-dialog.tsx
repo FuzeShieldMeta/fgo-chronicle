@@ -45,7 +45,8 @@ function CopySummary({
         <li>{summary.rewardChoices} reward overrides</li>
         <li>{summary.sessions} summon sessions</li>
         <li>
-          {summary.wishlist} wishlist {summary.wishlist === 1 ? "item" : "items"}
+          {summary.wishlist} wishlist{" "}
+          {summary.wishlist === 1 ? "item" : "items"}
         </li>
       </ul>
     </section>

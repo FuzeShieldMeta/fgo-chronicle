@@ -240,14 +240,14 @@ export function RailServantThumbnails({
             previous.gridWidth === fit.width
             ? previous
             : {
-              count: fit.visibleCount,
-              overflowCount: fit.overflowCount,
-              size: fittedSize,
-              mountedCount: Math.max(previous.mountedCount, fit.visibleCount),
-              stacked: true,
-              columns: fit.columns,
-              gridWidth: fit.width,
-            };
+                count: fit.visibleCount,
+                overflowCount: fit.overflowCount,
+                size: fittedSize,
+                mountedCount: Math.max(previous.mountedCount, fit.visibleCount),
+                stacked: true,
+                columns: fit.columns,
+                gridWidth: fit.width,
+              };
         });
         return;
       }
@@ -271,12 +271,12 @@ export function RailServantThumbnails({
         size < timelineLayout.servantThumbnailMinimumSize
           ? 0
           : fitServantThumbnails({
-            count: sorted.length,
-            freeWidth,
-            size,
-            gap: timelineLayout.servantThumbnailGap,
-            overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
-          });
+              count: sorted.length,
+              freeWidth,
+              size,
+              gap: timelineLayout.servantThumbnailGap,
+              overflowWidth: timelineLayout.servantThumbnailOverflowWidth,
+            });
       const overflowCount =
         size < timelineLayout.servantThumbnailMinimumSize
           ? 0
@@ -295,14 +295,14 @@ export function RailServantThumbnails({
           previous.gridWidth === 0
           ? previous
           : {
-            count: fittedCount,
-            overflowCount,
-            size: fittedSize,
-            mountedCount: Math.max(previous.mountedCount, fittedCount),
-            stacked: false,
-            columns: 0,
-            gridWidth: 0,
-          };
+              count: fittedCount,
+              overflowCount,
+              size: fittedSize,
+              mountedCount: Math.max(previous.mountedCount, fittedCount),
+              stacked: false,
+              columns: 0,
+              gridWidth: 0,
+            };
       });
     };
 
@@ -333,13 +333,13 @@ export function RailServantThumbnails({
       style={
         space.stacked
           ? {
-            gap: timelineLayout.servantGridGap,
-            width: space.gridWidth,
-            gridTemplateColumns:
-              space.columns > 0
-                ? `repeat(${space.columns}, ${space.size}px)`
-                : undefined,
-          }
+              gap: timelineLayout.servantGridGap,
+              width: space.gridWidth,
+              gridTemplateColumns:
+                space.columns > 0
+                  ? `repeat(${space.columns}, ${space.size}px)`
+                  : undefined,
+            }
           : { gap: timelineLayout.servantThumbnailGap }
       }
     >

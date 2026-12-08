@@ -333,12 +333,10 @@ async function readPlan(
           !pickup.fields.includes("TIMING") ||
           Boolean(pickup.timing) ||
           Boolean(pickup.noticeProjection) ||
-          !z.iso
-            .datetime()
-            .safeParse(pickup.reviewedProjection.sourceStartsAt).success ||
-          !z.iso
-            .datetime()
-            .safeParse(pickup.reviewedProjection.sourceEndsAt).success ||
+          !z.iso.datetime().safeParse(pickup.reviewedProjection.sourceStartsAt)
+            .success ||
+          !z.iso.datetime().safeParse(pickup.reviewedProjection.sourceEndsAt)
+            .success ||
           Date.parse(pickup.reviewedProjection.sourceEndsAt) <=
             Date.parse(pickup.reviewedProjection.sourceStartsAt)
         )
@@ -518,9 +516,7 @@ async function readPlan(
               ))))) ||
       alias.sourcePickupCount !== pickups.length ||
       alias.periodEvidenceHash !==
-        sha256Json(
-          pickups.map((pickup) => pickup.periodEvidenceHash).sort(),
-        ) ||
+        sha256Json(pickups.map((pickup) => pickup.periodEvidenceHash).sort()) ||
       pickups.some(
         (pickup) => pickup.articleContentHash !== alias.articleContentHash,
       ) ||

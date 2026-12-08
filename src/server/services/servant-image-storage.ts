@@ -132,9 +132,7 @@ export function createServantImageStore(
         throw new Error("Thumbnail Storage upload failed.");
       // A retry may find the object left by an earlier successful upload. Verify it.
       const existing = await readServantPng(
-        await timedFetch(
-          storedServantThumbnailUrl(origin, path)!,
-        ),
+        await timedFetch(storedServantThumbnailUrl(origin, path)!),
       );
       if (!existing.equals(bytes))
         throw new Error("Existing thumbnail object does not match.");

@@ -48,10 +48,7 @@ import {
   type PullBudget,
   type PullDisplay,
 } from "./timeline-pull-forecast";
-import {
-  forecastPullBudget,
-  summonPityThreshold,
-} from "../_lib/summon-cost";
+import { forecastPullBudget, summonPityThreshold } from "../_lib/summon-cost";
 import type { TimelineSearchState } from "./timeline-search-details";
 import { useRewardChoiceDetails } from "./use-reward-choice-details";
 import { buildPlannerChangeMarkers } from "../_lib/planner-change-markers";
@@ -555,8 +552,8 @@ function TimelineScheduleContent({
   const planServants = useServantDetails(
     changesPanelOpen
       ? summonSessions.flatMap((session) =>
-        session.target.servantId === null ? [] : [session.target.servantId],
-      )
+          session.target.servantId === null ? [] : [session.target.servantId],
+        )
       : [],
   );
   const timelineLoadingComplete = loadedTimeline.throughDay === scheduleEndDay;
@@ -632,7 +629,7 @@ function TimelineScheduleContent({
     const localCalendar = readLocalCalendar();
     setCalendar((current) =>
       current.today === localCalendar.today &&
-        current.timeZone === localCalendar.timeZone
+      current.timeZone === localCalendar.timeZone
         ? current
         : localCalendar,
     );
@@ -648,11 +645,11 @@ function TimelineScheduleContent({
       setPlayerProfile(profile);
       setPullFragments(
         profile?.autoConvertFragments ??
-        loadPullFragmentsPreference(window.localStorage),
+          loadPullFragmentsPreference(window.localStorage),
       );
       setClassicStacking(
         profile?.classicStacking ??
-        loadClassicStackingPreference(window.localStorage),
+          loadClassicStackingPreference(window.localStorage),
       );
       setRewardPreferences(loadRewardPreferences(window.localStorage));
       const loadedSessions = loadSummonSessions(window.localStorage);
@@ -753,7 +750,7 @@ function TimelineScheduleContent({
       );
       setTrackHeights((previous) =>
         previous.EVENT === eventHeight &&
-          previous.SUMMONING_CAMPAIGN === summonHeight
+        previous.SUMMONING_CAMPAIGN === summonHeight
           ? previous
           : { EVENT: eventHeight, SUMMONING_CAMPAIGN: summonHeight },
       );
@@ -850,54 +847,54 @@ function TimelineScheduleContent({
       ...(classicStacking
         ? {}
         : {
-          getPriority: (entry: LedgerEntry) => {
-            if (entry.category === "EVENT") {
-              const badges = getScheduleBadges(entry);
-              if (
-                badges.includes("Lotto") ||
-                badges.includes("Story") ||
-                badges.includes("Raid")
-              ) {
-                return 0;
+            getPriority: (entry: LedgerEntry) => {
+              if (entry.category === "EVENT") {
+                const badges = getScheduleBadges(entry);
+                if (
+                  badges.includes("Lotto") ||
+                  badges.includes("Story") ||
+                  badges.includes("Raid")
+                ) {
+                  return 0;
+                }
+                return eventArtworkUrl(entry.family) ? 1 : 2;
               }
-              return eventArtworkUrl(entry.family) ? 1 : 2;
-            }
-            if (entry.category === "SUMMONING_CAMPAIGN") {
-              const isPaid =
-                entry.kind === "BANNER" &&
-                (isPaidBannerFormat(entry.format) ||
-                  isPaidScheduleTitle(entry.name));
-              const isWishlisted =
-                wishlistByKey.has(entry.key) ||
-                (entry.kind === "BANNER" &&
-                  (entry.pickups?.some((pickup) =>
-                    wishlistByKey.has(pickup.key),
-                  ) ??
-                    false));
-              const isPlanned =
-                plannedBannerKeys.has(entry.key) ||
-                (entry.kind === "BANNER" &&
-                  (entry.pickups?.some((pickup) =>
-                    plannedBannerKeys.has(pickup.key),
-                  ) ??
-                    false));
-              if (isPaid || isWishlisted || isPlanned) return 0;
+              if (entry.category === "SUMMONING_CAMPAIGN") {
+                const isPaid =
+                  entry.kind === "BANNER" &&
+                  (isPaidBannerFormat(entry.format) ||
+                    isPaidScheduleTitle(entry.name));
+                const isWishlisted =
+                  wishlistByKey.has(entry.key) ||
+                  (entry.kind === "BANNER" &&
+                    (entry.pickups?.some((pickup) =>
+                      wishlistByKey.has(pickup.key),
+                    ) ??
+                      false));
+                const isPlanned =
+                  plannedBannerKeys.has(entry.key) ||
+                  (entry.kind === "BANNER" &&
+                    (entry.pickups?.some((pickup) =>
+                      plannedBannerKeys.has(pickup.key),
+                    ) ??
+                      false));
+                if (isPaid || isWishlisted || isPlanned) return 0;
+                return 1;
+              }
               return 1;
-            }
-            return 1;
-          },
-        }),
+            },
+          }),
     });
     const incomeCells = forecastReady
       ? buildIncomeLedger(
-        days,
-        incomeContributions,
-        playerProfile,
-        calendar.timeZone,
-        rewardPreferences,
-        catalogue,
-        forecastSessions,
-      )
+          days,
+          incomeContributions,
+          playerProfile,
+          calendar.timeZone,
+          rewardPreferences,
+          catalogue,
+          forecastSessions,
+        )
       : new Map<string, IncomeLedgerCell>();
 
     return { days, layouts, incomeCells };
@@ -1006,7 +1003,7 @@ function TimelineScheduleContent({
       Math.floor(
         (scroll.scrollLeft -
           (ledgerRef.current?.offsetLeft ?? timelineLayout.startColumnWidth)) /
-        timelineLayout.dayWidth,
+          timelineLayout.dayWidth,
       ),
     );
     const chunkFirst =
@@ -1024,8 +1021,8 @@ function TimelineScheduleContent({
     ).slice(0, 7);
     setDayViewport((current) =>
       current.chunkFirst === chunkFirst &&
-        current.count === count &&
-        current.month === month
+      current.count === count &&
+      current.month === month
         ? current
         : { chunkFirst, count, month },
     );
@@ -1086,8 +1083,8 @@ function TimelineScheduleContent({
       balances[resource] = Math.max(
         0,
         balances[resource] -
-        (view.incomeCells.get(cellKey(calendar.today, resource))
-          ?.sessionDelta ?? 0),
+          (view.incomeCells.get(cellKey(calendar.today, resource))
+            ?.sessionDelta ?? 0),
       );
     }
     return balances;
@@ -1096,8 +1093,8 @@ function TimelineScheduleContent({
     () =>
       resourceDetails
         ? forecastResourceTypes.filter(
-          (resource) => !hiddenResources.includes(resource),
-        )
+            (resource) => !hiddenResources.includes(resource),
+          )
         : [],
     [resourceDetails, hiddenResources],
   );
@@ -1301,10 +1298,7 @@ function TimelineScheduleContent({
     async (session: SummonSession) => {
       const match = nextPickupMatches.get(session.id);
       if (!match) return;
-      await openPickupPlan(
-        match.pickup,
-        session.target.servantId ?? undefined,
-      );
+      await openPickupPlan(match.pickup, session.target.servantId ?? undefined);
     },
     [nextPickupMatches, openPickupPlan],
   );
@@ -1550,9 +1544,11 @@ function TimelineScheduleContent({
       ledgerRef.current?.offsetLeft ?? timelineLayout.startColumnWidth;
     const currentDayIndex = scroll
       ? Math.max(
-        0,
-        Math.round((scroll.scrollLeft - startOffset) / timelineLayout.dayWidth),
-      )
+          0,
+          Math.round(
+            (scroll.scrollLeft - startOffset) / timelineLayout.dayWidth,
+          ),
+        )
       : 0;
     const instant =
       currentDayIndex > timelineLayout.instantScrollDistanceDays ||
@@ -1613,8 +1609,7 @@ function TimelineScheduleContent({
       timelineLayout.monthJumpTrailingDays;
     const maxIndex = needsTrailingWindow ? target.index + 1 : target.index;
     const missing = windows.filter(
-      (window) =>
-        window.index <= maxIndex && !loadedWindows.has(window.index),
+      (window) => window.index <= maxIndex && !loadedWindows.has(window.index),
     );
     const fetched = await Promise.all(
       missing.map((window) =>
@@ -1714,8 +1709,8 @@ function TimelineScheduleContent({
           left: Math.max(
             0,
             (ledgerRef.current?.offsetLeft ?? timelineLayout.startColumnWidth) +
-            index * timelineLayout.dayWidth -
-            (scroll.clientWidth - timelineLayout.dayWidth) / 2,
+              index * timelineLayout.dayWidth -
+              (scroll.clientWidth - timelineLayout.dayWidth) / 2,
           ),
           behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
             .matches
@@ -1822,24 +1817,24 @@ function TimelineScheduleContent({
     () =>
       selectedDay
         ? entries.flatMap((entry) => {
-          if (
-            entry.kind !== "BANNER" ||
-            entry.campaignAggregate ||
-            !isStandardPlannableBanner(entry.format)
-          )
-            return [];
-          const { start, end } = pickupDayRange(entry, calendar.timeZone);
-          return selectedDay >= start && selectedDay <= end
-            ? [
-              {
-                id: entry.id,
-                name: entry.name,
-                familyId: entry.family?.id ?? null,
-                campaignKey: entry.campaignKey ?? null,
-              },
-            ]
-            : [];
-        })
+            if (
+              entry.kind !== "BANNER" ||
+              entry.campaignAggregate ||
+              !isStandardPlannableBanner(entry.format)
+            )
+              return [];
+            const { start, end } = pickupDayRange(entry, calendar.timeZone);
+            return selectedDay >= start && selectedDay <= end
+              ? [
+                  {
+                    id: entry.id,
+                    name: entry.name,
+                    familyId: entry.family?.id ?? null,
+                    campaignKey: entry.campaignKey ?? null,
+                  },
+                ]
+              : [];
+          })
         : [],
     [calendar.timeZone, entries, selectedDay],
   );
@@ -1854,24 +1849,31 @@ function TimelineScheduleContent({
     () =>
       selectedDay && forecastReady
         ? forecastBalancesOnDay(
-          view.incomeCells,
-          playerProfile,
-          view.days[0] ?? calendar.today,
-          selectedDay,
-        )
+            view.incomeCells,
+            playerProfile,
+            view.days[0] ?? calendar.today,
+            selectedDay,
+          )
         : null,
-    [calendar.today, forecastReady, playerProfile, selectedDay, view.days, view.incomeCells],
+    [
+      calendar.today,
+      forecastReady,
+      playerProfile,
+      selectedDay,
+      view.days,
+      view.incomeCells,
+    ],
   );
   const daySessionBalances = useMemo(
     () =>
       forecastReady
         ? summonSessionBalances({
-          cells: view.incomeCells,
-          sessions: forecastSessions,
-          profile: playerProfile,
-          fromDay: calendar.today,
-          throughDay: loadedTimeline.throughDay,
-        })
+            cells: view.incomeCells,
+            sessions: forecastSessions,
+            profile: playerProfile,
+            fromDay: calendar.today,
+            throughDay: loadedTimeline.throughDay,
+          })
         : undefined,
     [
       loadedTimeline.throughDay,
@@ -1909,19 +1911,19 @@ function TimelineScheduleContent({
     () =>
       selectedDay && forecastReady
         ? (spending: SummonPlanSpending, excludedSessionId?: string) =>
-          findEarliestAffordableSummonDay(
-            view.incomeCells,
-            playerProfile,
-            view.days[0] ?? calendar.today,
-            view.days,
-            selectedDay,
-            spending,
-            excludedSessionId
-              ? forecastSessions.find(
-                (session) => session.id === excludedSessionId,
-              )
-              : undefined,
-          )
+            findEarliestAffordableSummonDay(
+              view.incomeCells,
+              playerProfile,
+              view.days[0] ?? calendar.today,
+              view.days,
+              selectedDay,
+              spending,
+              excludedSessionId
+                ? forecastSessions.find(
+                    (session) => session.id === excludedSessionId,
+                  )
+                : undefined,
+            )
         : undefined,
     [
       calendar.today,
@@ -2228,10 +2230,7 @@ function TimelineScheduleContent({
 
   function changeClassicStacking(enabled: boolean) {
     setClassicStacking(enabled);
-    saveTimelinePreference(
-      timelineDisplayStorageKeys.classicStacking,
-      enabled,
-    );
+    saveTimelinePreference(timelineDisplayStorageKeys.classicStacking, enabled);
     const profile =
       inlineProfileRef.current ??
       createDefaultPlayerForecastProfile(calendar.today);
@@ -2344,8 +2343,8 @@ function TimelineScheduleContent({
         </p>
       ) : null}
       {user &&
-        plannerSync.status === "CONFLICT" &&
-        !plannerSync.conflict?.open ? (
+      plannerSync.status === "CONFLICT" &&
+      !plannerSync.conflict?.open ? (
         <div className="timeline-preference-notice" role="status">
           <span>Cloud sync is paused until you choose which copy to keep.</span>
           <button type="button" onClick={plannerSync.openConflict}>

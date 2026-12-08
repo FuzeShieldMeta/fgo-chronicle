@@ -79,9 +79,10 @@ export function pullForecastTemporalLabel(
 }
 
 export function PullEstimateFormatted({ text }: { text: string }) {
-  const match = /^([\d,]+\s+pulls?)(\s+(?:by then|available now)\s+\()([^·]+?)( · )([^)]+)(\))$/.exec(
-    text,
-  );
+  const match =
+    /^([\d,]+\s+pulls?)(\s+(?:by then|available now)\s+\()([^·]+?)( · )([^)]+)(\))$/.exec(
+      text,
+    );
   if (!match) return <>{text}</>;
   const [, count, middle, breakdown, sep, highlight, close] = match;
   return (

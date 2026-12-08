@@ -47,7 +47,9 @@ export function cleanGssrRatings(input: unknown): GssrRatingsMap {
   return clean;
 }
 
-export function cleanDestinyOrderPicksMap(input: unknown): DestinyOrderPicksMap {
+export function cleanDestinyOrderPicksMap(
+  input: unknown,
+): DestinyOrderPicksMap {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return {};
   }

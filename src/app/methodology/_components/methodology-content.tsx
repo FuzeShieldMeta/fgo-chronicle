@@ -18,7 +18,10 @@ export function MethodologyContent({
           a source already gives a Global estimate, we use that date without
           adding another two years.
         </p>
-        <ul className="timeline-confidence-key" aria-label="Schedule confidence key">
+        <ul
+          className="timeline-confidence-key"
+          aria-label="Schedule confidence key"
+        >
           <li data-status="OFFICIAL">
             <i aria-hidden="true" />
             <span>
@@ -41,9 +44,7 @@ export function MethodologyContent({
             </span>
           </li>
         </ul>
-        <p>
-          Curators check dates and rewards against the Global release.
-        </p>
+        <p>Curators check dates and rewards against the Global release.</p>
       </section>
 
       <section>

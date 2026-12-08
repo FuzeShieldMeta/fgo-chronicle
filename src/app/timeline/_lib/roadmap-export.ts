@@ -273,10 +273,7 @@ function wrapLines(
     }
   }
   if (current && lines.length < maxLines) {
-    const consumedCount = lines
-      .join(" ")
-      .split(/\s+/)
-      .filter(Boolean).length;
+    const consumedCount = lines.join(" ").split(/\s+/).filter(Boolean).length;
     const remainingWords = words.slice(consumedCount);
     const tail = remainingWords.length > 0 ? remainingWords.join(" ") : current;
     lines.push(truncateText(ctx, tail, maxWidth));
@@ -455,7 +452,9 @@ function buildConnectorText(
     const netFragments = next.before.fragments - prev.after.fragments;
     if (netSq > 0) parts.push(`+${fmt(netSq)} SQ`);
     if (netTickets > 0) {
-      parts.push(`+${fmt(netTickets)} ${netTickets === 1 ? "Ticket" : "Tickets"}`);
+      parts.push(
+        `+${fmt(netTickets)} ${netTickets === 1 ? "Ticket" : "Tickets"}`,
+      );
     }
     if (netFragments > 0) {
       parts.push(
@@ -540,7 +539,9 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       loadImage("/icons/summon-ticket.png"),
       loadImage("/icons/sq-fragment.png"),
       ...items.map((item) =>
-        item.thumbnailUrl ? loadImage(item.thumbnailUrl) : Promise.resolve(null),
+        item.thumbnailUrl
+          ? loadImage(item.thumbnailUrl)
+          : Promise.resolve(null),
       ),
     ]);
 
@@ -572,8 +573,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const sessionsBlockHeight =
     items.length > 0
       ? sessionsHeaderHeight +
-      rowHeights.reduce((sum, h) => sum + h, 0) +
-      Math.max(0, items.length - 1) * connectorHeight
+        rowHeights.reduce((sum, h) => sum + h, 0) +
+        Math.max(0, items.length - 1) * connectorHeight
       : 0;
 
   // Wishlist layout measurement
@@ -594,10 +595,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       measureCtx.measureText(formatCalendarDay(item.startsAtIso.slice(0, 10)))
         .width,
     );
-    const titleMaxW = Math.max(
-      80,
-      wishlistCardW - 24 - tagW - dateW - 20,
-    );
+    const titleMaxW = Math.max(80, wishlistCardW - 24 - tagW - dateW - 20);
     measureCtx.font = `500 13px ${fontFamily}`;
     return wrapLines(measureCtx, item.name, titleMaxW, 2);
   });
@@ -616,8 +614,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const wishlistBlockHeight =
     wishlistRows > 0
       ? 24 +
-      wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
-      Math.max(0, wishlistRows - 1) * wishlistGap
+        wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
+        Math.max(0, wishlistRows - 1) * wishlistGap
       : 0;
 
   // Strictly auto-fit height (no artificial min-height)
@@ -680,18 +678,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
   const summaryColW = innerW / 3;
   ctx.fillStyle = palette.divider;
-  ctx.fillRect(
-    Math.round(padX + summaryColW),
-    cursorY,
-    1,
-    summaryHeight,
-  );
-  ctx.fillRect(
-    Math.round(padX + summaryColW * 2),
-    cursorY,
-    1,
-    summaryHeight,
-  );
+  ctx.fillRect(Math.round(padX + summaryColW), cursorY, 1, summaryHeight);
+  ctx.fillRect(Math.round(padX + summaryColW * 2), cursorY, 1, summaryHeight);
 
   const summaryEyebrowY = cursorY + 20;
   const summaryValuesY = cursorY + 44;
@@ -716,7 +704,11 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     summaryValuesY,
     colTextMaxW,
     [
-      { icon: sqIcon, text: fmt(beforeFirst.quartz), color: palette.primaryText },
+      {
+        icon: sqIcon,
+        text: fmt(beforeFirst.quartz),
+        color: palette.primaryText,
+      },
       {
         icon: ticketIcon,
         text: fmt(beforeFirst.tickets),
@@ -868,7 +860,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
       // Column 2 — Servant Portrait (72px column, 64x64 portrait, 2px radius, 1px subtle border)
       const portraitSize = 64;
-      const portraitX = colPortraitX + Math.round((colPortraitW - portraitSize) / 2);
+      const portraitX =
+        colPortraitX + Math.round((colPortraitW - portraitSize) / 2);
       const portraitY = Math.round(rowMidY - portraitSize / 2);
 
       drawRoundedRect(ctx, portraitX, portraitY, portraitSize, portraitSize, 2);
@@ -962,11 +955,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       const volumeW = ctx.measureText(volumeText).width;
 
       const rarityLabel =
-        item.targetRarity === 4
-          ? "SR"
-          : item.targetRarity === 3
-            ? "R"
-            : "SSR";
+        item.targetRarity === 4 ? "SR" : item.targetRarity === 3 ? "R" : "SSR";
       const tagText =
         item.status === "Pity ready"
           ? "Pity ready"
@@ -1167,11 +1156,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           ? palette.secondaryText
           : palette.positive;
         ctx.fillText(
-          truncateText(
-            ctx,
-            connectorInfo.text,
-            innerW - colDateW - gridGap,
-          ),
+          truncateText(ctx, connectorInfo.text, innerW - colDateW - gridGap),
           colPortraitX,
           connectorMidY - 1,
         );

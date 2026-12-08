@@ -4,12 +4,7 @@ import type { EventClassificationCategory } from "~/shared/event-classification"
 export type ScheduleBadge = "Paid SQ" | "Lotto" | "Raid" | "Story";
 
 export type TimelineBarTone =
-  | "event"
-  | "lotto"
-  | "story"
-  | "raid"
-  | "paid"
-  | "standard";
+  "event" | "lotto" | "story" | "raid" | "paid" | "standard";
 
 const paidSqPattern =
   /\b(lucky bag|destiny order|gssr|guaranteed\s+ssr|paid\s+sq|beast order)\b|有償|福袋|デスティニーオーダー|ビーストオーダー|確定召喚/i;

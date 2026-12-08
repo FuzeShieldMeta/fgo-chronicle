@@ -75,7 +75,10 @@ export function pickupMatchesPublisherCampaign(
     "",
   );
   if (!campaignStem) return false;
-  if (pickupTitle && publisherCampaignTitleMatchesPickup(campaignTitle, pickupTitle))
+  if (
+    pickupTitle &&
+    publisherCampaignTitleMatchesPickup(campaignTitle, pickupTitle)
+  )
     return true;
   for (const block of blocks) {
     const normalizedBlock = block.normalize("NFKC").trim();

@@ -152,7 +152,10 @@ export function evaluateSCurveScalar(normX: number): number {
  * at any world X coordinate `x`.
  */
 export function evaluateRibbonBandAtX(
-  ribbon: Pick<RibbonGeometry, "segments" | "bboxTop" | "headTop" | "headHeight">,
+  ribbon: Pick<
+    RibbonGeometry,
+    "segments" | "bboxTop" | "headTop" | "headHeight"
+  >,
   worldX: number,
 ): { top: number; bot: number; height: number; midY: number } {
   const segments = ribbon.segments;
@@ -280,7 +283,10 @@ function snapInsideInterval(
   preferredTop: number,
   minUsableGap: number,
 ): number {
-  let top = Math.min(interval.bot - height, Math.max(interval.top, preferredTop));
+  let top = Math.min(
+    interval.bot - height,
+    Math.max(interval.top, preferredTop),
+  );
   const topSliver = top - interval.top;
   const botSliver = interval.bot - (top + height);
   if (topSliver > 0 && topSliver < minUsableGap) {
@@ -367,7 +373,8 @@ function pickShrinkToFitFlatSlot(
     GENEROUS_CORRIDOR_CAP_HEIGHT,
   );
   const generous = viable.filter(
-    (interval) => interval.bot - interval.top >= generousThreshold - COORD_EPSILON,
+    (interval) =>
+      interval.bot - interval.top >= generousThreshold - COORD_EPSILON,
   );
   const pool = generous.length > 0 ? generous : viable;
 
@@ -515,7 +522,13 @@ function tryCarveFlatCorridor({
     desiredHeight: number;
   };
   placedBars: Array<{
-    item: { key: string; startRow: number; endRow: number; startX: number; endX: number };
+    item: {
+      key: string;
+      startRow: number;
+      endRow: number;
+      startX: number;
+      endX: number;
+    };
     segments: RibbonBandSegment[];
   }>;
   placedByDay: Map<
@@ -560,7 +573,10 @@ function tryCarveFlatCorridor({
     );
   }
 
-  const minCarveH = Math.min(item.desiredHeight, RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT);
+  const minCarveH = Math.min(
+    item.desiredHeight,
+    RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT,
+  );
   candidateCorridors.push(
     { top: maxY - minCarveH, bot: maxY },
     { top: padding, bot: padding + minCarveH },
@@ -602,7 +618,10 @@ function tryCarveFlatCorridor({
       const seg = placed.segments[0]!;
       const keepAbove = envTop - seg.top0;
       const keepBelow = seg.bot0 - envBot;
-      if (keepAbove >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT && keepAbove >= keepBelow) {
+      if (
+        keepAbove >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT &&
+        keepAbove >= keepBelow
+      ) {
         plannedTrims.push({ placed, newBand: { top: seg.top0, bot: envTop } });
       } else if (keepBelow >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT) {
         plannedTrims.push({ placed, newBand: { top: envBot, bot: seg.bot0 } });
@@ -630,7 +649,11 @@ function tryCarveFlatCorridor({
           hasTransitions: false,
         });
       }
-      for (let day = placed.item.startRow; day <= placed.item.endRow; day += 1) {
+      for (
+        let day = placed.item.startRow;
+        day <= placed.item.endRow;
+        day += 1
+      ) {
         const entries = placedByDay.get(day);
         if (!entries) continue;
         for (const entry of entries) {
@@ -788,8 +811,7 @@ export function computeTrackRibbons({
         addHandoverPartner(next.key, prev.key);
       }
       if (!sameDayHandover && !adjacentDayHandover) {
-        const eligibleForBottom =
-          category === "SUMMONING_CAMPAIGN" || lane > 0;
+        const eligibleForBottom = category === "SUMMONING_CAMPAIGN" || lane > 0;
         if (eligibleForBottom && i - runStart >= MIN_BOTTOM_CHAIN_LENGTH) {
           for (let k = runStart; k < i; k += 1) {
             bottomChainKeys.add(laneItems[k]!.key);
@@ -822,14 +844,18 @@ export function computeTrackRibbons({
           ? Math.round((item.startRow + item.startDayFraction) * dayWidth) +
             horizontalInset
           : handoverLeftKeys.has(item.key)
-            ? item.startRow * dayWidth + Math.floor(dayWidth / 2) + HANDOVER_SPLIT_HALF_PX
+            ? item.startRow * dayWidth +
+              Math.floor(dayWidth / 2) +
+              HANDOVER_SPLIT_HALF_PX
             : item.startRow * dayWidth + horizontalInset;
       let endX =
         item.endDayFraction !== undefined
           ? Math.round((item.endRow + item.endDayFraction) * dayWidth) -
             horizontalInset
           : handoverRightKeys.has(item.key)
-            ? item.endRow * dayWidth + Math.floor(dayWidth / 2) - HANDOVER_SPLIT_HALF_PX
+            ? item.endRow * dayWidth +
+              Math.floor(dayWidth / 2) -
+              HANDOVER_SPLIT_HALF_PX
             : (item.endRow + 1) * dayWidth - horizontalInset;
       if (endX - startX < MIN_RIBBON_WIDTH) {
         const dayRightLimit = (item.endRow + 1) * dayWidth - horizontalInset;
@@ -852,7 +878,7 @@ export function computeTrackRibbons({
   const sweepPoints: Array<{ x: number; active: number }> = [];
   let runningActive = 0;
   let maxConcurrent = 0;
-  for (let i = 0; i < sweepEvents.length; ) {
+  for (let i = 0; i < sweepEvents.length;) {
     const x = sweepEvents[i]!.x;
     while (i < sweepEvents.length && sweepEvents[i]!.x === x) {
       runningActive += sweepEvents[i]!.delta;
@@ -914,10 +940,7 @@ export function computeTrackRibbons({
         top1: top,
         bot1: top + h,
       };
-      ribbonsByKey.set(
-        item.key,
-        buildRibbonFromSegments(item, [seg], false),
-      );
+      ribbonsByKey.set(item.key, buildRibbonFromSegments(item, [seg], false));
     }
   } else {
     // Partition items into connected horizontal overlap components so any rare
@@ -1038,9 +1061,9 @@ export function computeTrackRibbons({
           ? defaultPreferredTop
           : partnerBand
             ? Math.min(
-              Math.max(padding, maxY - item.desiredHeight),
-              Math.max(padding, partnerBand.top),
-            )
+                Math.max(padding, maxY - item.desiredHeight),
+                Math.max(padding, partnerBand.top),
+              )
             : defaultPreferredTop;
 
         const freeAcrossWholeBar = findFreeVerticalIntervals(
@@ -1168,7 +1191,7 @@ export function computeTrackRibbons({
                 return (
                   overlap >= RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT - 0.5 &&
                   interval.bot - interval.top >=
-                  RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT - 0.5
+                    RIBBON_ABSOLUTE_MIN_SLOT_HEIGHT - 0.5
                 );
               });
               if (sameChannel.length > 0) {
@@ -1196,29 +1219,29 @@ export function computeTrackRibbons({
               const anchorBand: RibbonBand | null = prevBand;
               const reachable: RibbonBand[] = anchorBand
                 ? viableToday.filter((interval) => {
-                  const h = Math.min(
-                    item.desiredHeight,
-                    interval.bot - interval.top,
-                  );
-                  const top = Math.min(
-                    interval.bot - h,
-                    Math.max(interval.top, anchorBand.top),
-                  );
-                  const cand: RibbonBand = { top, bot: top + h };
-                  const win = computeFreeNeckWindow(
-                    boundaryX,
-                    item.startX,
-                    item.endX,
-                    anchorBand,
-                    cand,
-                    placedBars,
-                    gap,
-                  );
-                  return (
-                    win.maxFreeLeft + win.maxFreeRight >=
-                    MIN_REACHABLE_NECK_WIDTH
-                  );
-                })
+                    const h = Math.min(
+                      item.desiredHeight,
+                      interval.bot - interval.top,
+                    );
+                    const top = Math.min(
+                      interval.bot - h,
+                      Math.max(interval.top, anchorBand.top),
+                    );
+                    const cand: RibbonBand = { top, bot: top + h };
+                    const win = computeFreeNeckWindow(
+                      boundaryX,
+                      item.startX,
+                      item.endX,
+                      anchorBand,
+                      cand,
+                      placedBars,
+                      gap,
+                    );
+                    return (
+                      win.maxFreeLeft + win.maxFreeRight >=
+                      MIN_REACHABLE_NECK_WIDTH
+                    );
+                  })
                 : viableToday;
 
               chosen =
@@ -1340,7 +1363,12 @@ export function computeTrackRibbons({
               }
 
               if (
-                verifySegmentsCollisionFree(item, candidateSegs, placedBars, gap)
+                verifySegmentsCollisionFree(
+                  item,
+                  candidateSegs,
+                  placedBars,
+                  gap,
+                )
               ) {
                 segments = candidateSegs;
                 for (let idx = 0; idx < dayBands.length; idx += 1) {
@@ -1482,7 +1510,8 @@ export function computeTrackRibbons({
         const flatPlaced = placedBars
           .filter(
             (placed) =>
-              placed.segments.length === 1 && placed.segments[0]!.kind === "flat",
+              placed.segments.length === 1 &&
+              placed.segments[0]!.kind === "flat",
           )
           .sort((a, b) => {
             const hA = a.segments[0]!.bot0 - a.segments[0]!.top0;
@@ -1588,7 +1617,11 @@ export function computeTrackRibbons({
             if (maxShift > COORD_EPSILON) {
               for (const blocker of ceilingBlockers) {
                 const bSeg = blocker.segments[0]!;
-                applyFlatBand(blocker, bSeg.top0 - maxShift, bSeg.bot0 - maxShift);
+                applyFlatBand(
+                  blocker,
+                  bSeg.top0 - maxShift,
+                  bSeg.bot0 - maxShift,
+                );
               }
               ({ ceiling, floor, hasUpperBlocker, hasLowerBlocker } =
                 findVerticalBounds(placed));
@@ -1600,7 +1633,10 @@ export function computeTrackRibbons({
           const currentH = newBot - newTop;
 
           if (currentH < placed.item.desiredHeight - COORD_EPSILON) {
-            const targetH = Math.min(placed.item.desiredHeight, floor - ceiling);
+            const targetH = Math.min(
+              placed.item.desiredHeight,
+              floor - ceiling,
+            );
             const extra = targetH - currentH;
             if (extra > COORD_EPSILON) {
               if (bottomChainKeys.has(placed.item.key)) {
@@ -1706,9 +1742,7 @@ function buildRibbonFromSegments(
   const firstSeg = segments[0]!;
   const lastSeg = segments.at(-1)!;
   const topParts: string[] = [`M 0 ${ly(firstSeg.top0)}`];
-  const midParts: string[] = [
-    `M 0 ${ly((firstSeg.top0 + firstSeg.bot0) / 2)}`,
-  ];
+  const midParts: string[] = [`M 0 ${ly((firstSeg.top0 + firstSeg.bot0) / 2)}`];
 
   for (let i = 0; i < segments.length; i += 1) {
     const seg = segments[i]!;
