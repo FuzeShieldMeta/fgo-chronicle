@@ -113,6 +113,7 @@ export function regimeSlotHeight(
   activeLanes: number,
   options?: {
     flatMode?: boolean;
+    flatSlotHeight?: number;
     trackHeight?: number;
     gap?: number;
     padding?: number;
@@ -120,7 +121,7 @@ export function regimeSlotHeight(
 ): number {
   const flatMode = options?.flatMode ?? false;
   if (flatMode) {
-    return MOBILE_FLAT_SLOT_HEIGHT;
+    return options?.flatSlotHeight ?? MOBILE_FLAT_SLOT_HEIGHT;
   }
   const gap = options?.gap ?? RIBBON_LANE_GAP;
   const padding = options?.padding ?? RIBBON_TRACK_PADDING;
@@ -724,6 +725,7 @@ export function computeTrackRibbons({
   neckWidth = RIBBON_NECK_WIDTH,
   trackHeight: requestedTrackHeight,
   flatMode = false,
+  flatSlotHeight,
 }: {
   category: TimelineCategory;
   items: ReadonlyArray<{
@@ -742,6 +744,7 @@ export function computeTrackRibbons({
   neckWidth?: number;
   trackHeight?: number;
   flatMode?: boolean;
+  flatSlotHeight?: number;
 }): TrackRibbonLayout {
   const trackHeight = requestedTrackHeight ?? DEFAULT_TRACK_HEIGHT;
   const maxY = trackHeight - padding;
@@ -876,6 +879,7 @@ export function computeTrackRibbons({
       }
       const desiredHeight = regimeSlotHeight(category, peak, {
         flatMode,
+        flatSlotHeight,
         trackHeight,
         gap,
         padding,
@@ -898,7 +902,7 @@ export function computeTrackRibbons({
 
   if (flatMode) {
     for (const item of positioned) {
-      const h = MOBILE_FLAT_SLOT_HEIGHT;
+      const h = flatSlotHeight ?? MOBILE_FLAT_SLOT_HEIGHT;
       const top = laneTopAtHeight(item.lane, h, gap, padding);
       const seg: RibbonBandSegment = {
         kind: "flat",

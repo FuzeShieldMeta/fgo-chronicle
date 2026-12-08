@@ -2218,22 +2218,15 @@ a.timeline-tonal-button {
   font-weight: 700;
 }
 
-:root[data-theme="dark"]
-  .timeline-rail-servants[data-layout="grid"]
-  .timeline-rail-servants-more {
+:root[data-theme="dark"] .timeline-rail-servants[data-layout="grid"] .timeline-rail-servants-more {
   color: #f3d5b5;
 }
 
-.timeline-rail[data-tone="paid"]
-  .timeline-rail-servants[data-layout="grid"]
-  .timeline-rail-servants-more {
+.timeline-rail[data-tone="paid"] .timeline-rail-servants[data-layout="grid"] .timeline-rail-servants-more {
   color: #78350f;
 }
 
-:root[data-theme="dark"]
-  .timeline-rail[data-tone="paid"]
-  .timeline-rail-servants[data-layout="grid"]
-  .timeline-rail-servants-more {
+:root[data-theme="dark"] .timeline-rail[data-tone="paid"] .timeline-rail-servants[data-layout="grid"] .timeline-rail-servants-more {
   color: #fde68a;
 }
 
@@ -2762,6 +2755,11 @@ a.timeline-tonal-button {
   gap: 10px;
 }
 
+.timeline-rail .timeline-rail-name[data-stacked-grid="true"][data-stacked-single-row="true"],
+.timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"][data-stacked-single-row="true"] {
+  justify-content: center;
+}
+
 .timeline-rail .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="narrow"],
 .timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"][data-stacked-width="narrow"] {
   padding: 8px 6px;
@@ -2774,10 +2772,7 @@ a.timeline-tonal-button {
   gap: 6px;
 }
 
-.timeline-rail
-  .timeline-rail-name[data-stacked-width="compact"]
-  .timeline-rail-servants[data-layout="grid"]
-  .timeline-rail-servants-more {
+.timeline-rail .timeline-rail-name[data-stacked-width="compact"] .timeline-rail-servants[data-layout="grid"] .timeline-rail-servants-more {
   font-size: 10px;
   letter-spacing: -0.03em;
 }
@@ -2806,6 +2801,7 @@ a.timeline-tonal-button {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .timeline-ribbon-shape,
   .timeline-rail-artwork {
     transition: none;
@@ -6738,8 +6734,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-page {
-    padding: calc(var(--app-bar-height) + 6px) 8px
-      calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: calc(var(--app-bar-height) + 6px) 8px calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
   .timeline-page:has(.timeline-details-empty) {
@@ -6789,20 +6784,13 @@ a.timeline-pickup-servant-link:hover {
     --timeline-category-label-width: 80px;
     --timeline-min-income-row-height: 44px;
     --timeline-touch-rail-lane-height: 54px;
-    --timeline-event-min-height: calc(
-      max(3, var(--timeline-event-lanes)) * var(--timeline-touch-rail-lane-height)
-    );
-    --timeline-summon-min-height: calc(
-      max(3, var(--timeline-summon-lanes)) * var(--timeline-touch-rail-lane-height)
-    );
+    --timeline-event-min-height: calc(max(3, var(--timeline-event-lanes)) * var(--timeline-touch-rail-lane-height));
+    --timeline-summon-min-height: calc(max(3, var(--timeline-summon-lanes)) * var(--timeline-touch-rail-lane-height));
   }
 
   .timeline-scroll-frame {
     --timeline-start-width: 164px;
-    min-height: calc(
-      var(--timeline-date-axis-height) + var(--timeline-min-category-stack-height) +
-        var(--timeline-horizontal-scrollbar-height)
-    );
+    min-height: calc(var(--timeline-date-axis-height) + var(--timeline-min-category-stack-height) + var(--timeline-horizontal-scrollbar-height));
   }
 
   .timeline-start-inline-setup {
@@ -6857,12 +6845,12 @@ a.timeline-pickup-servant-link:hover {
     grid-template-rows: auto auto;
   }
 
-  .timeline-workspace > .timeline-scroll-frame {
+  .timeline-workspace>.timeline-scroll-frame {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .timeline-workspace > .timeline-details {
+  .timeline-workspace>.timeline-details {
     grid-column: 1;
     grid-row: 2;
   }
@@ -6951,9 +6939,7 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--app-bar-height) - 8px);
-    padding-bottom: calc(
-      var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px)
-    );
+    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
     border-radius: 12px 12px 0 0;
     box-shadow:
       0 8px 10px -5px rgb(0 0 0 / 20%),
@@ -6968,9 +6954,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-search-results {
-    padding-bottom: calc(
-      var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px)
-    );
+    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -6981,10 +6965,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-scroll-frame {
-    height: calc(
-      100dvh - var(--app-bar-height) - 52px - env(safe-area-inset-bottom, 0px) -
-        16px
-    );
+    height: calc(100dvh - var(--app-bar-height) - 52px - env(safe-area-inset-bottom, 0px) - 16px);
     min-height: 260px;
     overflow: hidden;
   }
@@ -7002,20 +6983,12 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-content-height)
-      var(--timeline-summon-content-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-content-height) var(--timeline-summon-content-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 
   .timeline-shell[data-stacking-mode="classic"] .timeline-ledger {
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-min-height)
-      var(--timeline-summon-min-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-min-height) var(--timeline-summon-min-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 
   .timeline-date-axis {
@@ -7084,7 +7057,7 @@ a.timeline-pickup-servant-link:hover {
     white-space: nowrap;
   }
 
-  .timeline-toolbar-action-label > span {
+  .timeline-toolbar-action-label>span {
     display: none;
   }
 
@@ -7150,8 +7123,7 @@ a.timeline-pickup-servant-link:hover {
   .timeline-page {
     height: auto;
     overflow: visible;
-    padding: calc(var(--app-bar-height) + 4px) 8px
-      calc(42px + env(safe-area-inset-bottom, 0px));
+    padding: calc(var(--app-bar-height) + 4px) 8px calc(42px + env(safe-area-inset-bottom, 0px));
   }
 
   .timeline-app-bar.timeline-header-merged {
@@ -7195,11 +7167,12 @@ a.timeline-pickup-servant-link:hover {
     grid-template-rows: auto auto;
   }
 
+  .timeline-shell {
+    --timeline-min-income-row-height: 34px;
+  }
+
   .timeline-scroll-frame {
-    height: calc(
-      100dvh - var(--app-bar-height) - 36px - env(safe-area-inset-bottom, 0px) -
-        8px
-    );
+    height: calc(100dvh - var(--app-bar-height) - 36px - env(safe-area-inset-bottom, 0px) - 8px);
     min-height: 290px;
     overflow: hidden;
   }
@@ -7217,11 +7190,7 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-content-height)
-      var(--timeline-summon-content-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-content-height) var(--timeline-summon-content-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 }
 
@@ -7234,8 +7203,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-page {
-    padding: calc(var(--app-bar-height) + 6px) 8px
-      calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: calc(var(--app-bar-height) + 6px) 8px calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
   .timeline-page:has(.timeline-details-empty) {
@@ -7285,20 +7253,13 @@ a.timeline-pickup-servant-link:hover {
     --timeline-category-label-width: 80px;
     --timeline-min-income-row-height: 44px;
     --timeline-touch-rail-lane-height: 54px;
-    --timeline-event-min-height: calc(
-      max(3, var(--timeline-event-lanes)) * var(--timeline-touch-rail-lane-height)
-    );
-    --timeline-summon-min-height: calc(
-      max(3, var(--timeline-summon-lanes)) * var(--timeline-touch-rail-lane-height)
-    );
+    --timeline-event-min-height: calc(max(3, var(--timeline-event-lanes)) * var(--timeline-touch-rail-lane-height));
+    --timeline-summon-min-height: calc(max(3, var(--timeline-summon-lanes)) * var(--timeline-touch-rail-lane-height));
   }
 
   .timeline-scroll-frame {
     --timeline-start-width: 164px;
-    min-height: calc(
-      var(--timeline-date-axis-height) + var(--timeline-min-category-stack-height) +
-        var(--timeline-horizontal-scrollbar-height)
-    );
+    min-height: calc(var(--timeline-date-axis-height) + var(--timeline-min-category-stack-height) + var(--timeline-horizontal-scrollbar-height));
   }
 
   .timeline-start-inline-setup {
@@ -7353,12 +7314,12 @@ a.timeline-pickup-servant-link:hover {
     grid-template-rows: auto auto;
   }
 
-  .timeline-workspace > .timeline-scroll-frame {
+  .timeline-workspace>.timeline-scroll-frame {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .timeline-workspace > .timeline-details {
+  .timeline-workspace>.timeline-details {
     grid-column: 1;
     grid-row: 2;
   }
@@ -7447,9 +7408,7 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--app-bar-height) - 8px);
-    padding-bottom: calc(
-      var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px)
-    );
+    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
     border-radius: 12px 12px 0 0;
     box-shadow:
       0 8px 10px -5px rgb(0 0 0 / 20%),
@@ -7464,9 +7423,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-search-results {
-    padding-bottom: calc(
-      var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px)
-    );
+    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -7477,10 +7434,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-scroll-frame {
-    height: calc(
-      100dvh - var(--app-bar-height) - 52px - env(safe-area-inset-bottom, 0px) -
-        16px
-    );
+    height: calc(100dvh - var(--app-bar-height) - 52px - env(safe-area-inset-bottom, 0px) - 16px);
     min-height: 260px;
     overflow: hidden;
   }
@@ -7498,20 +7452,12 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-content-height)
-      var(--timeline-summon-content-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-content-height) var(--timeline-summon-content-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 
   .timeline-shell[data-stacking-mode="classic"] .timeline-ledger {
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-min-height)
-      var(--timeline-summon-min-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-min-height) var(--timeline-summon-min-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 
   .timeline-date-axis {
@@ -7580,7 +7526,7 @@ a.timeline-pickup-servant-link:hover {
     white-space: nowrap;
   }
 
-  .timeline-toolbar-action-label > span {
+  .timeline-toolbar-action-label>span {
     display: none;
   }
 
@@ -7646,8 +7592,7 @@ a.timeline-pickup-servant-link:hover {
   .timeline-page {
     height: auto;
     overflow: visible;
-    padding: calc(var(--app-bar-height) + 4px) 8px
-      calc(42px + env(safe-area-inset-bottom, 0px));
+    padding: calc(var(--app-bar-height) + 4px) 8px calc(42px + env(safe-area-inset-bottom, 0px));
   }
 
   .timeline-app-bar.timeline-header-merged {
@@ -7691,11 +7636,12 @@ a.timeline-pickup-servant-link:hover {
     grid-template-rows: auto auto;
   }
 
+  .timeline-shell {
+    --timeline-min-income-row-height: 34px;
+  }
+
   .timeline-scroll-frame {
-    height: calc(
-      100dvh - var(--app-bar-height) - 36px - env(safe-area-inset-bottom, 0px) -
-        8px
-    );
+    height: calc(100dvh - var(--app-bar-height) - 36px - env(safe-area-inset-bottom, 0px) - 8px);
     min-height: 290px;
     overflow: hidden;
   }
@@ -7713,10 +7659,6 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     grid-template-rows:
-      var(--timeline-date-axis-height)
-      var(--timeline-event-content-height)
-      var(--timeline-summon-content-height)
-      var(--timeline-pull-track-height)
-      auto;
+      var(--timeline-date-axis-height) var(--timeline-event-content-height) var(--timeline-summon-content-height) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 }

@@ -208,6 +208,7 @@ const ClassicRail = memo(function ClassicRail({
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
   const [stackedGridMode, setStackedGridMode] =
     useState<StackedGridMode>("none");
+  const [stackedGridRows, setStackedGridRows] = useState(0);
   const labelTrackRef = useRef<HTMLSpanElement>(null);
   const labelTitleRef = useRef<HTMLSpanElement>(null);
   const candidateArtworkUrl = railArtworkUrl(entry, {
@@ -308,6 +309,11 @@ const ClassicRail = memo(function ClassicRail({
           className="timeline-rail-name"
           data-has-artwork={artworkUrl ? "true" : undefined}
           data-stacked-grid={stackedGridMode !== "none" ? "true" : undefined}
+          data-stacked-single-row={
+            stackedGridMode !== "none" && stackedGridRows === 1
+              ? "true"
+              : undefined
+          }
           data-stacked-width={
             stackedGridMode === "narrow" || stackedGridMode === "compact"
               ? stackedGridMode
@@ -368,6 +374,7 @@ const ClassicRail = memo(function ClassicRail({
               titleRef={labelTitleRef}
               allowStackedGrid
               onStackedGridModeChange={setStackedGridMode}
+              onStackedGridRowCountChange={setStackedGridRows}
             />
           ) : null}
         </span>
@@ -423,6 +430,7 @@ const Rail = memo(function Rail({
 }) {
   const railWidth = ribbon.width;
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const [stackedGridRows, setStackedGridRows] = useState(0);
   const headRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const labelTrackRef = useRef<HTMLSpanElement>(null);
@@ -680,6 +688,11 @@ const Rail = memo(function Rail({
               data-has-artwork={artworkUrl ? "true" : undefined}
               data-curved={ribbon.hasTransitions ? "true" : undefined}
               data-stacked-grid={stackedGridMode !== "none" ? "true" : undefined}
+              data-stacked-single-row={
+                stackedGridMode !== "none" && stackedGridRows === 1
+                  ? "true"
+                  : undefined
+              }
               data-stacked-width={
                 stackedGridMode === "narrow" || stackedGridMode === "compact"
                   ? stackedGridMode
@@ -749,6 +762,7 @@ const Rail = memo(function Rail({
                   trackRef={labelTrackRef}
                   titleRef={labelTitleRef}
                   allowStackedGrid={!ribbon.hasTransitions}
+                  onStackedGridRowCountChange={setStackedGridRows}
                 />
               ) : null}
             </span>

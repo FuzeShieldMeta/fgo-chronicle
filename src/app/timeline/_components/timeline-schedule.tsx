@@ -124,6 +124,7 @@ import {
   layoutSchedule,
 } from "~/app/timeline/_lib/schedule-layout";
 import {
+  ribbonLayout,
   timelineLayout,
   timelineSchedule,
 } from "~/app/timeline/_lib/timeline-layout-config";
@@ -155,6 +156,9 @@ const pullResources = [
   "SUMMON_TICKET",
   "SAINT_QUARTZ_FRAGMENT",
 ] as const;
+
+const mobileFlatMediaQuery = `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (pointer: coarse)`;
+const compactLandscapeMediaQuery = `(max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (max-width: ${timelineLayout.mobileLandscapeMaxWidth}px)`;
 
 const monthShortFormat = new Intl.DateTimeFormat("en-NZ", {
   month: "short",
@@ -379,18 +383,25 @@ function TimelineScheduleContent({
     month: calendar.today.slice(0, 7),
   });
   const [isMobileFlat, setIsMobileFlat] = useState(false);
+  const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const [trackHeights, setTrackHeights] = useState<{
     EVENT: number;
     SUMMONING_CAMPAIGN: number;
   }>({ EVENT: 0, SUMMONING_CAMPAIGN: 0 });
   useEffect(() => {
-    const media = window.matchMedia(
-      `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (pointer: coarse)`,
-    );
-    const update = () => setIsMobileFlat(media.matches);
+    const mobileMedia = window.matchMedia(mobileFlatMediaQuery);
+    const landscapeMedia = window.matchMedia(compactLandscapeMediaQuery);
+    const update = () => {
+      setIsMobileFlat(mobileMedia.matches);
+      setIsCompactLandscape(landscapeMedia.matches);
+    };
     update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    mobileMedia.addEventListener("change", update);
+    landscapeMedia.addEventListener("change", update);
+    return () => {
+      mobileMedia.removeEventListener("change", update);
+      landscapeMedia.removeEventListener("change", update);
+    };
   }, []);
   const scheduleRef = useRef<HTMLElement>(null);
   const scrollFrameRef = useRef<HTMLDivElement>(null);
@@ -913,6 +924,11 @@ function TimelineScheduleContent({
     const summonItems =
       view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
         ?.items ?? [];
+    const flatMode = isMobileFlat || isCompactLandscape;
+    const flatSlotHeight = isCompactLandscape
+      ? ribbonLayout.mobileLandscapeFlatSlotHeight
+      : undefined;
+    const gap = isCompactLandscape ? ribbonLayout.compactLaneGap : undefined;
     return {
       EVENT: computeTrackRibbons({
         category: "EVENT",
@@ -920,8 +936,10 @@ function TimelineScheduleContent({
         dayCount: view.days.length,
         dayWidth: timelineLayout.dayWidth,
         horizontalInset: timelineLayout.railHorizontalInset,
+        gap,
         trackHeight: trackHeights.EVENT > 0 ? trackHeights.EVENT : undefined,
-        flatMode: isMobileFlat,
+        flatMode,
+        flatSlotHeight,
       }),
       SUMMONING_CAMPAIGN: computeTrackRibbons({
         category: "SUMMONING_CAMPAIGN",
@@ -929,14 +947,23 @@ function TimelineScheduleContent({
         dayCount: view.days.length,
         dayWidth: timelineLayout.dayWidth,
         horizontalInset: timelineLayout.railHorizontalInset,
+        gap,
         trackHeight:
           trackHeights.SUMMONING_CAMPAIGN > 0
             ? trackHeights.SUMMONING_CAMPAIGN
             : undefined,
-        flatMode: isMobileFlat,
+        flatMode,
+        flatSlotHeight,
       }),
     };
-  }, [classicStacking, isMobileFlat, trackHeights, view.days.length, view.layouts]);
+  }, [
+    classicStacking,
+    isCompactLandscape,
+    isMobileFlat,
+    trackHeights,
+    view.days.length,
+    view.layouts,
+  ]);
 
   const viewportStart = Math.max(
     0,
@@ -1003,6 +1030,23 @@ function TimelineScheduleContent({
         : { chunkFirst, count, month },
     );
   }, []);
+  const didAutoScrollMobileRef = useRef(false);
+  useLayoutEffect(() => {
+    if (didAutoScrollMobileRef.current) return;
+    didAutoScrollMobileRef.current = true;
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    if (
+      !window.matchMedia(mobileFlatMediaQuery).matches &&
+      !window.matchMedia(compactLandscapeMediaQuery).matches
+    ) {
+      return;
+    }
+    scroll.scrollLeft =
+      ledgerRef.current?.offsetLeft ?? timelineLayout.mobileStartColumnWidth;
+    updateDayViewport();
+  }, [updateDayViewport]);
+
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
@@ -1459,7 +1503,11 @@ function TimelineScheduleContent({
   }, [selectedDay]);
 
   const scrollToDay = useCallback(
-    (day: string, centre = false) => {
+    (
+      day: string,
+      centre = false,
+      options?: { includeStartingColumn?: boolean },
+    ) => {
       const scroll = scrollRef.current;
       if (!scroll) return;
       const index = calendarDayDistance(calendar.today, day);
@@ -1473,9 +1521,14 @@ function TimelineScheduleContent({
       const centreOffset = centre
         ? (scroll.clientWidth - timelineLayout.dayWidth) / 2
         : 0;
+      const isMobileViewport =
+        window.matchMedia(mobileFlatMediaQuery).matches ||
+        window.matchMedia(compactLandscapeMediaQuery).matches;
       const left =
         index <= 0
-          ? 0
+          ? options?.includeStartingColumn || !isMobileViewport
+            ? 0
+            : startOffset
           : startOffset + index * timelineLayout.dayWidth - centreOffset;
       const instant =
         distanceDays > timelineLayout.instantScrollDistanceDays ||
@@ -1490,7 +1543,7 @@ function TimelineScheduleContent({
     [calendar.today, updateDayViewport],
   );
 
-  function returnToToday() {
+  function returnToToday(options?: { includeStartingColumn?: boolean }) {
     entryNavigationRef.current?.abort();
     const scroll = scrollRef.current;
     const startOffset =
@@ -1508,7 +1561,7 @@ function TimelineScheduleContent({
       behavior: instant ? "auto" : "smooth",
       block: "start",
     });
-    scrollToDay(calendar.today);
+    scrollToDay(calendar.today, false, options);
   }
 
   useLayoutEffect(() => {
@@ -2052,7 +2105,7 @@ function TimelineScheduleContent({
     } catch {
       // ignore sessionStorage failure
     }
-    returnToToday();
+    returnToToday({ includeStartingColumn: true });
     requestAnimationFrame(() =>
       scrollRef.current
         ?.querySelector<HTMLInputElement>(".timeline-start-resource input")

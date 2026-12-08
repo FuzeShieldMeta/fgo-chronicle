@@ -3,6 +3,7 @@ import { DEFAULT_VISIBLE_LANES } from "~/app/timeline/_lib/schedule-layout";
 export const timelineLayout = {
   dayWidth: 64,
   startColumnWidth: 206,
+  mobileStartColumnWidth: 164,
   dayOverscan: 14,
   viewportChunkDays: 12,
   railOverscanDays: 10,
@@ -26,6 +27,7 @@ export const timelineLayout = {
   shortViewportHeightThreshold: 800,
   mobileViewportWidthThreshold: 768,
   mobileLandscapeHeightThreshold: 500,
+  mobileLandscapeMaxWidth: 960,
   mobileDetailsBreakpointWidth: 900,
   minimumEventArtworkRailWidth: 120,
   eventBannerIntrinsicWidth: 456,
@@ -77,6 +79,7 @@ export const ribbonLayout = {
   maxNeckSlope: 0.35,
   absoluteMinSlotHeight: 14,
   mobileFlatSlotHeight: 36,
+  mobileLandscapeFlatSlotHeight: 30,
   defaultTrackHeight: 240,
 } as const;
 

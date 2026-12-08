@@ -107,6 +107,7 @@ export function RailServantThumbnails({
   allowStackedGrid = true,
   onStackedGridChange,
   onStackedGridModeChange,
+  onStackedGridRowCountChange,
 }: {
   servants: readonly FeaturedServant[];
   trackRef: RefObject<HTMLSpanElement | null>;
@@ -114,12 +115,15 @@ export function RailServantThumbnails({
   allowStackedGrid?: boolean;
   onStackedGridChange?: (stacked: boolean) => void;
   onStackedGridModeChange?: (mode: StackedGridMode) => void;
+  onStackedGridRowCountChange?: (rows: number) => void;
 }) {
   const sorted = useMemo(() => sortFeaturedServants(servants), [servants]);
   const onStackedGridChangeRef = useRef(onStackedGridChange);
   onStackedGridChangeRef.current = onStackedGridChange;
   const onStackedGridModeChangeRef = useRef(onStackedGridModeChange);
   onStackedGridModeChangeRef.current = onStackedGridModeChange;
+  const onStackedGridRowCountChangeRef = useRef(onStackedGridRowCountChange);
+  onStackedGridRowCountChangeRef.current = onStackedGridRowCountChange;
   const [space, setSpace] = useState<{
     count: number;
     overflowCount: number;
@@ -146,6 +150,7 @@ export function RailServantThumbnails({
     const rail = track.closest(".timeline-rail") ?? track;
     let activated = false;
     let lastMode: StackedGridMode | null = null;
+    let lastRows: number | null = null;
 
     const measure = () => {
       if (!activated) return;
@@ -218,6 +223,10 @@ export function RailServantThumbnails({
           minSize: timelineLayout.servantThumbnailMinimumSize,
           gap: timelineLayout.servantGridGap,
         });
+        if (lastRows !== fit.rows) {
+          lastRows = fit.rows;
+          onStackedGridRowCountChangeRef.current?.(fit.rows);
+        }
         setSpace((previous) => {
           const fittedSize =
             fit.visibleCount > 0 || fit.overflowCount > 0
@@ -241,6 +250,11 @@ export function RailServantThumbnails({
             };
         });
         return;
+      }
+
+      if (lastRows !== 0) {
+        lastRows = 0;
+        onStackedGridRowCountChangeRef.current?.(0);
       }
 
       const availableHeight =
