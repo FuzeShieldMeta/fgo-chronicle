@@ -1,8 +1,12 @@
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import superjson from "superjson";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createTRPCRouter, publicProcedure } from "./trpc";
+import {
+  createTRPCRouter,
+  publicProcedure,
+  SLOW_TRPC_THRESHOLD_MS,
+} from "./trpc";
 import { db } from "~/server/db";
 
 function validationEndpoint() {
@@ -67,4 +71,52 @@ it("allows valid input through the same HTTP validation boundary", async () => {
   expect(response.status).toBe(200);
   expect(body).toMatchObject({ result: { data: { json: { saved: true } } } });
   expect(endpoint.save).toHaveBeenCalledOnce();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it("does not log fast procedures via console.log or console.warn outside dev", async () => {
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const nowSpy = vi.spyOn(Date, "now");
+  nowSpy.mockReturnValueOnce(1_000).mockReturnValueOnce(1_050);
+
+  const router = createTRPCRouter({
+    ping: publicProcedure.query(() => "pong"),
+  });
+  const caller = router.createCaller({
+    db,
+    session: null,
+    headers: new Headers(),
+  });
+
+  expect(await caller.ping()).toBe("pong");
+  expect(logSpy).not.toHaveBeenCalled();
+  expect(warnSpy).not.toHaveBeenCalled();
+});
+
+it("warns via console.warn when a procedure exceeds the slow threshold", async () => {
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const nowSpy = vi.spyOn(Date, "now");
+  nowSpy
+    .mockReturnValueOnce(1_000)
+    .mockReturnValueOnce(1_000 + SLOW_TRPC_THRESHOLD_MS);
+
+  const router = createTRPCRouter({
+    slowQuery: publicProcedure.query(() => "ok"),
+  });
+  const caller = router.createCaller({
+    db,
+    session: null,
+    headers: new Headers(),
+  });
+
+  expect(await caller.slowQuery()).toBe("ok");
+  expect(logSpy).not.toHaveBeenCalled();
+  expect(warnSpy).toHaveBeenCalledWith(
+    `[TRPC] slow procedure slowQuery (${SLOW_TRPC_THRESHOLD_MS}ms)`,
+  );
 });

@@ -4,7 +4,14 @@ import { type Metadata, type Viewport } from "next";
 import { Geist, Roboto } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
-import { siteUrl } from "~/app/_lib/site";
+import {
+  siteDescription,
+  siteName,
+  siteThemeColorDark,
+  siteThemeColorLight,
+  siteTitle,
+  siteUrl,
+} from "~/app/_lib/site";
 import { appearanceBootstrap } from "~/app/_lib/appearance";
 import { AppearanceProvider } from "~/app/_components/appearance-control";
 import { TRPCReactProvider } from "~/trpc/react";
@@ -13,27 +20,29 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: siteThemeColorLight },
+    { media: "(prefers-color-scheme: dark)", color: siteThemeColorDark },
+  ],
 };
 
 export const metadata: Metadata = {
-  applicationName: "FGO Chronicle",
+  applicationName: siteName,
   metadataBase: siteUrl,
   title: {
-    default: "FGO Chronicle - Global Banner Schedule & SQ Planner",
-    template: "%s | FGO Chronicle",
+    default: siteTitle,
+    template: `%s | ${siteName}`,
   },
-  description:
-    "2-year Fate/Grand Order Global banner schedule, Saint Quartz and Summon Ticket forecast, summon budgeting, and 330-pull pity odds.",
+  description: siteDescription,
   alternates: {
     canonical: "/",
   },
   openGraph: {
     type: "website",
     url: "/",
-    siteName: "FGO Chronicle",
-    title: "FGO Chronicle - Global Banner Schedule & SQ Planner",
-    description:
-      "Track 2 years of FGO Global banners, forecast Saint Quartz and Summon Tickets, and plan for 330-pull pity.",
+    siteName,
+    title: siteTitle,
+    description: siteDescription,
     images: [
       {
         url: "/og-image.png",
@@ -54,6 +63,18 @@ export const metadata: Metadata = {
         url: "/chronicle-mark.svg",
         type: "image/svg+xml",
         sizes: "any",
+      },
+      {
+        url: "/icons/icon-192.png",
+        type: "image/png",
+        sizes: "192x192",
+      },
+    ],
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
       },
     ],
     shortcut: "/chronicle-mark.svg",

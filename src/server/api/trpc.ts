@@ -91,10 +91,13 @@ export const createTRPCRouter = t.router;
  * You can remove this if you don't like it, but it can help catch unwanted waterfalls by simulating
  * network latency that would occur in production but not in local development.
  */
+export const SLOW_TRPC_THRESHOLD_MS = 500;
+
 const timingMiddleware = t.middleware(async ({ next, path }) => {
   const start = Date.now();
+  const isDevNonTest = t._config.isDev && process.env.NODE_ENV !== "test";
 
-  if (t._config.isDev && process.env.NODE_ENV !== "test") {
+  if (isDevNonTest) {
     // artificial delay in dev
     const waitMs = Math.floor(Math.random() * 400) + 100;
     await new Promise((resolve) => setTimeout(resolve, waitMs));
@@ -102,8 +105,12 @@ const timingMiddleware = t.middleware(async ({ next, path }) => {
 
   const result = await next();
 
-  const end = Date.now();
-  console.log(`[TRPC] ${path} took ${end - start}ms to execute`);
+  const durationMs = Date.now() - start;
+  if (isDevNonTest) {
+    console.log(`[TRPC] ${path} took ${durationMs}ms to execute`);
+  } else if (durationMs >= SLOW_TRPC_THRESHOLD_MS) {
+    console.warn(`[TRPC] slow procedure ${path} (${durationMs}ms)`);
+  }
 
   return result;
 });
