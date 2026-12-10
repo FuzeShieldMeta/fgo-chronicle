@@ -22,6 +22,41 @@ for (const vp of viewports) {
   });
 }
 
+test("initial load has zero uncaught page errors and zero CSP violations", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  const cspViolations: string[] = [];
+
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.addInitScript(() => {
+    window.addEventListener("securitypolicyviolation", (event) => {
+      (
+        window as unknown as { __cspViolations?: string[] }
+      ).__cspViolations?.push(
+        `${event.violatedDirective}: ${event.blockedURI}`,
+      );
+    });
+    (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+  });
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const recordedCsp = await page.evaluate(
+    () =>
+      (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+      [],
+  );
+  cspViolations.push(...recordedCsp);
+
+  expect(pageErrors).toEqual([]);
+  expect(cspViolations).toEqual([]);
+});
+
 test("expanded Resources rows meet >= 32px height invariant on desktop", async ({
   page,
 }) => {

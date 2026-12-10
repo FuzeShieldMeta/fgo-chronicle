@@ -7,6 +7,7 @@
   "scripts": {
     "build": "next build",
     "check": "eslint . && tsc --noEmit",
+    "ci:local": "npm run format:check && npm run check && npm run test:coverage && TZ=America/Los_Angeles npm test && TZ=Pacific/Auckland npm test && npm run build",
     "curator:access": "node --env-file=.env scripts/curator-access.mjs",
     "data:sync": "node --import tsx --env-file=.env scripts/sync-event-schedule.mjs --with-banners",
     "data:import-events": "node --env-file=.env scripts/import-events.mjs",
@@ -25,6 +26,7 @@
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "db:import-events": "node --env-file=.env scripts/import-event-data.mjs",
+    "db:seed-e2e": "node scripts/seed-e2e-timeline.mjs",
     "db:seed-event-example": "node scripts/import-event-data.mjs data/timeline-events.example.json",
     "dev": "next dev --turbo",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",

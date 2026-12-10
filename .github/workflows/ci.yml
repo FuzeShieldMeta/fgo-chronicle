@@ -127,3 +127,88 @@ jobs:
         env:
           CURATOR_QA_DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
         run: npm run test:integration
+
+  e2e-layout:
+    name: Playwright Layout & A11y Smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: curator-test-only
+          POSTGRES_DB: fgo_curator_qa
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Create API roles in disposable database
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: |
+          npx prisma db execute --stdin --url "$DATABASE_URL" <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          SQL
+
+      - name: Deploy Prisma migrations to fresh database
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: npx prisma migrate deploy
+
+      - name: Seed deterministic upcoming timeline data
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+        run: npm run db:seed-e2e
+
+      - name: Build Next.js application
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+          AUTH_SECRET: ci-e2e-test-secret-placeholder-32ch
+          AUTH_GOOGLE_ID: ci-test-google-id
+          AUTH_GOOGLE_SECRET: ci-test-google-secret
+          SITE_URL: http://127.0.0.1:3000
+        run: npm run build
+
+      - name: Run Playwright layout and accessibility smoke tests
+        env:
+          DATABASE_URL: postgresql://postgres:curator-test-only@127.0.0.1:55433/fgo_curator_qa
+          AUTH_SECRET: ci-e2e-test-secret-placeholder-32ch
+          AUTH_GOOGLE_ID: ci-test-google-id
+          AUTH_GOOGLE_SECRET: ci-test-google-secret
+          SITE_URL: http://127.0.0.1:3000
+        run: npm run test:e2e
+
+      - name: Upload Playwright failure artefacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
