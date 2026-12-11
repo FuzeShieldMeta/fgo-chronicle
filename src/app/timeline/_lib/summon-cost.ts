@@ -27,6 +27,24 @@ export function forecastPullBudget(
   };
 }
 
+export function formatMultiSingleBreakdown(
+  multis: number,
+  singles: number,
+): string {
+  const parts: string[] = [];
+  if (multis > 0) {
+    parts.push(
+      `${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"}`,
+    );
+  }
+  if (singles > 0) {
+    parts.push(
+      `${singles.toLocaleString("en-NZ")} ${singles === 1 ? "single" : "singles"}`,
+    );
+  }
+  return parts.length > 0 ? parts.join(", ") : "0 pulls";
+}
+
 export function standardSsrOdds(
   pulls: number,
   rate = standardSoloSsrRate,

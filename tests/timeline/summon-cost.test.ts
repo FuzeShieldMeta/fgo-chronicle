@@ -5,6 +5,7 @@ import {
   calculateAvailablePulls,
   calculateSummonCost,
   forecastPullBudget,
+  formatMultiSingleBreakdown,
   parseSummonSpendInput,
   standardSsrOdds,
   summonPityThreshold,
@@ -232,5 +233,15 @@ describe("forecastPullBudget, standardSsrOdds and calculateAvailablePulls", () =
         startingBonusCount: 0,
       }),
     ).toThrow(RangeError);
+  });
+
+  it("formats multi and single breakdowns without zero units", () => {
+    expect(formatMultiSingleBreakdown(1, 0)).toBe("1 multi");
+    expect(formatMultiSingleBreakdown(2, 0)).toBe("2 multis");
+    expect(formatMultiSingleBreakdown(0, 1)).toBe("1 single");
+    expect(formatMultiSingleBreakdown(0, 4)).toBe("4 singles");
+    expect(formatMultiSingleBreakdown(2, 4)).toBe("2 multis, 4 singles");
+    expect(formatMultiSingleBreakdown(1, 1)).toBe("1 multi, 1 single");
+    expect(formatMultiSingleBreakdown(0, 0)).toBe("0 pulls");
   });
 });
