@@ -55,11 +55,18 @@ export function servantMatchesRosterFilters(
   );
 }
 
+export function atlasAcademyServantUrl(
+  id: number,
+  atlasNaAvailable?: boolean | null,
+): string {
+  const region = atlasNaAvailable ? "NA" : "JP";
+  return `https://apps.atlasacademy.io/db/${region}/servant/${id}`;
+}
+
 export function servantAtlasUrl(
   servant: Pick<FeaturedServant, "id" | "atlasNaAvailable">,
 ) {
-  const region = servant.atlasNaAvailable === true ? "NA" : "JP";
-  return `https://apps.atlasacademy.io/db/${region}/servant/${servant.id}/skill-1`;
+  return `${atlasAcademyServantUrl(servant.id, servant.atlasNaAvailable)}/skill-1`;
 }
 
 export function sortFeaturedServants<T extends FeaturedServant>(
