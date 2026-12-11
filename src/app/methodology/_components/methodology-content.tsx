@@ -1,3 +1,29 @@
+import type { FaqItem } from "~/app/_lib/json-ld";
+
+export const methodologyFaqItems: readonly FaqItem[] = [
+  {
+    question: "How are FGO Global (NA) schedule dates estimated?",
+    answer:
+      "Most estimated dates are the Japanese release date plus two years. If a source already gives a Global estimate, we use that date without adding another two years.",
+  },
+  {
+    question:
+      "What is the difference between Official, Curated, and Projected dates?",
+    answer:
+      "Official dates come from Global release announcements. Curated dates are entered or adjusted by a curator to match NA pacing, and Projected dates are estimated from the Japanese schedule (+2 years).",
+  },
+  {
+    question: "How does 330-pull pity work in the calculator?",
+    answer:
+      "Each 30 Saint Quartz multi-summon gives 11 rolls (10 plus 1 bonus), and every 10 single rolls also give 1 bonus roll. Hitting 330 rolls (900 SQ with no tickets) guarantees the rate-up 5-star Servant.",
+  },
+  {
+    question: "Which resources are included in the forecast?",
+    answer:
+      "The forecast tracks Saint Quartz, fragments (7 fragments convert to 1 Saint Quartz when enabled), Summon Tickets, Holy Grails, and Crystallised Lores from events, logins, weekly Master Missions, monthly Mana Prism tickets, and story chapters. Paid-only banners are left out of your Free SQ balance.",
+  },
+];
+
 export function MethodologyContent({
   headingLevel = 2,
 }: {

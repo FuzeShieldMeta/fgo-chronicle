@@ -4,6 +4,7 @@ import { type Metadata, type Viewport } from "next";
 import { Geist, Roboto } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
+import { buildWebApplicationJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import {
   siteDescription,
   siteName,
@@ -103,6 +104,18 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serialiseJsonLd(
+              buildWebApplicationJsonLd({
+                name: siteName,
+                url: siteUrl.toString(),
+                description: siteDescription,
+              }),
+            ),
+          }}
+        />
       </head>
       <body>
         <AppearanceProvider>

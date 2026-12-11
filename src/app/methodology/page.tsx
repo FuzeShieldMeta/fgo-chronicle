@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MethodologyContent } from "./_components/methodology-content";
+import { buildFaqPageJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
+import {
+  MethodologyContent,
+  methodologyFaqItems,
+} from "./_components/methodology-content";
 
 export const metadata: Metadata = {
   title: "How the forecast works",
@@ -35,8 +39,27 @@ export default function MethodologyPage() {
       </header>
 
       <article className="content-main">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serialiseJsonLd(buildFaqPageJsonLd(methodologyFaqItems)),
+          }}
+        />
         <h1>How the forecast works</h1>
         <MethodologyContent />
+        <section>
+          <h2>Frequently asked questions</h2>
+          <dl>
+            {methodologyFaqItems.map((item) => (
+              <div key={item.question}>
+                <dt>
+                  <strong>{item.question}</strong>
+                </dt>
+                <dd>{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </article>
     </main>
   );
