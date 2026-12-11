@@ -201,6 +201,7 @@ jobs:
           AUTH_SECRET: ci-e2e-test-secret-placeholder-32ch
           AUTH_GOOGLE_ID: ci-test-google-id
           AUTH_GOOGLE_SECRET: ci-test-google-secret
+          AUTH_TRUST_HOST: "true"
           SITE_URL: http://127.0.0.1:3000
         run: npm run test:e2e
 

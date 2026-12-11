@@ -98,6 +98,9 @@ const roboto = localFont({
   variable: "--font-roboto",
 });
 
+const zodJitlessBootstrap =
+  "(globalThis.__zod_globalConfig=globalThis.__zod_globalConfig||{}).jitless=true;";
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -108,6 +111,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: zodJitlessBootstrap }} />
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
         <script
           type="application/ld+json"

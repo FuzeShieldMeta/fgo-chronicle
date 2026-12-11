@@ -73,13 +73,18 @@ test("expanded Resources rows meet >= 32px height invariant on desktop", async (
     }
   }
 
-  for (const label of ["Saint Quartz", "Summon Tickets", "SQ Fragments"]) {
-    const row = page.getByText(label, { exact: false }).first();
-    if ((await row.count()) > 0 && (await row.isVisible())) {
-      const box = await row.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(32);
-    }
+  for (const resource of [
+    "SAINT_QUARTZ",
+    "SUMMON_TICKET",
+    "SAINT_QUARTZ_FRAGMENT",
+  ]) {
+    const row = page
+      .locator(`.timeline-income-row[data-resource="${resource}"]`)
+      .first();
+    await expect(row).toBeVisible();
+    const box = await row.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(32);
   }
 });
 
@@ -163,4 +168,28 @@ test("detail sheet open/close restores scrollability and passes WCAG 2A/2AA axe 
       await closeBtn.click();
     }
   }
+});
+
+test("desktop mouse drag-to-pan scrolls horizontally without opening details on release", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const scroller = page.locator(".timeline-scroll").first();
+  const box = await scroller.boundingBox();
+  expect(box).not.toBeNull();
+
+  const beforeScroll = await scroller.evaluate((el) => el.scrollLeft);
+  const startX = box!.x + box!.width * 0.6;
+  const startY = box!.y + box!.height * 0.4;
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 180, startY, { steps: 8 });
+  await page.mouse.up();
+
+  const afterScroll = await scroller.evaluate((el) => el.scrollLeft);
+  expect(afterScroll).toBeGreaterThan(beforeScroll);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
