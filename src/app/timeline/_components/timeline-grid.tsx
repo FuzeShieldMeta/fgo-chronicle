@@ -1313,15 +1313,30 @@ export function TimelineGrid({
     pointerId: number;
     x: number;
     left: number;
+    moved: boolean;
     frame: number | null;
     targetLeft: number;
   } | null>(null);
   const stopPan = (element: HTMLDivElement) => {
+    const moved = pan.current?.moved === true;
     if (pan.current?.frame !== null && pan.current?.frame !== undefined) {
       cancelAnimationFrame(pan.current.frame);
     }
     pan.current = null;
     delete element.dataset.panning;
+    if (moved) {
+      const suppressClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+      };
+      window.addEventListener("click", suppressClick, {
+        capture: true,
+        once: true,
+      });
+      requestAnimationFrame(() => {
+        window.removeEventListener("click", suppressClick, { capture: true });
+      });
+    }
   };
 
   return (
@@ -1342,7 +1357,7 @@ export function TimelineGrid({
             !(event.target instanceof Element) ||
             !event.target.closest(".timeline-ledger") ||
             event.target.closest(
-              "button, a, input, select, summary, .timeline-start-cell",
+              "a, input, select, textarea, [contenteditable], summary, .timeline-start-cell",
             ) ||
             event.clientY >=
               event.currentTarget.getBoundingClientRect().top +
@@ -1353,6 +1368,7 @@ export function TimelineGrid({
             pointerId: event.pointerId,
             x: event.clientX,
             left: event.currentTarget.scrollLeft,
+            moved: false,
             frame: null,
             targetLeft: event.currentTarget.scrollLeft,
           };
@@ -1363,8 +1379,9 @@ export function TimelineGrid({
             return;
           const distance = drag.x - event.clientX;
           const scroll = event.currentTarget;
-          if (!scroll.hasPointerCapture(event.pointerId)) {
-            if (Math.abs(distance) < 4) return;
+          if (!drag.moved) {
+            if (Math.abs(distance) <= 6) return;
+            drag.moved = true;
             scroll.setPointerCapture(event.pointerId);
             scroll.dataset.panning = "true";
           }
