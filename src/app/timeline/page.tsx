@@ -1,49 +1,26 @@
-import storyChapters from "~/data/story-chapters.json";
-import { TimelineClientShell } from "~/app/timeline/_components/timeline-client-shell";
-import { timelineWindows } from "~/app/timeline/_lib/progressive-timeline";
-import {
-  getCachedTimelineStories,
-  getCachedTimelineWindow,
-} from "~/server/api/routers/timeline";
+import { redirect } from "next/navigation";
 
-export const revalidate = 300;
+type TimelineSearchParams = Record<string, string | string[] | undefined>;
 
-export default async function TimelinePage() {
-  const now = new Date();
-  const scheduleStartDay = now.toISOString().slice(0, 10);
-  const windows = timelineWindows(scheduleStartDay);
-  const firstWindow = windows[0]!;
-  const scheduleEndDay = windows.at(-1)!.throughDay;
+function buildRedirectTarget(searchParams: TimelineSearchParams): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        query.append(key, item);
+      }
+    } else if (typeof value === "string") {
+      query.append(key, value);
+    }
+  }
+  const serialised = query.toString();
+  return serialised.length > 0 ? `/?${serialised}` : "/";
+}
 
-  const fallbackWindow: Awaited<ReturnType<typeof getCachedTimelineWindow>> = {
-    ...firstWindow,
-    entries: [],
-    incomeContributions: [],
-  };
-
-  const [initialWindow, stories] = await Promise.all([
-    getCachedTimelineWindow({ scheduleStartDay, index: 0 }).catch((error) => {
-      if (process.env.SKIP_ENV_VALIDATION === "1") return fallbackWindow;
-      throw error;
-    }),
-    getCachedTimelineStories().catch((error) => {
-      if (process.env.SKIP_ENV_VALIDATION === "1") return storyChapters;
-      throw error;
-    }),
-  ]);
-
-  const initialCalendar = {
-    today: scheduleStartDay,
-    timeZone: "UTC",
-  };
-
-  return (
-    <TimelineClientShell
-      stories={stories}
-      initialWindow={initialWindow}
-      scheduleStartDay={scheduleStartDay}
-      scheduleEndDay={scheduleEndDay}
-      initialCalendar={initialCalendar}
-    />
-  );
+export default async function TimelineRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<TimelineSearchParams>;
+}) {
+  redirect(buildRedirectTarget(await searchParams));
 }

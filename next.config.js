@@ -39,6 +39,10 @@ const securityHeaders = [
 const config = {
   poweredByHeader: false,
   outputFileTracingRoot: process.cwd(),
+  experimental: {
+    staticGenerationMaxConcurrency: 1,
+    cpus: 1,
+  },
   async headers() {
     return [
       {
