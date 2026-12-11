@@ -239,3 +239,59 @@ it("uses the English roster for projected JP labels, including unknown rarity", 
     publicBannerLabel(source, [{ name: "ベディヴィエール", rarity: 3 }]),
   ).toBe(source.name);
 });
+
+it("shifts projected JP years, preserves English prefixes, and translates Grand Duel templates in publicBannerLabel", () => {
+  const base = {
+    status: "PROJECTED",
+    sourceRegion: "JP_PROJECTED",
+    sourceUrl: "https://news.fate-go.jp/2025/aoko_pu/",
+    startsAt: new Date("2027-01-04T00:00:00Z"),
+    sourceStartsAt: new Date("2025-01-01T00:00:00Z"),
+  };
+  const aokoRoster = [
+    { name: "Mysterious Heroine XX", rarity: 4 },
+    { name: "Aozaki Aoko", rarity: 5 },
+  ];
+
+  expect(
+    publicBannerLabel(
+      { ...base, name: "New Year Campaign 2025: Aozaki Aoko" },
+      aokoRoster,
+    ),
+  ).toBe("New Year Campaign 2027: Aozaki Aoko");
+
+  expect(
+    publicBannerLabel(
+      {
+        ...base,
+        name: "Foreigner Weekly Summoning Campaign: 蒼崎青子 / 謎のヒロインXX",
+      },
+      aokoRoster,
+    ),
+  ).toBe(
+    "Foreigner Weekly Summoning Campaign: Aozaki Aoko / Mysterious Heroine XX",
+  );
+
+  expect(
+    publicBannerLabel(
+      {
+        ...base,
+        name: "【追記・更新】【期間限定】『「冠位戴冠戦：Extra」ピックアップ召喚』！: 蒼崎青子 / 謎のヒロインXX",
+      },
+      aokoRoster,
+    ),
+  ).toBe(
+    "Grand Duel: Extra Pickup Summon: Aozaki Aoko / Mysterious Heroine XX",
+  );
+
+  expect(
+    publicBannerLabel(
+      {
+        ...base,
+        name: "期間限定ピックアップ召喚",
+        campaignName: "New Year Campaign 2025",
+      },
+      aokoRoster,
+    ),
+  ).toBe("New Year Campaign 2027: Aozaki Aoko / Mysterious Heroine XX");
+});

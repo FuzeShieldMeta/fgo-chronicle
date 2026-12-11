@@ -133,23 +133,73 @@ export function publicBannerLabel(
     sourceUrl: string | null;
     startsAt?: Date;
     sourceStartsAt?: Date | null;
+    campaignName?: string | null;
   },
   servants: readonly { name: string; rarity: number | null }[],
 ) {
+  if (!japaneseScript.test(banner.name)) {
+    return projectedScheduleTitle(banner.name, banner);
+  }
   if (
     banner.status !== "PROJECTED" ||
-    banner.sourceRegion !== "JP_PROJECTED" ||
-    !banner.sourceUrl ||
-    !isJpBannerPickupUrl(banner.sourceUrl) ||
-    !japaneseScript.test(banner.name) ||
-    !servants.length ||
-    !servants.every(({ name }) => usesEnglishLabel(name))
-  )
+    !["JP", "JP_PROJECTED"].includes(banner.sourceRegion)
+  ) {
     return projectedScheduleTitle(banner.name, banner);
-  return [...servants]
-    .sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0))
-    .map(({ name }) => name)
-    .join(" / ");
+  }
+
+  const hasEnglishServants =
+    servants.length > 0 && servants.every(({ name }) => usesEnglishLabel(name));
+  const englishServantList = hasEnglishServants
+    ? [...servants]
+        .sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0))
+        .map(({ name }) => name)
+        .join(" / ")
+    : "";
+
+  const colonIndex = banner.name.search(/[:：]/u);
+  if (colonIndex > 0) {
+    const prefix = banner.name.slice(0, colonIndex).trim();
+    const suffix = banner.name.slice(colonIndex + 1).trim();
+    if (
+      prefix &&
+      !japaneseScript.test(prefix) &&
+      japaneseScript.test(suffix) &&
+      englishServantList
+    ) {
+      return `${projectedScheduleTitle(prefix, banner)}: ${englishServantList}`;
+    }
+  }
+
+  const campaignName = banner.campaignName?.trim();
+  if (campaignName && !japaneseScript.test(campaignName)) {
+    const shiftedCampaign = projectedScheduleTitle(campaignName, banner);
+    return englishServantList
+      ? `${shiftedCampaign}: ${englishServantList}`
+      : shiftedCampaign;
+  }
+
+  const cleanedTitle = banner.name
+    .replace(/^(?:【[^】]+】\s*)+/u, "")
+    .replace(/[『』「」！!]/gu, "")
+    .trim();
+  const grandDuelMatch =
+    /冠位戴冠戦[:：]\s*([A-Za-z0-9\s]+).*?ピックアップ召喚/u.exec(cleanedTitle);
+  if (grandDuelMatch?.[1]) {
+    const grandDuelTitle = `Grand Duel: ${grandDuelMatch[1].trim()} Pickup Summon`;
+    return englishServantList
+      ? `${grandDuelTitle}: ${englishServantList}`
+      : grandDuelTitle;
+  }
+
+  if (
+    englishServantList &&
+    banner.sourceUrl &&
+    isJpBannerPickupUrl(banner.sourceUrl)
+  ) {
+    return englishServantList;
+  }
+
+  return projectedScheduleTitle(banner.name, banner);
 }
 
 export function numberedBannerSeries(banner: {
