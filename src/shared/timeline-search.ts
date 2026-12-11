@@ -1,4 +1,4 @@
-import type { BannerFormat } from "./banner-format";
+import { isPaidBannerFormat, type BannerFormat } from "./banner-format";
 import { servantClassLabel } from "./servant-class.mjs";
 import { servantSearchAliases } from "./servant-search-aliases";
 
@@ -33,6 +33,8 @@ export type TimelineSearchEntry = {
     id: number;
     name: string;
     className: string;
+    rarity?: number | null;
+    atlasNaAvailable?: boolean | null;
     thumbnailUrl?: string | null;
   }[];
 };
@@ -92,6 +94,22 @@ export function servantMatchesSearch(servant: SearchServant, query: string) {
   );
 }
 
+export function servantSearchQuery(servant: {
+  name: string;
+  className?: string | null;
+}): string {
+  const classLabel = servant.className
+    ? servantClassLabel(servant.className)
+    : "";
+  if (
+    !classLabel ||
+    normaliseSearchText(servant.name).includes(normaliseSearchText(classLabel))
+  ) {
+    return servant.name;
+  }
+  return `${servant.name} ${classLabel}`;
+}
+
 export function searchTimelineEntries(
   entries: readonly TimelineSearchIndexedEntry[],
   query: string,
@@ -100,11 +118,15 @@ export function searchTimelineEntries(
   if (normalised.length < timelineSearchLimits.minimumQueryCharacters)
     return { results: [], hasMore: false };
   const tokens = normalised.split(/\s+/u);
-  const matches = entries
+  const rawMatches = entries
     .flatMap(({ pickups, ...entry }): TimelineSearchEntry[] => {
       const matchesServant = (servant: SearchServant) =>
         servantMatchesSearch(servant, query);
-      if (pickups && entry.servants.some(matchesServant)) {
+      if (
+        pickups &&
+        !isPaidBannerFormat(entry.format) &&
+        entry.servants.some(matchesServant)
+      ) {
         return pickups
           .filter((pickup) => pickup.servants.some(matchesServant))
           .map(({ id, ...pickup }) => ({
@@ -128,6 +150,20 @@ export function searchTimelineEntries(
         a.startsAt.getTime() - b.startsAt.getTime() ||
         (a.resultKey ?? a.key).localeCompare(b.resultKey ?? b.key),
     );
+  const seenSignatures = new Set<string>();
+  const matches: TimelineSearchEntry[] = [];
+  for (const entry of rawMatches) {
+    const baseSignature = `${entry.kind}|${normaliseSearchText(entry.name)}|${entry.startsAt.getTime()}|${entry.endsAt?.getTime() ?? ""}|${entry.format ?? "STANDARD"}`;
+    const signature = isPaidBannerFormat(entry.format)
+      ? baseSignature
+      : `${baseSignature}|${entry.servants
+          .map((servant) => servant.id)
+          .sort((a, b) => a - b)
+          .join(",")}`;
+    if (seenSignatures.has(signature)) continue;
+    seenSignatures.add(signature);
+    matches.push(entry);
+  }
   return {
     results: matches.slice(0, timelineSearchLimits.maximumResults),
     hasMore: matches.length > timelineSearchLimits.maximumResults,

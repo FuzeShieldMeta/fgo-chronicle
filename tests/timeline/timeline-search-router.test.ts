@@ -17,7 +17,11 @@ vi.mock("next/cache", () => ({
       return cache.get(key);
     },
 }));
-import { timelineRouter } from "~/server/api/routers/timeline";
+import {
+  decodeCachePayload,
+  encodeCachePayload,
+  timelineRouter,
+} from "~/server/api/routers/timeline";
 const today = new Date().toISOString().slice(0, 10);
 const event = {
   id: "one",
@@ -122,8 +126,10 @@ describe("public timeline search", () => {
               id: true,
               name: true,
               className: true,
+              rarity: true,
               faceId: true,
               thumbnailPath: true,
+              atlasNaAvailable: true,
             },
           },
         },
@@ -213,5 +219,42 @@ describe("public timeline search", () => {
       caller().search({ scheduleStartDay: today, query: "x".repeat(101) }),
     ).rejects.toThrow();
     expect(database.event.findMany).not.toHaveBeenCalled();
+  });
+
+  it("round-trips Dates via encodeCachePayload/decodeCachePayload and compresses a ~3 MB fixture under 500 KB", () => {
+    const startsAt = new Date("2027-01-04T04:00:00.000Z");
+    const endsAt = new Date("2027-01-18T03:59:00.000Z");
+    const fixture = Array.from({ length: 1_200 }, (_, index) => ({
+      key: `banner:fixture-${index}`,
+      name: `Foreigner Weekly Summoning Campaign ${index}: Aozaki Aoko / Mysterious Heroine XX`,
+      kind: "BANNER" as const,
+      startsAt,
+      endsAt,
+      startsAtPrecision: "EXACT" as const,
+      endsAtPrecision: "EXACT" as const,
+      status: "PROJECTED" as const,
+      servants: Array.from({ length: 12 }, (_, servantIndex) => ({
+        id: servantIndex + 1,
+        name: `Featured Servant ${servantIndex + 1}`,
+        className: "Foreigner",
+        rarity: 5,
+        atlasNaAvailable: true,
+        thumbnailUrl: `https://static.atlasacademy.io/JP/Faces/f_${1001000 + servantIndex}.png`,
+      })),
+    }));
+
+    const rawBytes = Buffer.byteLength(JSON.stringify(fixture), "utf8");
+    expect(rawBytes).toBeGreaterThan(2_500_000);
+
+    const encoded = encodeCachePayload(fixture);
+    const compressedBytes = Buffer.byteLength(encoded, "utf8");
+    expect(compressedBytes).toBeLessThan(500_000);
+
+    const decoded = decodeCachePayload<typeof fixture>(encoded);
+    expect(decoded).toHaveLength(fixture.length);
+    expect(decoded[0]?.startsAt).toBeInstanceOf(Date);
+    expect(decoded[0]?.startsAt.toISOString()).toBe(startsAt.toISOString());
+    expect(decoded[0]?.endsAt?.toISOString()).toBe(endsAt.toISOString());
+    expect(decoded[0]?.name).toBe(fixture[0]?.name);
   });
 });

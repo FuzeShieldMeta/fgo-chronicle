@@ -1056,6 +1056,16 @@ const publicTimelineCacheOptions = {
   tags: ["timeline-public-data"],
 };
 
+export function encodeCachePayload(value: unknown): string {
+  return gzipSync(superjson.stringify(value), { level: 4 }).toString("base64");
+}
+
+export function decodeCachePayload<T>(encoded: string): T {
+  return superjson.parse<T>(
+    gunzipSync(Buffer.from(encoded, "base64")).toString("utf8"),
+  );
+}
+
 const cachedStoriesPayload = unstable_cache(
   async () => superjson.stringify(await queryStories(db)),
   ["timeline-stories-v1"],
@@ -1064,23 +1074,21 @@ const cachedStoriesPayload = unstable_cache(
 
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
-    superjson.stringify(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v12"],
+    encodeCachePayload(await queryTimelineList(db, restoreCacheInput(input))),
+  ["timeline-list-v13-compressed"],
   publicTimelineCacheOptions,
 );
 
 const cachedIncomePayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
-    superjson.stringify(await queryIncome(db, restoreCacheInput(input))),
-  ["timeline-income-v5"],
+    encodeCachePayload(await queryIncome(db, restoreCacheInput(input))),
+  ["timeline-income-v6-compressed"],
   publicTimelineCacheOptions,
 );
 
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
-    gzipSync(superjson.stringify(await queryTimelineWindow(db, input)), {
-      level: 4,
-    }).toString("base64"),
+    encodeCachePayload(await queryTimelineWindow(db, input)),
   ["timeline-window-v15-compressed"],
   publicTimelineCacheOptions,
 );
@@ -1106,7 +1114,7 @@ export async function getCuratorRevision(
 }
 
 export async function getCachedTimelineList(input: TimelineListInput) {
-  return superjson.parse<Awaited<ReturnType<typeof queryTimelineList>>>(
+  return decodeCachePayload<Awaited<ReturnType<typeof queryTimelineList>>>(
     await cachedTimelineListPayload(
       cacheInput(input),
       await getCuratorRevision(),
@@ -1115,18 +1123,14 @@ export async function getCachedTimelineList(input: TimelineListInput) {
 }
 
 export async function getCachedTimelineIncome(input: TimelineListInput) {
-  return superjson.parse<Awaited<ReturnType<typeof queryIncome>>>(
+  return decodeCachePayload<Awaited<ReturnType<typeof queryIncome>>>(
     await cachedIncomePayload(cacheInput(input), await getCuratorRevision()),
   );
 }
 
 export async function getCachedTimelineWindow(input: TimelineWindowInput) {
-  const encoded = await cachedTimelineWindowPayload(
-    input,
-    await getCuratorRevision(),
-  );
-  return superjson.parse<Awaited<ReturnType<typeof queryTimelineWindow>>>(
-    gunzipSync(Buffer.from(encoded, "base64")).toString("utf8"),
+  return decodeCachePayload<Awaited<ReturnType<typeof queryTimelineWindow>>>(
+    await cachedTimelineWindowPayload(input, await getCuratorRevision()),
   );
 }
 
@@ -1146,8 +1150,10 @@ const cachedSearchIndex = unstable_cache(
                   id: true,
                   name: true,
                   className: true,
+                  rarity: true,
                   faceId: true,
                   thumbnailPath: true,
+                  atlasNaAvailable: true,
                 },
               },
             },
@@ -1164,8 +1170,10 @@ const cachedSearchIndex = unstable_cache(
                       id: true,
                       name: true,
                       className: true,
+                      rarity: true,
                       faceId: true,
                       thumbnailPath: true,
+                      atlasNaAvailable: true,
                     },
                   },
                 },
@@ -1253,19 +1261,21 @@ const cachedSearchIndex = unstable_cache(
       ...(entry.kind === "BANNER"
         ? {
             ...bannerRosters.get(entry.id),
-            ...("lineupId" in entry
-              ? {
-                  pickups: bannerRosters
-                    .get(entry.id)
-                    ?.pickups?.filter(({ id }) => id === entry.lineupId),
-                }
-              : {}),
+            ...(isPaidBannerFormat(entry.format)
+              ? { pickups: undefined }
+              : "lineupId" in entry
+                ? {
+                    pickups: bannerRosters
+                      .get(entry.id)
+                      ?.pickups?.filter(({ id }) => id === entry.lineupId),
+                  }
+                : {}),
           }
         : undefined),
     }));
-    return superjson.stringify(index);
+    return encodeCachePayload(index);
   },
-  ["timeline-search-v8"],
+  ["timeline-search-v10-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -1376,9 +1386,11 @@ export const timelineRouter = createTRPCRouter({
         from: new Date(`${input.scheduleStartDay}T00:00:00Z`),
         to: new Date(`${end}T23:59:59.999Z`),
       };
-      const entries = superjson.parse<TimelineSearchIndexedEntry[]>(
-        await cachedSearchIndex(range, await getCuratorRevision()),
+      const encoded = await cachedSearchIndex(
+        range,
+        await getCuratorRevision(),
       );
+      const entries = decodeCachePayload<TimelineSearchIndexedEntry[]>(encoded);
       const { results, hasMore } = searchTimelineEntries(entries, input.query);
       return {
         hasMore,

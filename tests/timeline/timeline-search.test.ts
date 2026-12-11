@@ -3,6 +3,7 @@ import {
   normaliseSearchText,
   searchTimelineEntries,
   servantMatchesSearch,
+  servantSearchQuery,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
 import { servantSearchAliases } from "~/shared/servant-search-aliases";
@@ -278,5 +279,97 @@ describe("timeline-search edge cases", () => {
       results: [],
       hasMore: false,
     });
+  });
+
+  it("disambiguates servants with servantSearchQuery without duplicating class names", () => {
+    expect(servantSearchQuery({ name: "Lancelot", className: "saber" })).toBe(
+      "Lancelot Saber",
+    );
+    expect(
+      servantSearchQuery({ name: "Lancelot", className: "berserker" }),
+    ).toBe("Lancelot Berserker");
+    expect(
+      servantSearchQuery({
+        name: "Miyu Edelfelt (Caster)",
+        className: "caster",
+      }),
+    ).toBe("Miyu Edelfelt (Caster)");
+    expect(
+      servantSearchQuery({ name: "Altria Caster", className: "Caster" }),
+    ).toBe("Altria Caster");
+    expect(servantSearchQuery({ name: "Aoko Aozaki", className: null })).toBe(
+      "Aoko Aozaki",
+    );
+
+    const saberLancelot = { id: 10, name: "Lancelot", className: "saber" };
+    const berserkerLancelot = {
+      id: 11,
+      name: "Lancelot",
+      className: "berserker",
+    };
+    const saberQuery = servantSearchQuery(saberLancelot);
+    expect(servantMatchesSearch(saberLancelot, saberQuery)).toBe(true);
+    expect(servantMatchesSearch(berserkerLancelot, saberQuery)).toBe(false);
+  });
+
+  it("deduplicates repeated Lucky Bag pools and identical Lucky Bag entries", () => {
+    const aoko = {
+      id: 413,
+      name: "Aoko Aozaki",
+      className: "foreigner",
+      rarity: 5,
+    };
+    const luckyBagBase = {
+      key: "banner:gssr-2027",
+      name: "New Year 2027 Lucky Bag Summoning Campaign",
+      kind: "BANNER" as const,
+      status: "PROJECTED" as const,
+      format: "LUCKY_BAG" as const,
+      paidSqCost: 15,
+      startsAt: new Date("2027-01-01T00:00:00Z"),
+      endsAt: new Date("2027-01-10T23:59:59Z"),
+      startsAtPrecision: "EXACT" as const,
+      endsAtPrecision: "EXACT" as const,
+      paidPools: [
+        {
+          id: "pool-1",
+          label: "RED · Arts Damage #18",
+          slotIndex: null,
+          servantIds: [413, 300, 301],
+        },
+        {
+          id: "pool-2",
+          label: "RED · Arts Damage #18",
+          slotIndex: null,
+          servantIds: [413, 300, 301],
+        },
+      ],
+      servants: [aoko],
+      pickups: [
+        {
+          id: "pool-1",
+          startsAt: new Date("2027-01-01T00:00:00Z"),
+          endsAt: new Date("2027-01-10T23:59:59Z"),
+          servants: [aoko],
+        },
+        {
+          id: "pool-2",
+          startsAt: new Date("2027-01-01T00:00:00Z"),
+          endsAt: new Date("2027-01-10T23:59:59Z"),
+          servants: [aoko],
+        },
+      ],
+    };
+    const duplicateLuckyBag = {
+      ...luckyBagBase,
+      key: "banner:gssr-2027-dup",
+    };
+
+    const { results } = searchTimelineEntries(
+      [luckyBagBase, duplicateLuckyBag],
+      "aoko",
+    );
+    expect(results).toHaveLength(1);
+    expect(results[0]?.name).toBe("New Year 2027 Lucky Bag Summoning Campaign");
   });
 });
