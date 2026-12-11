@@ -72,7 +72,16 @@ it("offers a separate planning action for each exact servant ID while preserving
   expect(onPlan).toHaveBeenCalledExactlyOnceWith(1);
   expect(container.querySelector("a button")).toBeNull();
   expect(
-    screen.getByRole("link", { name: /Target Servant/ }).getAttribute("href"),
+    screen
+      .getByRole("link", { name: "Target Servant — upcoming NA banners" })
+      .getAttribute("href"),
+  ).toBe("/servants/1-target-servant");
+  expect(
+    screen
+      .getByRole("link", {
+        name: "Target Servant - Atlas Academy Servant Page (opens in a new tab)",
+      })
+      .getAttribute("href"),
   ).toBe("https://apps.atlasacademy.io/db/NA/servant/1/skill-1");
   expect(container.textContent).not.toContain("Solo rate-up");
 });
@@ -81,7 +90,8 @@ it("does not add planning controls without a planning callback", () => {
   const html = renderToStaticMarkup(
     <FeaturedServantList featured={[{ servant: target }]} />,
   );
-  expect(html).not.toContain("<button");
+  expect(html).not.toContain("Plan summons for");
+  expect(html).toContain("servant-share-button");
   expect(html).toContain("Atlas Academy");
 });
 

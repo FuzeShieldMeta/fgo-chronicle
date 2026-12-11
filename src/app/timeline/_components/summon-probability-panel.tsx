@@ -227,22 +227,80 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             </label>
           </div>
           {currentPlan ? (
-            <div className="summon-cost-summary">
-              <h4>
-                {currentPlan.summonResults.toLocaleString("en-NZ")} summons
-              </h4>
-              <dl>
-                {npTargets.map((target) => (
-                  <div key={target}>
-                    <dt>NP{target}</dt>
-                    <dd>
-                      {formatSummonProbability(
-                        currentPlan.result.atLeast[`NP${target}`],
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+            <div className="summon-cost-summary summon-prob-sheet">
+              <div className="summon-prob-kpi-grid">
+                <div className="summon-prob-kpi-cell">
+                  <span className="sheet-kpi-label">Total Pulls (10+1)</span>
+                  <span className="sheet-kpi-value">
+                    {currentPlan.summonResults.toLocaleString("en-NZ")}
+                  </span>
+                </div>
+                <div className="summon-prob-kpi-cell">
+                  <span className="sheet-kpi-label">Multis / Singles</span>
+                  <span className="sheet-kpi-value">
+                    {currentPlan.multis.toLocaleString("en-NZ")} /{" "}
+                    {currentPlan.singles.toLocaleString("en-NZ")}
+                  </span>
+                </div>
+                <div className="summon-prob-kpi-cell">
+                  <span className="sheet-kpi-label">330-Pull Pity</span>
+                  {guaranteedAfter !== null ? (
+                    (() => {
+                      const remaining = Math.max(
+                        0,
+                        guaranteedAfter -
+                          (currentPlan.summonResults + startingGuaranteedCount),
+                      );
+                      return (
+                        <span className="sheet-kpi-value">
+                          <span
+                            className="sheet-pill"
+                            data-tone={remaining === 0 ? "positive" : undefined}
+                          >
+                            {remaining === 0
+                              ? "Pity reached"
+                              : `${remaining.toLocaleString("en-NZ")} short`}
+                          </span>
+                        </span>
+                      );
+                    })()
+                  ) : (
+                    <span className="sheet-kpi-value">
+                      <span className="sheet-pill">No pity</span>
+                    </span>
+                  )}
+                </div>
+                <div className="summon-prob-kpi-cell">
+                  <span className="sheet-kpi-label">NP1+ Chance</span>
+                  <span className="sheet-kpi-value">
+                    {formatSummonProbability(currentPlan.result.atLeast.NP1)}
+                  </span>
+                </div>
+              </div>
+              <ul
+                className="sheet-prob-ledger summon-prob-ledger"
+                aria-label="NP1 through NP6 summon probabilities"
+              >
+                {npTargets.map((target) => {
+                  const key = `NP${target}` as const;
+                  const probability = currentPlan.result.atLeast[key];
+                  const pct = Math.max(0, Math.min(100, probability * 100));
+                  return (
+                    <li key={target} className="sheet-prob-row">
+                      <span className="sheet-prob-label">{key}+</span>
+                      <progress
+                        className="sheet-prob-progress"
+                        max={100}
+                        value={pct}
+                        aria-hidden="true"
+                      />
+                      <span className="sheet-prob-value">
+                        {formatSummonProbability(probability)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           ) : null}
           <button

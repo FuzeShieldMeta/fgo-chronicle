@@ -24,13 +24,17 @@ import type { IncomeLedgerCell } from "../_lib/income-ledger";
 import { englishRewardLabel } from "../_lib/reward-labels";
 import { calendarDayKey, calendarDays } from "../_lib/schedule-layout";
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
-import type { TimelineSearchEntry } from "~/shared/timeline-search";
+import {
+  servantSearchQuery,
+  type TimelineSearchEntry,
+} from "~/shared/timeline-search";
 import {
   servantAtlasUrl,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import type { PlayerForecastProfile } from "../_lib/player-forecast";
 import { ServantIdentity } from "./servant-thumbnail";
+import { ServantShareButton } from "./servant-share-button";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { exportPullRoadmapPng } from "../_lib/roadmap-export";
 import { isPaidScheduleTitle } from "../_lib/schedule-badges";
@@ -62,6 +66,7 @@ export function PlannerChangesDetails({
   wishlist = [],
   onOpenWishlistItem,
   onRemoveWishlistItem,
+  onSearchServant,
   onClose,
 }: {
   sessions: readonly SummonSession[];
@@ -101,6 +106,7 @@ export function PlannerChangesDetails({
   wishlist?: readonly WishlistItem[];
   onOpenWishlistItem?: (item: WishlistItem) => Promise<void>;
   onRemoveWishlistItem?: (key: string) => void;
+  onSearchServant?: (query: string) => void;
   onClose: () => void;
 }) {
   const [opening, setOpening] = useState(false);
@@ -448,7 +454,23 @@ export function PlannerChangesDetails({
                   data-change="summon"
                 >
                   <div className="timeline-change-summon-heading">
-                    {servantUrl ? (
+                    {onSearchServant ? (
+                      <button
+                        type="button"
+                        className="timeline-servant-link timeline-change-servant timeline-servant-search-button"
+                        onClick={() =>
+                          onSearchServant(
+                            servantSearchQuery({
+                              name: servant?.name ?? session.target.name,
+                              className: servant?.className,
+                            }),
+                          )
+                        }
+                        aria-label={`Search upcoming banners for ${session.target.name}`}
+                      >
+                        {identity}
+                      </button>
+                    ) : servantUrl ? (
                       <a
                         className="timeline-servant-link timeline-change-servant"
                         href={servantUrl}
@@ -469,8 +491,27 @@ export function PlannerChangesDetails({
                         <time dateTime={session.day}>
                           {formatCalendarDay(session.day)}
                         </time>{" "}
-                        · {cost.totalResults.toLocaleString("en-NZ")} summons
+                        · {cost.totalResults.toLocaleString("en-NZ")}{" "}
+                        {cost.totalResults === 1 ? "pull" : "pulls"}
                       </span>
+                      {session.target.servantId !== null && servant ? (
+                        <ServantShareButton
+                          servantId={servant.id}
+                          servantName={servant.name}
+                          variant="icon"
+                        />
+                      ) : null}
+                      {onSearchServant && servantUrl ? (
+                        <a
+                          className="timeline-pickup-atlas-link"
+                          href={servantUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                        >
+                          Atlas ↗
+                        </a>
+                      ) : null}
                       <button
                         type="button"
                         className="timeline-tonal-button"

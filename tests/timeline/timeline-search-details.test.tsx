@@ -180,4 +180,126 @@ describe("search servant previews", () => {
     expect(html).toContain("Oct 16, 2026");
     expect(html).toContain("Projected");
   });
+  it("renders ServantShareButton in the card footer for matched servants without nested interactive controls", () => {
+    const html = result("artoria");
+    const resultButtonStart = html.indexOf(
+      '<button type="button" class="timeline-search-result"',
+    );
+    const resultButtonEnd = html.indexOf("</button>", resultButtonStart);
+    const resultButtonInner = html.slice(
+      html.indexOf(">", resultButtonStart) + 1,
+      resultButtonEnd,
+    );
+    expect(resultButtonInner).not.toContain("<button");
+    expect(resultButtonInner).not.toContain("<a ");
+
+    const footerStart = html.indexOf('class="timeline-search-card-footer"');
+    expect(footerStart).toBeGreaterThan(resultButtonEnd);
+    const footerHtml = html.slice(footerStart);
+    expect(footerHtml).toContain("servant-share-button");
+    expect(footerHtml).toContain(
+      'aria-label="Copy link to Altria Pendragon upcoming banners"',
+    );
+
+    const titleOnlyHtml = result("anniversary");
+    expect(titleOnlyHtml).not.toContain("servant-share-button");
+  });
+
+  it("renders one pinned Matched Servant card and omits redundant per-card share buttons", () => {
+    const secondBanner: TimelineSearchEntry = {
+      ...banner,
+      key: "banner:two",
+      name: "New Year Pickup",
+      startsAt: new Date("2027-01-01T00:00:00Z"),
+      servants: [
+        {
+          id: 2,
+          name: "Altria Pendragon",
+          className: "saber",
+          rarity: 5,
+          atlasNaAvailable: true,
+          thumbnailUrl: "https://static.atlasacademy.io/JP/Faces/f_2.png",
+        },
+      ],
+    };
+    response.data = { results: [banner, secondBanner], hasMore: false };
+
+    const html = renderToStaticMarkup(
+      <TimelineSearchDetails
+        state={{ query: "artoria", expanded: [] }}
+        onStateChange={vi.fn()}
+        scrollPosition={{ current: 0 }}
+        scheduleStartDay="2026-10-11"
+        timeZone="Pacific/Auckland"
+        onSelect={vi.fn()}
+        onBack={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('class="timeline-matched-servants"');
+    expect(html).toContain("5★ Saber");
+    expect(html).toContain("Next banner:");
+    expect(html).toContain("Open banners ↗");
+    expect(html).toContain("Atlas ↗");
+    expect(html).toContain("Back");
+
+    const shareButtonMatches = html.match(/servant-share-button/g) ?? [];
+    expect(shareButtonMatches).toHaveLength(1);
+  });
+
+  it("scopes Lucky Bag other-servants expander to the matched sub-pool rather than the full 122-servant banner", () => {
+    const bagServants = Array.from({ length: 122 }, (_, index) => ({
+      id: index + 1,
+      name:
+        index === 0
+          ? "Aozaki Aoko"
+          : index === 1
+            ? "Kukulkan"
+            : index === 2
+              ? "Archetype: Earth"
+              : `Other SSR ${index + 1}`,
+      className: "Foreigner",
+      rarity: 5,
+    }));
+    const luckyBag: TimelineSearchEntry = {
+      key: "banner:lucky-bag-2027",
+      name: "New Year 2027 Lucky Bag Summoning Campaign",
+      kind: "BANNER",
+      format: "LUCKY_BAG",
+      paidSqCost: 15,
+      status: "PROJECTED",
+      startsAt: new Date("2027-01-01T00:00:00Z"),
+      endsAt: new Date("2027-01-10T00:00:00Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      servants: bagServants,
+      paidPools: [
+        {
+          id: "pool-18",
+          label: "RED · Arts Damage #18",
+          slotIndex: 18,
+          servantIds: [1, 2, 3],
+        },
+        {
+          id: "pool-19",
+          label: "BLUE · Quick Damage #19",
+          slotIndex: 19,
+          servantIds: bagServants.slice(3).map((servant) => servant.id),
+        },
+      ],
+    };
+
+    const collapsed = result("aoko", false, luckyBag);
+    expect(collapsed).toContain(
+      "Paid SQ (15) · RED · Arts Damage #18 (1 in 3 · 33.3%)",
+    );
+    expect(collapsed).toContain("Show 2 other servants");
+    expect(collapsed).not.toContain("Show 121 other servants");
+
+    const expanded = result("aoko", true, luckyBag);
+    expect(expanded).toContain("Kukulkan");
+    expect(expanded).toContain("Archetype: Earth");
+    expect(expanded).not.toContain("Other SSR 4");
+  });
 });

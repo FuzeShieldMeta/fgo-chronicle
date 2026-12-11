@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useId, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import type { AvailabilityAction } from "../_lib/banner-campaign";
 import {
   sortFeaturedServants,
@@ -10,9 +11,14 @@ import {
   servantAtlasUrl,
   type FeaturedServant,
 } from "~/shared/featured-servants";
+import { servantPath } from "~/shared/servant-slug";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import { ServantIdentity } from "./servant-thumbnail";
-import { servantMatchesSearch } from "~/shared/timeline-search";
+import { ServantShareButton } from "./servant-share-button";
+import {
+  servantMatchesSearch,
+  servantSearchQuery,
+} from "~/shared/timeline-search";
 
 type Featured = {
   servant: FeaturedServant & { className: string };
@@ -28,6 +34,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
   onAvailabilityChange,
   pinnedServantId,
   detailsByServant,
+  onSearchServant,
 }: {
   featured: readonly Featured[];
   showFilterControls?: boolean;
@@ -41,6 +48,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
   onAvailabilityChange?: (id: number, action: AvailabilityAction) => void;
   pinnedServantId?: number;
   detailsByServant?: ReadonlyMap<number, ReactNode>;
+  onSearchServant?: (query: string) => void;
 }) {
   const filterId = useId();
   const [localFilters, setLocalFilters] = useState(emptyServantRosterFilters);
@@ -182,43 +190,62 @@ export const FeaturedServantList = memo(function FeaturedServantList({
                 }
                 data-plannable={onPlanSummons ? "true" : undefined}
               >
-                <a
-                  className="timeline-servant-link"
-                  data-search-match={
-                    searchQuery && servantMatchesSearch(servant, searchQuery)
-                      ? "true"
-                      : undefined
-                  }
-                  href={servantAtlasUrl(servant)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
-                >
-                  <ServantIdentity
-                    name={servant.name}
-                    className={servant.className}
-                    thumbnailUrl={servant.thumbnailUrl}
-                    size={timelineLayout.servantDetailsThumbnailSize}
-                  />
-                </a>
+                {onSearchServant ? (
+                  <button
+                    type="button"
+                    className="timeline-servant-link timeline-servant-search-button"
+                    data-search-match={
+                      searchQuery && servantMatchesSearch(servant, searchQuery)
+                        ? "true"
+                        : undefined
+                    }
+                    onClick={() => onSearchServant(servantSearchQuery(servant))}
+                    aria-label={`Search upcoming banners for ${servant.name}`}
+                  >
+                    <ServantIdentity
+                      name={servant.name}
+                      className={servant.className}
+                      thumbnailUrl={servant.thumbnailUrl}
+                      size={timelineLayout.servantDetailsThumbnailSize}
+                    />
+                  </button>
+                ) : (
+                  <Link
+                    className="timeline-servant-link"
+                    data-search-match={
+                      searchQuery && servantMatchesSearch(servant, searchQuery)
+                        ? "true"
+                        : undefined
+                    }
+                    href={servantPath(servant.id, servant.name)}
+                    aria-label={`${servant.name} — upcoming NA banners`}
+                  >
+                    <ServantIdentity
+                      name={servant.name}
+                      className={servant.className}
+                      thumbnailUrl={servant.thumbnailUrl}
+                      size={timelineLayout.servantDetailsThumbnailSize}
+                    />
+                  </Link>
+                )}
                 {detailsByServant?.get(servant.id) ? (
                   <div className="timeline-servant-schedule">
                     {detailsByServant.get(servant.id)}
                   </div>
                 ) : null}
-                {onPlanSummons ? (
-                  <div className="timeline-servant-actions">
-                    {onAvailabilityChange ? (
-                      <button
-                        type="button"
-                        className="timeline-tonal-button timeline-servant-action-button"
-                        aria-label={`Show pickup dates for ${servant.name} (${servant.className})`}
-                        aria-pressed={pinnedServantId === servant.id}
-                        onClick={() => onAvailabilityChange(servant.id, "pin")}
-                      >
-                        Dates
-                      </button>
-                    ) : null}
+                <div className="timeline-servant-actions">
+                  {onPlanSummons && onAvailabilityChange ? (
+                    <button
+                      type="button"
+                      className="timeline-tonal-button timeline-servant-action-button"
+                      aria-label={`Show pickup dates for ${servant.name} (${servant.className})`}
+                      aria-pressed={pinnedServantId === servant.id}
+                      onClick={() => onAvailabilityChange(servant.id, "pin")}
+                    >
+                      Dates
+                    </button>
+                  ) : null}
+                  {onPlanSummons ? (
                     <button
                       type="button"
                       className="timeline-tonal-button timeline-servant-action-button timeline-servant-plan-button"
@@ -230,8 +257,22 @@ export const FeaturedServantList = memo(function FeaturedServantList({
                     >
                       Plan
                     </button>
-                  </div>
-                ) : null}
+                  ) : null}
+                  <ServantShareButton
+                    servantId={servant.id}
+                    servantName={servant.name}
+                    variant="icon"
+                  />
+                  <a
+                    className="timeline-pickup-atlas-link"
+                    href={servantAtlasUrl(servant)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                  >
+                    Atlas ↗
+                  </a>
+                </div>
               </li>
             ))}
           </ul>

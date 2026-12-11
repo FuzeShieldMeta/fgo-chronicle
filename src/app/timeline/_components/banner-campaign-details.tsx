@@ -1,11 +1,16 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   servantAtlasUrl,
   sortFeaturedServants,
 } from "~/shared/featured-servants";
-import { servantMatchesSearch } from "~/shared/timeline-search";
+import { servantPath } from "~/shared/servant-slug";
+import {
+  servantMatchesSearch,
+  servantSearchQuery,
+} from "~/shared/timeline-search";
 import type {
   CampaignEntry,
   CampaignPickup,
@@ -20,6 +25,7 @@ import {
 } from "../_lib/schedule-date";
 import { pickupPlanningDay } from "../_lib/banner-campaign";
 import { ServantThumbnail } from "./servant-thumbnail";
+import { ServantShareButton } from "./servant-share-button";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
@@ -86,6 +92,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   onPreview,
   wishlistTier,
   onSetWishlistTier,
+  onSearchServant,
 }: {
   entry: CampaignEntry & { kind: "BANNER" };
   timeZone: string;
@@ -101,6 +108,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   onPreview?: (preview: CampaignAvailabilityPreview | null) => void;
   wishlistTier?: WishlistTier | null;
   onSetWishlistTier?: (tier: WishlistTier | null) => void;
+  onSearchServant?: (query: string) => void;
 }) {
   const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
   const selectedPickupRef = useRef<HTMLLIElement>(null);
@@ -480,7 +488,11 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                   <ul className="timeline-pickup-servants">
                     {sortedServants.map((servant) => {
                       const atlasUrl = servantAtlasUrl(servant);
-                      const inner = (
+                      const bannerPageHref = servantPath(
+                        servant.id,
+                        servant.name,
+                      );
+                      const identityContent = (
                         <>
                           <ServantThumbnail
                             url={servant.thumbnailUrl}
@@ -510,21 +522,44 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                           key={servant.id}
                           className="timeline-pickup-servant"
                         >
-                          {atlasUrl ? (
-                            <a
-                              className="timeline-pickup-servant-link"
-                              href={atlasUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                          {onSearchServant ? (
+                            <button
+                              type="button"
+                              className="timeline-pickup-servant-link timeline-pickup-servant-button"
+                              onClick={() =>
+                                onSearchServant(servantSearchQuery(servant))
+                              }
+                              aria-label={`Search upcoming banners for ${servant.name}`}
                             >
-                              {inner}
-                            </a>
+                              {identityContent}
+                            </button>
                           ) : (
-                            <span className="timeline-pickup-servant-link">
-                              {inner}
-                            </span>
+                            <Link
+                              className="timeline-pickup-servant-link"
+                              href={bannerPageHref}
+                              aria-label={`${servant.name} — upcoming NA banners`}
+                            >
+                              {identityContent}
+                            </Link>
                           )}
+                          <div className="timeline-pickup-servant-actions">
+                            <ServantShareButton
+                              servantId={servant.id}
+                              servantName={servant.name}
+                              variant="icon"
+                            />
+                            {atlasUrl ? (
+                              <a
+                                className="timeline-pickup-atlas-link"
+                                href={atlasUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                              >
+                                Atlas ↗
+                              </a>
+                            ) : null}
+                          </div>
                         </li>
                       );
                     })}

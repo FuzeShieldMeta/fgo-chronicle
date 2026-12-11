@@ -47,7 +47,7 @@ it("filters an All Servants-sized roster by name, class and rarity without chang
     target: { value: "unique target" },
   });
   expect(container.textContent).toContain("1 of 367 servants");
-  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(container.querySelectorAll(".timeline-servant-link")).toHaveLength(1);
   fireEvent.change(screen.getByRole("combobox", { name: "Class" }), {
     target: { value: "Archer" },
   });
@@ -56,7 +56,9 @@ it("filters an All Servants-sized roster by name, class and rarity without chang
   fireEvent.change(screen.getByRole("combobox", { name: "Rarity" }), {
     target: { value: "4" },
   });
-  expect(screen.getAllByRole("link")).toHaveLength(183);
+  expect(container.querySelectorAll(".timeline-servant-link")).toHaveLength(
+    183,
+  );
   expect(featured).toHaveLength(367);
 });
 
@@ -374,13 +376,18 @@ it("shows each pickup roster with Atlas links while retaining distinct pickup st
   expect(
     within(first)
       .getByRole("link", {
-        name: "Servant 1 - Atlas Academy Servant Page (opens in a new tab)",
+        name: "Servant 1 — upcoming NA banners",
       })
       .querySelector(".servant-thumbnail"),
   ).toBeTruthy();
   expect(
+    within(first).getByRole("link", {
+      name: "Servant 1 - Atlas Academy Servant Page (opens in a new tab)",
+    }),
+  ).toBeTruthy();
+  expect(
     within(second).getByRole("link", {
-      name: "Servant 2 - Atlas Academy Servant Page (opens in a new tab)",
+      name: "Servant 2 — upcoming NA banners",
     }),
   ).toBeTruthy();
   fireEvent.click(
@@ -431,7 +438,7 @@ it("orders servants by descending rarity within each pickup row", () => {
   expect(
     within(schedule)
       .getAllByRole("link")
-      .filter((a) => a.getAttribute("href")?.includes("atlasacademy"))
+      .filter((a) => a.getAttribute("href")?.startsWith("/servants/"))
       .map(
         (a) => a.querySelector(".timeline-pickup-servant-info")?.textContent,
       ),
@@ -613,13 +620,25 @@ it("uses the app’s servant aliases in campaign filtering and supports unknown 
   fireEvent.change(screen.getByRole("searchbox", { name: "Find a servant" }), {
     target: { value: "artoria" },
   });
-  expect(screen.getByRole("link", { name: /Altria Pendragon/ })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: /Unidentified/ })).toBeNull();
+  expect(
+    screen.getByRole("link", {
+      name: "Altria Pendragon — upcoming NA banners",
+    }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("link", { name: "Unidentified — upcoming NA banners" }),
+  ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
   fireEvent.change(screen.getByRole("combobox", { name: "Rarity" }), {
     target: { value: "null" },
   });
   expect(screen.getByRole("heading", { name: "Unknown rarity" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: /Unidentified/ })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: /Altria Pendragon/ })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Unidentified — upcoming NA banners" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("link", {
+      name: "Altria Pendragon — upcoming NA banners",
+    }),
+  ).toBeNull();
 });

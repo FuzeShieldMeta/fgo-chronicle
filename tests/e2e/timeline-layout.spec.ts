@@ -193,3 +193,113 @@ test("desktop mouse drag-to-pan scrolls horizontally without opening details on 
   expect(afterScroll).toBeGreaterThan(beforeScroll);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("/pity-calculator?sq=900&tickets=0 loads cleanly with Pity reached, zero bleed, zero CSP, and zero axe violations", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.addInitScript(() => {
+    window.addEventListener("securitypolicyviolation", (event) => {
+      (
+        window as unknown as { __cspViolations?: string[] }
+      ).__cspViolations?.push(
+        `${event.violatedDirective}: ${event.blockedURI}`,
+      );
+    });
+    (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+  });
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/pity-calculator?sq=900&tickets=0", {
+    waitUntil: "networkidle",
+  });
+
+  await expect(page.getByText("Pity reached")).toBeVisible();
+
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
+
+  const cspViolations = await page.evaluate(
+    () =>
+      (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+      [],
+  );
+  expect(pageErrors).toEqual([]);
+  expect(cspViolations).toEqual([]);
+
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const serious = audit.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  expect(serious).toEqual([]);
+});
+
+test("/schedule/<currentYear> renders with zero bleed, zero CSP, and zero axe violations", async ({
+  page,
+}) => {
+  const currentYear = new Date().getUTCFullYear();
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.addInitScript(() => {
+    window.addEventListener("securitypolicyviolation", (event) => {
+      (
+        window as unknown as { __cspViolations?: string[] }
+      ).__cspViolations?.push(
+        `${event.violatedDirective}: ${event.blockedURI}`,
+      );
+    });
+    (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+  });
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/schedule/${currentYear}`, { waitUntil: "networkidle" });
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: new RegExp(`${currentYear}`) }),
+  ).toBeVisible();
+
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
+
+  const cspViolations = await page.evaluate(
+    () =>
+      (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+      [],
+  );
+  expect(pageErrors).toEqual([]);
+  expect(cspViolations).toEqual([]);
+
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const serious = audit.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  expect(serious).toEqual([]);
+});
+
+test("/timeline?error=TestError redirects cleanly to /?error=TestError", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/timeline?error=TestError", { waitUntil: "networkidle" });
+
+  const url = new URL(page.url());
+  expect(url.pathname).toBe("/");
+  expect(url.searchParams.get("error")).toBe("TestError");
+});

@@ -337,6 +337,10 @@ function TimelineScheduleContent({
   });
   const searchScrollPosition = useRef(0);
   const [searchResultKey, setSearchResultKey] = useState<string | null>(null);
+  const [searchBackTarget, setSearchBackTarget] = useState<{
+    tab: "details" | "plans";
+    key: string | null;
+  } | null>(null);
   const [changesPanelOpen, setChangesPanelOpen] = useState(false);
   const entryNavigationRef = useRef<AbortController | null>(null);
   const {
@@ -2049,6 +2053,7 @@ function TimelineScheduleContent({
     }
     if (searchPanelOpen) {
       setSearchPanelOpen(false);
+      setSearchBackTarget(null);
       document.getElementById("timeline-search-button")?.focus();
       return;
     }
@@ -2076,6 +2081,7 @@ function TimelineScheduleContent({
   function activateSidebar(tab: SidebarTab) {
     setHelpFromStart(false);
     setIsChoosingSummonDate(false);
+    setSearchBackTarget(null);
     setSelectedDay(null);
     setSelectedIncomeKey(null);
     setSelectedKey(null);
@@ -2083,6 +2089,41 @@ function TimelineScheduleContent({
     setChangesPanelOpen(tab === "plans");
     setSettingsPanel(tab === "settings" ? "settings" : null);
   }
+
+  const openSearchForServant = useCallback(
+    (query: string) => {
+      setSearchBackTarget(
+        changesPanelOpen
+          ? { tab: "plans", key: null }
+          : selectedKey
+            ? { tab: "details", key: selectedKey }
+            : null,
+      );
+      searchScrollPosition.current = 0;
+      setSearchState({ query, expanded: [] });
+      setSearchResultKey(null);
+      setIsChoosingSummonDate(false);
+      setSelectedDay(null);
+      setSelectedIncomeKey(null);
+      setSelectedKey(null);
+      setChangesPanelOpen(false);
+      setSettingsPanel(null);
+      setSearchPanelOpen(true);
+    },
+    [changesPanelOpen, selectedKey, setSettingsPanel],
+  );
+
+  const returnFromSearch = useCallback(() => {
+    if (!searchBackTarget) return;
+    const target = searchBackTarget;
+    setSearchBackTarget(null);
+    setSearchPanelOpen(false);
+    if (target.tab === "plans") {
+      setChangesPanelOpen(true);
+    } else if (target.key) {
+      setSelectedKey(target.key);
+    }
+  }, [searchBackTarget]);
 
   function returnToPreviousSidebar() {
     const { tab, key } = lastSidebar.current;
@@ -2590,6 +2631,8 @@ function TimelineScheduleContent({
           onSearchStateChange={setSearchState}
           searchScrollPosition={searchScrollPosition}
           searchResultKey={searchResultKey}
+          onSearchServant={openSearchForServant}
+          onBackFromSearch={searchBackTarget ? returnFromSearch : undefined}
           onSelectSearchEntry={async (entry) => {
             await navigateToEntry(entry);
             setSearchResultKey(entry.key);

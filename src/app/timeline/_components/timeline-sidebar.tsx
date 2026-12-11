@@ -176,6 +176,8 @@ export interface TimelineSidebarProps {
   onSearchStateChange: Dispatch<SetStateAction<TimelineSearchState>>;
   searchScrollPosition: MutableRefObject<number>;
   searchResultKey: string | null;
+  onSearchServant?: (query: string) => void;
+  onBackFromSearch?: () => void;
   onSelectSearchEntry: (entry: TimelineSearchEntry) => Promise<void>;
   onPlanSearchEntry?: (
     entry: TimelineSearchEntry,
@@ -302,6 +304,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onSearchStateChange,
   searchScrollPosition,
   searchResultKey,
+  onSearchServant,
+  onBackFromSearch,
   onSelectSearchEntry,
   onPlanSearchEntry,
   onReturnToSearchFromEntry,
@@ -500,6 +504,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           wishlist={wishlist}
           onOpenWishlistItem={onOpenWishlistItem}
           onRemoveWishlistItem={onRemoveWishlistItem}
+          onSearchServant={onSearchServant}
           onClose={onClose}
         />
       ) : searchPanelOpen ? (
@@ -512,6 +517,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           timeZone={timeZone}
           onSelect={onSelectSearchEntry}
           onPlan={onPlanSearchEntry}
+          onBack={onBackFromSearch}
           onClose={onClose}
         />
       ) : methodologyPanelOpen ? (
@@ -681,6 +687,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           }
           onClose={onClose}
           selectedKey={selectedKey}
+          onSearchServant={onSearchServant}
           onBack={
             searchResultKey === selectedKey
               ? onReturnToSearchFromEntry
