@@ -26,9 +26,9 @@ const bannerRelations = {
   },
 } satisfies Prisma.BannerInclude;
 
-function effectiveBannerDetails(
-  banner: Prisma.BannerGetPayload<{ include: typeof bannerRelations }>,
-) {
+function effectiveBannerDetails<
+  T extends Prisma.BannerGetPayload<{ include: typeof bannerRelations }>,
+>(banner: T) {
   const effective = effectiveBanner(banner);
   const offset = effective.startsAt.getTime() - banner.startsAt.getTime();
   return {
@@ -204,6 +204,12 @@ export const bannerRouter = createTRPCRouter({
         },
         include: {
           ...bannerRelations,
+          family: { select: { name: true } },
+          sourceIdentities: {
+            select: {
+              campaign: { select: { name: true } },
+            },
+          },
         },
         orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       });
