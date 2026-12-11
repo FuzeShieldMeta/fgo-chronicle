@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import {
   forecastPullBudget,
+  formatMultiSingleBreakdown,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
 import {
@@ -34,18 +37,51 @@ const RATE_PRESETS = [
   },
 ] as const;
 
-function parseNonNegativeInt(raw: string): number {
+type RatePresetId = (typeof RATE_PRESETS)[number]["id"];
+
+export function parseNonNegativeInt(raw: string): number {
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
   return Math.min(parsed, 100_000);
 }
 
+function parsePresetParam(raw: string | null): RatePresetId {
+  if (raw && RATE_PRESETS.some((item) => item.id === raw)) {
+    return raw as RatePresetId;
+  }
+  return "ssr-solo";
+}
+
+function resolveInitialIntParam(raw: string | null, fallback: string): string {
+  if (raw === null || raw.trim() === "") return fallback;
+  return String(parseNonNegativeInt(raw));
+}
+
 export function PityCalculatorClient() {
-  const [sqInput, setSqInput] = useState("300");
-  const [ticketsInput, setTicketsInput] = useState("10");
-  const [fragmentsInput, setFragmentsInput] = useState("0");
-  const [presetId, setPresetId] =
-    useState<(typeof RATE_PRESETS)[number]["id"]>("ssr-solo");
+  const searchParams = useSearchParams();
+
+  const [sqInput, setSqInput] = useState(() =>
+    resolveInitialIntParam(searchParams.get("sq"), "300"),
+  );
+  const [ticketsInput, setTicketsInput] = useState(() =>
+    resolveInitialIntParam(searchParams.get("tickets"), "10"),
+  );
+  const [fragmentsInput, setFragmentsInput] = useState(() =>
+    resolveInitialIntParam(searchParams.get("fragments"), "0"),
+  );
+  const [presetId, setPresetId] = useState<RatePresetId>(() =>
+    parsePresetParam(searchParams.get("preset")),
+  );
+  const [copiedOdds, setCopiedOdds] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const sq = parseNonNegativeInt(sqInput);
   const tickets = parseNonNegativeInt(ticketsInput);
@@ -73,197 +109,238 @@ export function PityCalculatorClient() {
     [budget.total, preset.pity, preset.rate],
   );
 
-  const remainingRollsForPity =
+  const remainingPullsForPity =
     preset.pity !== null ? Math.max(0, summonPityThreshold - budget.total) : 0;
-  // 11 rolls per 30 SQ multi; remaining singles cost 3 SQ each (capped at 10 -> 30 SQ).
+  // 11 pulls per 30 SQ multi; remaining singles cost 3 SQ each (capped at 10 -> 30 SQ).
   const remainingSqForPity =
-    remainingRollsForPity > 0
-      ? Math.floor(remainingRollsForPity / 11) * 30 +
-        Math.min(remainingRollsForPity % 11, 10) * 3
+    remainingPullsForPity > 0
+      ? Math.floor(remainingPullsForPity / 11) * 30 +
+        Math.min(remainingPullsForPity % 11, 10) * 3
       : 0;
 
+  async function handleShareOdds() {
+    const query = new URLSearchParams({
+      sq: String(sq),
+      tickets: String(tickets),
+      fragments: String(fragments),
+      preset: presetId,
+    }).toString();
+    const shareUrl = `${window.location.origin}/pity-calculator?${query}`;
+    let copied = false;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = shareUrl;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setCopiedOdds(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedOdds(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    }
+  }
+
   return (
-    <section aria-label="Summon odds and pity calculator">
-      <div
-        style={{
-          display: "grid",
-          gap: "1rem",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <label
-          style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}
-        >
-          <span>Saint Quartz (SQ)</span>
-          <input
-            type="number"
-            min={0}
-            max={100000}
-            value={sqInput}
-            onChange={(e) => setSqInput(e.target.value)}
-            style={{
-              padding: "0.5rem 0.65rem",
-              border: "1px solid var(--md-outline)",
-              borderRadius: "4px",
-              background: "var(--md-surface)",
-              color: "var(--md-on-surface)",
-            }}
-          />
-        </label>
-
-        <label
-          style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}
-        >
-          <span>Summon Tickets</span>
-          <input
-            type="number"
-            min={0}
-            max={100000}
-            value={ticketsInput}
-            onChange={(e) => setTicketsInput(e.target.value)}
-            style={{
-              padding: "0.5rem 0.65rem",
-              border: "1px solid var(--md-outline)",
-              borderRadius: "4px",
-              background: "var(--md-surface)",
-              color: "var(--md-on-surface)",
-            }}
-          />
-        </label>
-
-        <label
-          style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}
-        >
-          <span>SQ Fragments</span>
-          <input
-            type="number"
-            min={0}
-            max={100000}
-            value={fragmentsInput}
-            onChange={(e) => setFragmentsInput(e.target.value)}
-            style={{
-              padding: "0.5rem 0.65rem",
-              border: "1px solid var(--md-outline)",
-              borderRadius: "4px",
-              background: "var(--md-surface)",
-              color: "var(--md-on-surface)",
-            }}
-          />
-        </label>
-
-        <label
-          style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}
-        >
-          <span>Rate-up</span>
-          <select
-            value={presetId}
-            onChange={(e) =>
-              setPresetId(e.target.value as (typeof RATE_PRESETS)[number]["id"])
-            }
-            style={{
-              padding: "0.5rem 0.65rem",
-              border: "1px solid var(--md-outline)",
-              borderRadius: "4px",
-              background: "var(--md-surface)",
-              color: "var(--md-on-surface)",
-            }}
+    <>
+      <header className="sheet-header">
+        <div className="sheet-header-titles">
+          <h1>FGO Pity &amp; Summon Odds Calculator</h1>
+        </div>
+        <div className="sheet-header-actions">
+          <button
+            type="button"
+            className="sheet-header-link"
+            data-copied={copiedOdds ? "true" : undefined}
+            onClick={() => void handleShareOdds()}
           >
-            {RATE_PRESETS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+            {copiedOdds ? "Copied" : "Share odds"}
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copiedOdds ? "Copied summon odds link to clipboard" : ""}
+          </span>
+          <Link className="sheet-header-link" href="/">
+            Open timeline planner →
+          </Link>
+        </div>
+      </header>
 
-      <div
-        style={{
-          padding: "1rem 1.25rem",
-          border: "1px solid var(--md-outline-variant)",
-          borderRadius: "6px",
-          background: "var(--md-surface)",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <p style={{ margin: "0 0 0.5rem" }}>
-          <strong>Total rolls (10+1 included):</strong>{" "}
-          {budget.total.toLocaleString("en-NZ")} ({budget.multis} multis,{" "}
-          {budget.singles} singles)
-        </p>
-        {preset.pity !== null && (
-          <p style={{ margin: 0 }}>
-            <strong>330-pull pity:</strong>{" "}
-            {remainingRollsForPity === 0
-              ? "Pity reached (guaranteed NP1)."
-              : `${remainingRollsForPity} rolls short (${remainingSqForPity.toLocaleString("en-NZ")} SQ).`}
-          </p>
-        )}
-      </div>
+      <section aria-label="Summon odds and pity calculator">
+        <div className="sheet-inputs-grid">
+          <label className="sheet-field">
+            <span className="sheet-field-label">
+              <Image
+                src="/icons/saint-quartz.png"
+                alt=""
+                width={16}
+                height={16}
+                className="sheet-resource-icon"
+              />
+              Saint Quartz (SQ)
+            </span>
+            <input
+              className="sheet-input"
+              type="number"
+              min={0}
+              max={100000}
+              value={sqInput}
+              onChange={(e) => setSqInput(e.target.value)}
+            />
+          </label>
 
-      <div style={{ overflowX: "auto", marginBottom: "1.5rem" }}>
-        <table
-          style={{
-            width: "100%",
-            borderCollapse: "collapse",
-          }}
-        >
-          <thead>
-            <tr>
-              <th
-                style={{
-                  textAlign: "left",
-                  padding: "0.5rem 0.75rem",
-                  borderBottom: "1px solid var(--md-outline-variant)",
-                }}
-              >
-                Copies
-              </th>
-              <th
-                style={{
-                  textAlign: "right",
-                  padding: "0.5rem 0.75rem",
-                  borderBottom: "1px solid var(--md-outline-variant)",
-                }}
-              >
-                Chance
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+          <label className="sheet-field">
+            <span className="sheet-field-label">
+              <Image
+                src="/icons/summon-ticket.png"
+                alt=""
+                width={16}
+                height={16}
+                className="sheet-resource-icon"
+              />
+              Summon Tickets
+            </span>
+            <input
+              className="sheet-input"
+              type="number"
+              min={0}
+              max={100000}
+              value={ticketsInput}
+              onChange={(e) => setTicketsInput(e.target.value)}
+            />
+          </label>
+
+          <label className="sheet-field">
+            <span className="sheet-field-label">
+              <Image
+                src="/icons/sq-fragment.png"
+                alt=""
+                width={16}
+                height={16}
+                className="sheet-resource-icon"
+              />
+              SQ Fragments
+            </span>
+            <input
+              className="sheet-input"
+              type="number"
+              min={0}
+              max={100000}
+              value={fragmentsInput}
+              onChange={(e) => setFragmentsInput(e.target.value)}
+            />
+          </label>
+
+          <label className="sheet-field">
+            <span className="sheet-field-label">Rate-up</span>
+            <select
+              className="sheet-select"
+              value={presetId}
+              onChange={(e) => setPresetId(parsePresetParam(e.target.value))}
+            >
+              {RATE_PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="sheet-kpi-strip" data-cols="2">
+          <div className="sheet-kpi-cell">
+            <span className="sheet-kpi-label">Total Pulls</span>
+            <span className="sheet-kpi-value">
+              {budget.total.toLocaleString("en-NZ")}
+            </span>
+            <span className="sheet-kpi-meta">
+              {formatMultiSingleBreakdown(budget.multis, budget.singles)}
+            </span>
+          </div>
+
+          <div className="sheet-kpi-cell">
+            <span className="sheet-kpi-label">Pity (330)</span>
+            {preset.pity !== null ? (
+              <>
+                <span className="sheet-kpi-value">
+                  <span
+                    className="sheet-pill"
+                    data-tone={
+                      remainingPullsForPity === 0 ? "positive" : undefined
+                    }
+                  >
+                    {remainingPullsForPity === 0
+                      ? "Pity reached"
+                      : `${remainingPullsForPity.toLocaleString("en-NZ")} ${remainingPullsForPity === 1 ? "pull" : "pulls"} short`}
+                  </span>
+                </span>
+                <span className="sheet-kpi-meta">
+                  {remainingPullsForPity === 0
+                    ? "Guaranteed NP1"
+                    : `${remainingSqForPity.toLocaleString("en-NZ")} SQ needed`}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="sheet-kpi-value">
+                  <span className="sheet-pill">No pity</span>
+                </span>
+                <span className="sheet-kpi-meta">
+                  4★ rate-up has no hard pity
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="sheet-section">
+          <div className="sheet-section-bar">
+            <h2>Summon Odds</h2>
+            <span className="sheet-section-count">{preset.label}</span>
+          </div>
+          <ul className="sheet-prob-ledger">
             {npTargets.map((np) => {
               const key = `NP${np}` as const;
+              const probability = probabilities.atLeast[key];
+              const pct = Math.max(0, Math.min(100, probability * 100));
               return (
-                <tr key={key}>
-                  <td
-                    style={{
-                      padding: "0.5rem 0.75rem",
-                      borderBottom: "1px solid var(--md-outline-variant)",
-                    }}
-                  >
-                    {key}+
-                  </td>
-                  <td
-                    style={{
-                      textAlign: "right",
-                      padding: "0.5rem 0.75rem",
-                      borderBottom: "1px solid var(--md-outline-variant)",
-                    }}
-                  >
-                    {formatSummonProbability(probabilities.atLeast[key])}
-                  </td>
-                </tr>
+                <li key={key} className="sheet-prob-row">
+                  <span className="sheet-prob-label">{key}+</span>
+                  <progress
+                    className="sheet-prob-progress"
+                    max={100}
+                    value={pct}
+                    aria-hidden="true"
+                  />
+                  <span className="sheet-prob-value">
+                    {formatSummonProbability(probability)}
+                  </span>
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-
-      <p>
-        Track upcoming NA banners and F2P income on the{" "}
-        <Link href="/">timeline planner</Link>.
-      </p>
-    </section>
+          </ul>
+        </div>
+      </section>
+    </>
   );
 }

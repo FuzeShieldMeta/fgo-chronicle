@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -8,7 +9,7 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   title: "FGO Pity & Summon Odds Calculator",
   description:
-    "Check your FGO roll count and NP1-NP6 summon odds, including 10+1 bonus rolls and 330-pull pity.",
+    "Check your FGO pull count and NP1-NP6 summon odds, including 10+1 bonus pulls and 330-pull pity.",
   alternates: {
     canonical: "/pity-calculator",
   },
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
     url: "/pity-calculator",
     title: "FGO Pity & Summon Odds Calculator",
     description:
-      "Check your FGO roll count and NP1-NP6 summon odds, including 10+1 bonus rolls and 330-pull pity.",
+      "Check your FGO pull count and NP1-NP6 summon odds, including 10+1 bonus pulls and 330-pull pity.",
   },
 };
 
@@ -37,14 +38,31 @@ export default function PityCalculatorPage() {
         </Link>
       </header>
 
-      <article className="content-main">
-        <h1>FGO Pity &amp; Summon Odds Calculator</h1>
-        <p className="content-lead">
-          Check how many rolls your Saint Quartz, Summon Tickets, and fragments
-          give you, along with NP1&ndash;NP6 odds and 330-pull pity (900 SQ).
-        </p>
-        <PityCalculatorClient />
-      </article>
+      <div className="content-sheet-wrap">
+        <article className="content-sheet">
+          <Suspense
+            fallback={
+              <>
+                <header className="sheet-header">
+                  <div className="sheet-header-titles">
+                    <h1>FGO Pity &amp; Summon Odds Calculator</h1>
+                  </div>
+                  <div className="sheet-header-actions">
+                    <Link className="sheet-header-link" href="/">
+                      Open timeline planner →
+                    </Link>
+                  </div>
+                </header>
+                <div className="sheet-callout">
+                  <p>Loading summon calculator…</p>
+                </div>
+              </>
+            }
+          >
+            <PityCalculatorClient />
+          </Suspense>
+        </article>
+      </div>
     </main>
   );
 }
