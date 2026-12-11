@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useState,
   type Dispatch,
@@ -35,6 +36,9 @@ export function TimelineSettingsProvider({
   const [panel, setPanel] = useState<SettingsPanel>(
     authError ? "account" : null,
   );
+  useEffect(() => {
+    if (authError) setPanel("account");
+  }, [authError]);
   const closePanel = useCallback((expected: Exclude<SettingsPanel, null>) => {
     setPanel((current) => (current === expected ? null : current));
   }, []);
