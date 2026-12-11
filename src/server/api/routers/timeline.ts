@@ -994,6 +994,7 @@ async function queryIncome(
         event,
       );
       if (
+        effective.amount <= 0 ||
         !effective.expectedAt ||
         effective.expectedAt < input.from ||
         effective.expectedAt > input.to
@@ -1528,6 +1529,22 @@ export const timelineRouter = createTRPCRouter({
         knownStoryWarIds,
       });
 
+      const publicRewardSources = rewardSources.flatMap((source) => {
+        const rewards = source.rewards
+          .map((reward) => publicReward(reward, source, event))
+          .filter((reward) => reward.amount > 0);
+        if (rewards.length === 0) return [];
+        return [
+          {
+            ...source,
+            status: source.rewards.some((reward) => reward.curation?.active)
+              ? ("CURATED" as const)
+              : source.status,
+            rewards,
+          },
+        ];
+      });
+
       return {
         ...schedule,
         name: displayName,
@@ -1544,18 +1561,10 @@ export const timelineRouter = createTRPCRouter({
         sourceLastCheckedAt: event.lastSyncedAt,
         deadlines: campaignDeadlinesForEvent(sourceKey),
         rewardDataStatus:
-          rewardSources.length > 0
+          publicRewardSources.length > 0
             ? ("AVAILABLE" as const)
             : ("UNKNOWN" as const),
-        rewardSources: rewardSources.map((source) => ({
-          ...source,
-          status: source.rewards.some((reward) => reward.curation?.active)
-            ? ("CURATED" as const)
-            : source.status,
-          rewards: source.rewards.map((reward) =>
-            publicReward(reward, source, event),
-          ),
-        })),
+        rewardSources: publicRewardSources,
         family: family
           ? {
               id: family.id,

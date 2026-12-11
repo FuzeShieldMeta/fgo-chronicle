@@ -603,6 +603,86 @@ describe("timelineRouter.details", () => {
     ).resolves.toMatchObject({ rewardDataStatus: "UNKNOWN" });
   });
 
+  it("omits rewards suppressed to zero via RewardCuration from details", async () => {
+    const database = createDatabaseMock();
+    database.event.findUnique.mockResolvedValue({
+      ...shared,
+      id: "anni",
+      name: "11th Anniversary",
+      type: "CAMPAIGN",
+      startsAt: new Date("2028-07-04T04:00:00Z"),
+      rewardSources: [
+        {
+          id: "dup-source",
+          name: "Duplicate JP mission",
+          type: "LIMITED_MISSION",
+          status: "PROJECTED",
+          evidenceUrl: "https://example.com/dup",
+          lastVerifiedAt: null,
+          updatedAt: new Date("2028-07-04T00:00:00Z"),
+          rewards: [
+            {
+              id: "dup-reward",
+              itemType: "SAINT_QUARTZ",
+              amount: 10,
+              expectedAt: new Date("2028-07-15T03:59:00Z"),
+              nature: "CONDITIONAL",
+              eligibility: "Duplicate",
+              defaultIncluded: true,
+              reviewedAt: null,
+              curation: {
+                active: true,
+                ownedFields: ["amount", "expectedAt", "defaultIncluded"],
+                itemType: "SAINT_QUARTZ",
+                amount: 0,
+                expectedAt: null,
+                nature: "CONDITIONAL",
+                eligibility: "Duplicate",
+                defaultIncluded: false,
+              },
+            },
+          ],
+        },
+        {
+          id: "kept-source",
+          name: "Login bonus",
+          type: "LOGIN_BONUS",
+          status: "PROJECTED",
+          evidenceUrl: "https://example.com/login",
+          lastVerifiedAt: null,
+          updatedAt: new Date("2028-07-04T00:00:00Z"),
+          rewards: [
+            {
+              id: "kept-reward",
+              itemType: "SAINT_QUARTZ",
+              amount: 30,
+              expectedAt: new Date("2028-07-04T04:00:00Z"),
+              nature: "DETERMINISTIC",
+              eligibility: null,
+              defaultIncluded: true,
+              reviewedAt: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await createCaller(database).details({
+      kind: "EVENT",
+      id: "anni",
+    });
+
+    expect(result).toMatchObject({
+      rewardDataStatus: "AVAILABLE",
+      rewardSources: [
+        {
+          id: "kept-source",
+          rewards: [{ id: "kept-reward", amount: 30 }],
+        },
+      ],
+    });
+  });
+
   it("reports an unknown typed entry", async () => {
     const database = createDatabaseMock();
     database.event.findUnique.mockResolvedValue(null);
