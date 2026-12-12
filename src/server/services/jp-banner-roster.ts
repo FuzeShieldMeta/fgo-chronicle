@@ -23,21 +23,11 @@ import {
   jpScheduleInstant,
 } from "./jp-banner-schedule";
 import { matchesJpServantClass } from "./servant-name-lookup";
-import { servantClassKey } from "~/shared/servant-class.mjs";
+import { isStandardServantClass } from "~/shared/servant-class.mjs";
 import { previewStandardBannerRoster } from "./banner-roster";
 
 type Report = Awaited<ReturnType<typeof inventoryJpBannerAnnouncements>>;
 type Inspection = NonNullable<Report["articles"][number]["inspection"]>;
-const standardServantClasses = new Set([
-  "saber",
-  "archer",
-  "lancer",
-  "rider",
-  "caster",
-  "assassin",
-  "berserker",
-]);
-
 const normalizeClaim = (value: string) =>
   value.normalize("NFKC").replace(/\s+/gu, "");
 const pickupDateChange =
@@ -353,7 +343,7 @@ export function jpHtmlPickupServantCountMismatch(
         ({ className, count }) =>
           [...identities.values()].filter((candidate) =>
             className === "extra"
-              ? !standardServantClasses.has(servantClassKey(candidate))
+              ? !isStandardServantClass(candidate)
               : matchesJpServantClass(candidate, className),
           ).length !== count,
       ),

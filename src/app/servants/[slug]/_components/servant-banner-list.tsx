@@ -90,7 +90,12 @@ export function ServantBannerList({
                 ) : null}
               </div>
               <div className="sheet-row-meta">
-                <span className="sheet-pill" data-tone={banner.statusTone}>
+                <span
+                  className={
+                    banner.statusTone ? "sheet-pill" : "sheet-section-count"
+                  }
+                  data-tone={banner.statusTone}
+                >
                   {banner.statusLabel}
                 </span>
               </div>

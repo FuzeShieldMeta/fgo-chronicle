@@ -1,37 +1,17 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { ContentAppBar } from "~/app/_components/content-app-bar";
+import { buildPageMetadata } from "~/app/_lib/site";
 
-export const metadata: Metadata = {
+export const metadata = buildPageMetadata({
   title: "Privacy policy",
   description:
     "How FGO Chronicle handles local browser storage, optional Google sign-in, cloud sync, and privacy-friendly analytics.",
-  alternates: {
-    canonical: "/privacy",
-  },
-  openGraph: {
-    url: "/privacy",
-    title: "Privacy policy",
-    description:
-      "How FGO Chronicle handles local browser storage, optional Google sign-in, cloud sync, and privacy-friendly analytics.",
-  },
-};
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
     <main className="content-page">
-      <header className="content-app-bar">
-        <Link
-          className="content-brand"
-          href="/"
-          aria-label="FGO Chronicle home"
-        >
-          <span className="timeline-brand-mark" aria-hidden="true" />
-          <span>FGO Chronicle</span>
-        </Link>
-        <Link className="content-back-link" href="/">
-          Open planner
-        </Link>
-      </header>
+      <ContentAppBar />
 
       <article className="content-main">
         <h1>Privacy policy</h1>

@@ -46,7 +46,6 @@ export function ServantThumbnail({
           alt=""
           width={size}
           height={size}
-          sizes={`${size}px`}
           loading="lazy"
           decoding="async"
           fetchPriority={priority === "low" ? "low" : undefined}

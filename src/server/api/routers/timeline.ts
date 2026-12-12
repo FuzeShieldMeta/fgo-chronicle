@@ -1052,7 +1052,7 @@ export async function queryTimelineWindow(
   return { ...definition, entries, incomeContributions };
 }
 
-const publicTimelineCacheOptions = {
+export const publicTimelineCacheOptions = {
   revalidate: 60 * 60,
   tags: ["timeline-public-data"],
 };
@@ -1114,11 +1114,14 @@ export async function getCuratorRevision(
   });
 }
 
-export async function getCachedTimelineList(input: TimelineListInput) {
+export async function getCachedTimelineList(
+  input: TimelineListInput,
+  revision?: number,
+) {
   return decodeCachePayload<Awaited<ReturnType<typeof queryTimelineList>>>(
     await cachedTimelineListPayload(
       cacheInput(input),
-      await getCuratorRevision(),
+      revision ?? (await getCuratorRevision()),
     ),
   );
 }

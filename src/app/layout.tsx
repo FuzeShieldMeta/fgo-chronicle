@@ -6,13 +6,14 @@ import { Analytics } from "@vercel/analytics/next";
 
 import { buildWebApplicationJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import {
+  buildPageMetadata,
   siteDescription,
   siteName,
   siteThemeColorDark,
   siteThemeColorLight,
   siteTitle,
-  siteUrl,
 } from "~/app/_lib/site";
+import { siteUrl } from "~/app/_lib/site-url";
 import { appearanceBootstrap } from "~/app/_lib/appearance";
 import { AppearanceProvider } from "~/app/_components/appearance-control";
 import { TRPCReactProvider } from "~/trpc/react";
@@ -28,35 +29,16 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  ...buildPageMetadata({
+    title: siteTitle,
+    description: siteDescription,
+    path: "/",
+  }),
   applicationName: siteName,
   metadataBase: siteUrl,
   title: {
     default: siteTitle,
     template: `%s | ${siteName}`,
-  },
-  description: siteDescription,
-  alternates: {
-    canonical: "/",
-  },
-  openGraph: {
-    type: "website",
-    url: "/",
-    siteName,
-    title: siteTitle,
-    description: siteDescription,
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        type: "image/png",
-        alt: "FGO Chronicle - 2-year FGO Global summon planner preview",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    images: ["/og-image.png"],
   },
   icons: {
     icon: [

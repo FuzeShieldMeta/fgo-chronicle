@@ -16,6 +16,34 @@ const dateOnlyFormatOptions = {
 } as const;
 const calendarDayFormat = new Intl.DateTimeFormat("en", dateOnlyFormatOptions);
 
+/** Date-only values stay on their calendar day (YYYY-MM-DD); exact times use Unix ms. */
+export type SerialisedScheduleTime = string | number;
+
+export function serialiseScheduleTime(
+  date: Date,
+  precision: ScheduleTimePrecision | null,
+): SerialisedScheduleTime {
+  return precision === "DATE_ONLY"
+    ? date.toISOString().slice(0, 10)
+    : date.getTime();
+}
+
+export function createMonthYearFormatter(timeZone = "UTC", locale = "en-NZ") {
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "numeric",
+    timeZone,
+  });
+}
+
+const monthYearUtcFormat = createMonthYearFormatter("UTC", "en-NZ");
+
+export function formatMonthYearUtc(date: Date | number | string) {
+  return monthYearUtcFormat.format(
+    date instanceof Date ? date : new Date(date),
+  );
+}
+
 export function formatCalendarDay(day: string, locale = "en") {
   if (locale === "en") {
     return calendarDayFormat.format(new Date(`${day}T00:00:00Z`));
@@ -42,25 +70,25 @@ export function formatScheduleDayRange(
     entry.startsAtPrecision,
     timeZone,
   );
-  if (!entry.endsAt)
-    return `${formatCalendarDay(start, locale)} – End date unknown`;
-  const end = calendarDayKey(
-    entry.endsAt,
-    entry.endsAtPrecision ?? "EXACT",
-    timeZone,
-  );
+  const end = entry.endsAt
+    ? calendarDayKey(entry.endsAt, entry.endsAtPrecision ?? "EXACT", timeZone)
+    : null;
+  return formatCalendarRange(start, end, locale);
+}
+
+export function formatCalendarRange(
+  start: string,
+  end: string | null,
+  locale = "en",
+) {
+  if (!end) return `${formatCalendarDay(start, locale)} – End date unknown`;
   if (end < start)
     return `${formatCalendarDay(start, locale)} – ${formatCalendarDay(end, locale)}`;
-  const formatter = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return formatter.formatRange(
-    new Date(`${start}T00:00:00Z`),
-    new Date(`${end}T00:00:00Z`),
-  );
+  const formatter = new Intl.DateTimeFormat(locale, dateOnlyFormatOptions);
+  // ICU versions use different widths of space around the range separator.
+  return formatter
+    .formatRange(new Date(start), new Date(end))
+    .replace(/\s+/gu, " ");
 }
 
 export type ScheduleAvailabilityState = "upcoming" | "active" | "ended";

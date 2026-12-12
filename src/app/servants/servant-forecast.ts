@@ -1,0 +1,190 @@
+import "server-only";
+
+import { cache } from "react";
+import {
+  buildIncomeLedger,
+  forecastBalancesOnDay,
+} from "~/app/timeline/_lib/income-ledger";
+import { createDefaultPlayerForecastProfile } from "~/app/timeline/_lib/player-forecast";
+import { createRewardPreferences } from "~/app/timeline/_lib/reward-preferences";
+import { calendarDays } from "~/app/timeline/_lib/schedule-layout";
+import { forecastPullBudget } from "~/app/timeline/_lib/summon-cost";
+import { unstable_cache } from "next/cache";
+import { db } from "~/server/db";
+import {
+  getCachedTimelineIncome,
+  getCachedTimelineList,
+  getCuratorRevision,
+  publicTimelineCacheOptions,
+} from "~/server/api/routers/timeline";
+import { withServantThumbnail } from "~/server/services/servant-thumbnails";
+import { servantClassLabels } from "~/shared/servant-class.mjs";
+import { isPaidBannerFormat } from "~/shared/banner-format";
+import type { CampaignPickup } from "~/app/timeline/_lib/banner-campaign";
+
+const catalogue = unstable_cache(
+  async (_revision: number) =>
+    db.servant.findMany({
+      select: {
+        id: true,
+        name: true,
+        className: true,
+        rarity: true,
+        faceId: true,
+        thumbnailPath: true,
+        atlasNaAvailable: true,
+      },
+      orderBy: { id: "asc" },
+    }),
+  ["servant-catalogue-v1"],
+  publicTimelineCacheOptions,
+);
+
+function pickupWindows(banner: CampaignPickup) {
+  const paid = isPaidBannerFormat(banner.format);
+  const common = {
+    name: banner.name,
+    status: banner.status,
+    format: banner.format,
+    paid,
+  };
+  if (!paid && banner.planLineups?.length) {
+    return banner.planLineups.map((lineup) => ({
+      ...common,
+      id: banner.key + ":" + lineup.sourceKey,
+      startsAt: lineup.startsAt,
+      endsAt: lineup.endsAt,
+      startsAtPrecision: "EXACT" as const,
+      endsAtPrecision: "EXACT" as const,
+      servantIds: lineup.servantIds,
+    }));
+  }
+  const members = new Set(banner.featuredServants?.map((s) => s.id));
+  for (const pool of banner.paidPools ?? [])
+    for (const servant of pool.servants) members.add(servant.id);
+  return [
+    {
+      ...common,
+      id: banner.key,
+      startsAt: banner.startsAt,
+      endsAt: banner.endsAt,
+      startsAtPrecision: banner.startsAtPrecision,
+      endsAtPrecision: banner.endsAtPrecision,
+      servantIds: [...members],
+    },
+  ];
+}
+
+export async function servantForecasts(servantId?: number, now = new Date()) {
+  const from = new Date(now);
+  from.setUTCHours(0, 0, 0, 0);
+  const end = new Date(now);
+  end.setUTCDate(end.getUTCDate() + 730);
+  const to = new Date(end);
+  to.setUTCHours(23, 59, 59, 999);
+  const revision = await getCuratorRevision();
+  const servants = (await catalogue(revision)).filter(
+    (s) => servantId === undefined || s.id === servantId,
+  );
+  if (!servants.length) return [];
+  const entries = await getCachedTimelineList(
+    { from, to, categories: ["SUMMONING_CAMPAIGN"] },
+    revision,
+  );
+  type Pickup = ReturnType<typeof pickupWindows>[number];
+  const byServant = new Map<number, Pickup[]>();
+  for (const entry of entries) {
+    if (
+      entry.kind !== "BANNER" ||
+      entry.format === "CE_POOL_INFO" ||
+      entry.campaignAggregate
+    )
+      continue;
+    for (const pickup of pickupWindows(entry)) {
+      if (pickup.startsAt > end || (pickup.endsAt ?? pickup.startsAt) <= now)
+        continue;
+      for (const id of pickup.servantIds) {
+        if (servantId !== undefined && servantId !== id) continue;
+        const list = byServant.get(id) ?? [];
+        list.push(pickup);
+        byServant.set(id, list);
+      }
+    }
+  }
+  return servants.map((servant) => {
+    const pickups = (byServant.get(servant.id) ?? []).sort(
+      (a, b) =>
+        a.startsAt.getTime() - b.startsAt.getTime() ||
+        Number(a.paid) - Number(b.paid),
+    );
+    const standardBanners = pickups.filter((p) => !p.paid);
+    const paidBanners = pickups.filter((p) => p.paid);
+    const nextStandardBanner = standardBanners[0] ?? null;
+    const nextAnyBanner = pickups[0] ?? null;
+    const next = nextStandardBanner ?? nextAnyBanner;
+    const profile = withServantThumbnail(servant);
+    return {
+      ...profile,
+      className: servantClassLabels.includes(profile.className)
+        ? profile.className
+        : "Other",
+      pickups,
+      standardBanners,
+      paidBanners,
+      nextStandardBanner,
+      nextAnyBanner,
+      isLiveNow: next !== null && next.startsAt <= now,
+    };
+  });
+}
+
+export const loadServantPageData = cache(async (servantId: number) => {
+  const now = new Date();
+  const [forecast] = await servantForecasts(servantId, now);
+  if (!forecast) return null;
+  const target = forecast.nextStandardBanner;
+  let estimatedSq = 0;
+  let estimatedTickets = 0;
+  let savingsTargetDay: string | null = null;
+  if (target && !forecast.isLiveNow) {
+    const startDay = now.toISOString().slice(0, 10);
+    const targetDay = target.startsAt.toISOString().slice(0, 10);
+
+    savingsTargetDay = targetDay;
+    const income = await getCachedTimelineIncome({
+      from: new Date(startDay),
+      to: target.startsAt,
+    });
+    const days = calendarDays(startDay, targetDay);
+    const profile = createDefaultPlayerForecastProfile(startDay);
+    const cells = buildIncomeLedger(
+      days,
+      income.filter((item) => item.expectedAt >= now),
+      profile,
+      "UTC",
+      createRewardPreferences(),
+    );
+    const balances = forecastBalancesOnDay(cells, profile, startDay, targetDay);
+    estimatedSq = balances.SAINT_QUARTZ;
+    estimatedTickets = balances.SUMMON_TICKET;
+  }
+
+  const sqPulls = forecastPullBudget(estimatedSq, 0, 0).total;
+  const ticketPulls = forecastPullBudget(0, estimatedTickets, 0).total;
+  return {
+    asOf: now,
+    servant: forecast,
+    savingsTargetDay,
+    estimatedSq,
+    estimatedTickets,
+    sqPulls,
+    ticketPulls,
+    pulls: sqPulls + ticketPulls,
+  };
+});
+
+export { formatMonthYearUtc } from "~/app/timeline/_lib/schedule-date";
+
+export function pullCount(n: number) {
+  return n.toLocaleString("en-NZ") + (n === 1 ? " pull" : " pulls");
+}

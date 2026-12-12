@@ -1,3 +1,5 @@
+import { plannerChangesLimits } from "./planner-changes";
+
 export function slugifyServantName(name: string): string {
   const slug = name
     .normalize("NFKD")
@@ -20,5 +22,9 @@ export function parseServantSlugId(slug: string): number | null {
   const match = /^([1-9]\d*)(?:-|$)/.exec(slug);
   if (!match?.[1]) return null;
   const id = Number(match[1]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return Number.isSafeInteger(id) &&
+    id > 0 &&
+    id <= plannerChangesLimits.maximumServantId
+    ? id
+    : null;
 }

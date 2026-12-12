@@ -66,7 +66,7 @@ type ThemePalette = {
   brandLink: string;
 };
 
-const darkPalette: ThemePalette = {
+export const darkPalette: ThemePalette = {
   appBarNavy: "#1d3b66",
   appBarGold: "#d4a94e",
   canvasBg: "#0f1722",

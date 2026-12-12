@@ -2,16 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import { ContentAppBar } from "~/app/_components/content-app-bar";
+import { buildPageMetadata } from "~/app/_lib/site";
 import {
-  formatScheduleDayRange,
-  scheduleStatusNames,
-} from "~/app/timeline/_lib/schedule-date";
-import { timelineRouter } from "~/server/api/routers/timeline";
-import { db } from "~/server/db";
-import { servantPath } from "~/shared/servant-slug";
+  groupTimelineCampaigns,
+  type CampaignEntry,
+} from "~/app/timeline/_lib/banner-campaign";
+import { serialiseScheduleTime } from "~/app/timeline/_lib/schedule-date";
+import { getCachedTimelineList } from "~/server/api/routers/timeline";
+import { isPaidBannerFormat } from "~/shared/banner-format";
+import {
+  ScheduleLedgerClient,
+  type ScheduleRow,
+  type SchedulePortraits,
+} from "./_components/schedule-ledger-client";
 
 export const revalidate = 3600;
+const MAX_INLINE_CHIPS = 6;
+const MEGA_POOL_THRESHOLD = 12;
 
 function activeScheduleYears(now = new Date()): number[] {
   const currentYear = now.getUTCFullYear();
@@ -29,25 +37,13 @@ export async function generateMetadata({
 }: {
   params: Promise<{ year: string }>;
 }): Promise<Metadata> {
-  const { year: rawYear } = await params;
-  const year = parseScheduleYear(rawYear);
-  if (!year) {
-    return { title: "Schedule Not Found" };
-  }
-  const title = `FGO NA ${year} Banner Schedule & Events`;
-  const description = `FGO Global (NA) ${year} events and summoning banners, with official and projected dates.`;
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: `/schedule/${year}`,
-    },
-    openGraph: {
-      url: `/schedule/${year}`,
-      title,
-      description,
-    },
-  };
+  const year = parseScheduleYear((await params).year);
+  if (!year) return { title: "Schedule Not Found" };
+  return buildPageMetadata({
+    title: `FGO NA ${year} Banner Schedule & Events`,
+    description: `FGO Global (NA) ${year} events and summoning banners, with official and projected dates.`,
+    path: `/schedule/${year}`,
+  });
 }
 
 export default async function YearlySchedulePage({
@@ -55,63 +51,94 @@ export default async function YearlySchedulePage({
 }: {
   params: Promise<{ year: string }>;
 }) {
-  const { year: rawYear } = await params;
-  const year = parseScheduleYear(rawYear);
+  const year = parseScheduleYear((await params).year);
   if (!year) notFound();
-
-  const years = activeScheduleYears();
-  const from = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
-  const to = new Date(Date.UTC(year, 11, 31, 23, 59, 59));
-
-  const caller = timelineRouter.createCaller({
-    db,
-    session: null,
-    headers: new Headers(),
+  // Include a day on either side for pickups that cross New Year in local time.
+  const from = new Date(Date.UTC(year - 1, 11, 31));
+  const to = new Date(Date.UTC(year + 1, 0, 2) - 1);
+  const entries = await getCachedTimelineList({
+    from,
+    to,
+    categories: ["EVENT", "SUMMONING_CAMPAIGN"],
   });
-
-  const entries = await caller
-    .list({
-      from,
-      to,
-      categories: ["EVENT", "SUMMONING_CAMPAIGN"],
-    })
-    .catch((error) => {
-      if (process.env.SKIP_ENV_VALIDATION === "1") return [];
-      throw error;
-    });
-
-  const eventCount = entries.filter((entry) => entry.kind === "EVENT").length;
-  const bannerCount = entries.filter((entry) => entry.kind === "BANNER").length;
-  const confirmedCount = entries.filter(
-    (entry) => entry.status === "OFFICIAL",
-  ).length;
-  const projectedCount = entries.length - confirmedCount;
-
+  const portraits: SchedulePortraits = {};
+  const rows: ScheduleRow[] = [];
+  const windows = new Map<string, CampaignEntry[]>();
+  for (const entry of entries) {
+    // The timeline also loads siblings outside the requested year for campaign details.
+    if (
+      entry.startsAt > to ||
+      (entry.endsAt ?? entry.startsAt) < from ||
+      (entry.kind === "BANNER" && entry.campaignAggregate)
+    )
+      continue;
+    const key = [
+      entry.startsAt.getTime(),
+      entry.endsAt?.getTime(),
+      entry.startsAtPrecision,
+      entry.endsAtPrecision,
+      entry.status,
+      entry.kind === "BANNER" ? entry.format : entry.kind,
+    ].join("/");
+    const window = windows.get(key) ?? [];
+    window.push(entry);
+    windows.set(key, window);
+  }
+  // Keep different pickup periods separate, even within a single campaign.
+  const schedule = Array.from(windows.values())
+    .flatMap((window) => groupTimelineCampaigns(window))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  for (const entry of schedule) {
+    const banner = entry.kind === "BANNER" ? entry : null;
+    const paid = isPaidBannerFormat(banner?.format);
+    const featured = banner?.featuredServants ?? [];
+    const roster =
+      paid && banner
+        ? [
+            ...new Map(
+              [
+                ...featured,
+                ...(entry.pickups ?? [banner]).flatMap(
+                  (pickup) =>
+                    pickup.paidPools?.flatMap((pool) => pool.servants) ?? [],
+                ),
+              ].map((servant) => [servant.id, servant]),
+            ).values(),
+          ]
+        : featured;
+    const fiveStars = roster.filter((servant) => servant.rarity === 5);
+    const collapsed = paid || fiveStars.length > MEGA_POOL_THRESHOLD;
+    const inline = collapsed ? [] : fiveStars.slice(0, MAX_INLINE_CHIPS);
+    for (const servant of inline) {
+      portraits[servant.id] ??= [servant.name, servant.thumbnailUrl ?? null];
+    }
+    const row: ScheduleRow = {
+      name: entry.name,
+      start: serialiseScheduleTime(entry.startsAt, entry.startsAtPrecision),
+      end: entry.endsAt
+        ? serialiseScheduleTime(entry.endsAt, entry.endsAtPrecision)
+        : null,
+      kind: paid ? "Paid" : banner ? "Banner" : "Event",
+      official: entry.status === "OFFICIAL",
+      ids: inline.map((servant) => servant.id),
+    };
+    if (collapsed || fiveStars.length > inline.length) {
+      row.pool = {
+        key: entry.pickups?.[0]?.key ?? entry.key,
+        count: fiveStars.length,
+      };
+    }
+    rows.push(row);
+  }
   return (
     <main className="content-page">
-      <header className="content-app-bar">
-        <Link
-          className="content-brand"
-          href="/"
-          aria-label="FGO Chronicle home"
-        >
-          <span className="timeline-brand-mark" aria-hidden="true" />
-          <span>FGO Chronicle</span>
-        </Link>
-        <Link className="content-back-link" href="/">
-          Open planner
-        </Link>
-      </header>
-
+      <ContentAppBar href="/servants" label="Servants" />
       <div className="content-sheet-wrap">
         <article className="content-sheet">
           <header className="sheet-header">
             <div className="sheet-header-titles">
               <p className="sheet-eyebrow">FGO Global (NA) Schedule</p>
               <h1>FGO NA {year} Banner Schedule &amp; Events</h1>
-              <p className="sheet-header-sub">
-                Official and projected dates for {year} (UTC).
-              </p>
             </div>
             <div className="sheet-header-actions">
               <Link className="sheet-header-link" href="/pity-calculator">
@@ -122,143 +149,13 @@ export default async function YearlySchedulePage({
               </Link>
             </div>
           </header>
-
-          <div className="sheet-tabs-bar">
-            <nav aria-label="Forecast years">
-              <ul className="sheet-tabs">
-                {years.map((y) => (
-                  <li key={y}>
-                    <Link
-                      className="sheet-tab-link"
-                      href={`/schedule/${y}`}
-                      aria-current={y === year ? "page" : undefined}
-                    >
-                      {y}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-            <span className="sheet-section-count">
-              Showing {entries.length.toLocaleString("en-NZ")} scheduled{" "}
-              {entries.length === 1 ? "entry" : "entries"}
-            </span>
-          </div>
-
-          <div className="sheet-kpi-strip">
-            <div className="sheet-kpi-cell">
-              <span className="sheet-kpi-label">Total Scheduled</span>
-              <span className="sheet-kpi-value">
-                {entries.length.toLocaleString("en-NZ")}
-              </span>
-              <span className="sheet-kpi-meta">Events &amp; banners</span>
-            </div>
-            <div className="sheet-kpi-cell">
-              <span className="sheet-kpi-label">Events</span>
-              <span className="sheet-kpi-value">
-                {eventCount.toLocaleString("en-NZ")}
-              </span>
-              <span className="sheet-kpi-meta">
-                Story, seasonal &amp; quests
-              </span>
-            </div>
-            <div className="sheet-kpi-cell">
-              <span className="sheet-kpi-label">Summoning Campaigns</span>
-              <span className="sheet-kpi-value">
-                {bannerCount.toLocaleString("en-NZ")}
-              </span>
-              <span className="sheet-kpi-meta">Pickup &amp; paid banners</span>
-            </div>
-            <div className="sheet-kpi-cell">
-              <span className="sheet-kpi-label">Confirmed / Projected</span>
-              <span className="sheet-kpi-value">
-                {confirmedCount.toLocaleString("en-NZ")} /{" "}
-                {projectedCount.toLocaleString("en-NZ")}
-              </span>
-              <span className="sheet-kpi-meta">Official vs. JP-derived</span>
-            </div>
-          </div>
-
-          {entries.length === 0 ? (
-            <div className="sheet-callout">
-              <p>No scheduled events or banners found for {year}.</p>
-              <Link className="sheet-btn-secondary" href="/">
-                Open timeline →
-              </Link>
-            </div>
-          ) : (
-            <section className="sheet-section">
-              <div className="sheet-section-bar">
-                <h2>{year} Chronological Ledger</h2>
-                <span className="sheet-section-count">All dates UTC</span>
-              </div>
-              <ul className="sheet-rows">
-                {entries.map((entry) => {
-                  const featuredFiveStars =
-                    entry.kind === "BANNER"
-                      ? (entry.featuredServants ?? []).filter(
-                          (s) => s.rarity === 5,
-                        )
-                      : [];
-                  const isBanner = entry.kind === "BANNER";
-                  return (
-                    <li key={entry.key} className="sheet-row">
-                      <div className="sheet-row-date">
-                        <span>{formatScheduleDayRange(entry, "UTC")}</span>
-                        <span className="sheet-row-date-sub">UTC</span>
-                      </div>
-                      <div className="sheet-row-body">
-                        <span className="sheet-row-title">{entry.name}</span>
-                        <div className="sheet-row-pills">
-                          <span
-                            className="sheet-pill"
-                            data-tone={isBanner ? "banner" : "event"}
-                          >
-                            {isBanner ? "Banner" : "Event"}
-                          </span>
-                          <span
-                            className="sheet-pill"
-                            data-tone={
-                              entry.status === "OFFICIAL"
-                                ? "positive"
-                                : undefined
-                            }
-                          >
-                            {scheduleStatusNames[entry.status]}
-                          </span>
-                        </div>
-                        {featuredFiveStars.length > 0 ? (
-                          <div className="sheet-servant-chips">
-                            {featuredFiveStars.map((servant) => (
-                              <Link
-                                key={servant.id}
-                                className="sheet-servant-chip"
-                                href={servantPath(servant.id, servant.name)}
-                              >
-                                <ServantThumbnail
-                                  url={servant.thumbnailUrl}
-                                  name={servant.name}
-                                  size={24}
-                                />
-                                <span>{servant.name}</span>
-                              </Link>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="sheet-row-meta">
-                        {featuredFiveStars.length > 0 ? (
-                          <span className="sheet-section-count">
-                            {featuredFiveStars.length} featured 5★
-                          </span>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+          <ScheduleLedgerClient
+            key={year}
+            year={year}
+            portraits={portraits}
+            rows={rows}
+            years={activeScheduleYears()}
+          />
         </article>
       </div>
     </main>

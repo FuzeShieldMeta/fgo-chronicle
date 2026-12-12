@@ -1,42 +1,23 @@
+import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { Suspense } from "react";
-import type { Metadata } from "next";
+import { buildPageMetadata } from "~/app/_lib/site";
 import Link from "next/link";
 
 import { PityCalculatorClient } from "./_components/pity-calculator-client";
 
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
+export const metadata = buildPageMetadata({
   title: "FGO Pity & Summon Odds Calculator",
   description:
     "Check your FGO pull count and NP1-NP6 summon odds, including 10+1 bonus pulls and 330-pull pity.",
-  alternates: {
-    canonical: "/pity-calculator",
-  },
-  openGraph: {
-    url: "/pity-calculator",
-    title: "FGO Pity & Summon Odds Calculator",
-    description:
-      "Check your FGO pull count and NP1-NP6 summon odds, including 10+1 bonus pulls and 330-pull pity.",
-  },
-};
+  path: "/pity-calculator",
+});
 
 export default function PityCalculatorPage() {
   return (
     <main className="content-page">
-      <header className="content-app-bar">
-        <Link
-          className="content-brand"
-          href="/"
-          aria-label="FGO Chronicle home"
-        >
-          <span className="timeline-brand-mark" aria-hidden="true" />
-          <span>FGO Chronicle</span>
-        </Link>
-        <Link className="content-back-link" href="/">
-          Open planner
-        </Link>
-      </header>
+      <ContentAppBar />
 
       <div className="content-sheet-wrap">
         <article className="content-sheet">

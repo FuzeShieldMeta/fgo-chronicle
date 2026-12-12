@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
-import { siteUrl } from "~/app/_lib/site";
-import { db } from "~/server/db";
+import { servantForecasts } from "./servants/servant-forecast";
+import { siteUrl } from "~/app/_lib/site-url";
 import { servantPath } from "~/shared/servant-slug";
 
 export const revalidate = 3600;
@@ -16,6 +16,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: new URL("/", siteUrl).toString(),
       changeFrequency: "daily",
       priority: 1,
+    },
+    {
+      url: new URL("/servants", siteUrl).toString(),
+      changeFrequency: "daily",
+      priority: 0.9,
     },
     {
       url: new URL("/pity-calculator", siteUrl).toString(),
@@ -40,22 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
-    const twoYearsOut = new Date(now.getTime() + 730 * 24 * 60 * 60 * 1000);
-    const servants = await db.servant.findMany({
-      where: {
-        banners: {
-          some: {
-            banner: {
-              hidden: false,
-              startsAt: { gte: now, lte: twoYearsOut },
-            },
-          },
-        },
-      },
-      select: { id: true, name: true },
-      orderBy: { id: "asc" },
-    });
-
+    const servants = (await servantForecasts()).filter((s) => s.nextAnyBanner);
     return [
       ...staticRoutes,
       ...servants.map((servant) => ({

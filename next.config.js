@@ -39,6 +39,12 @@ const securityHeaders = [
 const config = {
   poweredByHeader: false,
   outputFileTracingRoot: process.cwd(),
+  outputFileTracingIncludes: {
+    "/servants/*/opengraph-image": [
+      "./src/app/_fonts/roboto-*.ttf",
+      "./public/chronicle-mark.svg",
+    ],
+  },
   experimental: {
     staticGenerationMaxConcurrency: 1,
     cpus: 1,

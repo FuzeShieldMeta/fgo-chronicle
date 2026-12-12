@@ -1769,6 +1769,45 @@ function TimelineScheduleContent({
     setSelectedKey(entry.key);
   }, []);
 
+  const initialFocus = useRef<string | null>(null);
+  useEffect(() => {
+    initialFocus.current = new URLSearchParams(window.location.search).get(
+      "focus",
+    );
+  }, []);
+  useEffect(() => {
+    if (!localPlannerReady || !initialFocus.current) return;
+    if (
+      selectedKey ||
+      selectedDay ||
+      selectedIncomeKey ||
+      activeSidebar !== "details"
+    ) {
+      initialFocus.current = null;
+      return;
+    }
+    const entry = pickups.find((pickup) => pickup.key === initialFocus.current);
+    if (!entry) return;
+    initialFocus.current = null;
+    selectScheduleEntry(entry);
+    const start = calendarDayKey(
+      entry.startsAt,
+      entry.startsAtPrecision,
+      calendar.timeZone,
+    );
+    scrollToDay(start < calendar.today ? calendar.today : start, true);
+  }, [
+    localPlannerReady,
+    pickups,
+    selectedKey,
+    selectedDay,
+    selectedIncomeKey,
+    activeSidebar,
+    calendar,
+    selectScheduleEntry,
+    scrollToDay,
+  ]);
+
   const returnToSearchFromEntry = useCallback(() => {
     setSelectedKey(null);
     setSearchPanelOpen(true);

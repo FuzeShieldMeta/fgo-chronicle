@@ -1,4 +1,4 @@
-const labels = new Map([
+const standard = new Map([
   ["saber", "Saber"],
   ["archer", "Archer"],
   ["lancer", "Lancer"],
@@ -6,6 +6,15 @@ const labels = new Map([
   ["caster", "Caster"],
   ["assassin", "Assassin"],
   ["berserker", "Berserker"],
+]);
+
+/** @param {string} name */
+export function isStandardServantClass(name) {
+  return standard.has(servantClassKey(name));
+}
+
+const labels = new Map([
+  ...standard,
   ["ruler", "Ruler"],
   ["avenger", "Avenger"],
   ["mooncancer", "Moon Cancer"],
@@ -15,6 +24,8 @@ const labels = new Map([
   ["shielder", "Shielder"],
   ["beast", "Beast"],
 ]);
+
+export const servantClassLabels = [...labels.values()];
 
 /** Compare Atlas keys with existing display labels without treating EXTRA as a class. @param {string} name */
 export function servantClassKey(name) {

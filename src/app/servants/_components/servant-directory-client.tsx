@@ -1,0 +1,293 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import {
+  createMonthYearFormatter,
+  formatMonthYearUtc,
+  type SerialisedScheduleTime,
+} from "~/app/timeline/_lib/schedule-date";
+import { servantPath } from "~/shared/servant-slug";
+import { servantMatchesRosterFilters } from "~/shared/featured-servants";
+import {
+  isStandardServantClass,
+  servantClassLabels,
+} from "~/shared/servant-class.mjs";
+import { useBrowserTimeZone } from "../[slug]/_components/local-banner-date";
+
+const pageSize = 24;
+
+type DirectoryRow = readonly [
+  id: number,
+  name: string,
+  className: string,
+  rarity: number | null,
+  thumbnail: string | null,
+  nextBannerDate: SerialisedScheduleTime | null,
+  bannerIndex: number,
+  standard: number,
+  paid: number,
+  live: boolean,
+];
+
+export function ServantDirectoryClient({
+  servants,
+  bannerNames,
+  thumbnailBase = "",
+}: {
+  bannerNames: (string | null)[];
+  thumbnailBase?: string;
+  servants: DirectoryRow[];
+}) {
+  const [query, setQuery] = useState("");
+  const [className, setClassName] = useState("");
+  const [rarity, setRarity] = useState("");
+  const [upcoming, setUpcoming] = useState(true);
+  const [includePaid, setIncludePaid] = useState(false);
+  const [sort, setSort] = useState("date");
+  const [limit, setLimit] = useState(pageSize);
+  const timeZone = useBrowserTimeZone();
+  const month = useMemo(
+    () => createMonthYearFormatter(timeZone, "en-NZ"),
+    [timeZone],
+  );
+  const catalogue = useMemo(
+    () =>
+      servants.map(
+        ([
+          id,
+          name,
+          role,
+          rarity,
+          thumbnail,
+          date,
+          banner,
+          standard,
+          paid,
+          live,
+        ]) => ({
+          id,
+          name,
+          className: role,
+          rarity,
+          thumbnail,
+          date,
+          banner,
+          standard,
+          paid,
+          live,
+          sortDate: typeof date === "string" ? Date.parse(date) : date,
+        }),
+      ),
+    [servants],
+  );
+  const classes = useMemo(() => {
+    const available = new Set(catalogue.map((s) => s.className));
+    return [...servantClassLabels, "Other"].filter((label) =>
+      available.has(label),
+    );
+  }, [catalogue]);
+  const matches = useMemo(() => {
+    const filters = {
+      query,
+      className: className === "Extra" ? "" : className,
+      rarity: rarity === "low" ? "" : rarity,
+    };
+    const rank = (s: (typeof catalogue)[number]) =>
+      s.standard ? 0 : includePaid && s.paid ? 1 : 2;
+    return catalogue
+      .filter(
+        (servant) =>
+          (!upcoming ||
+            servant.standard > 0 ||
+            (includePaid && servant.paid > 0)) &&
+          (className !== "Extra" ||
+            (servant.className !== "Other" &&
+              !isStandardServantClass(servant.className))) &&
+          (rarity !== "low" ||
+            (servant.rarity !== null &&
+              servant.rarity >= 1 &&
+              servant.rarity <= 3)) &&
+          servantMatchesRosterFilters(servant, filters),
+      )
+      .sort((a, b) => {
+        if (sort === "date") {
+          const order = rank(a) - rank(b);
+          if (order) return order;
+          if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
+            return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
+        }
+        if (sort === "rarity" && a.rarity !== b.rarity)
+          return (b.rarity ?? 0) - (a.rarity ?? 0);
+        return a.name.localeCompare(b.name, "en") || a.id - b.id;
+      });
+  }, [catalogue, query, className, rarity, upcoming, includePaid, sort]);
+
+  return (
+    <>
+      <div className="directory-controls" onChange={() => setLimit(pageSize)}>
+        <label className="sheet-field">
+          <span className="sheet-field-label">Servant name</span>
+          <input
+            type="search"
+            className="sheet-input"
+            placeholder="Search Servant name…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <label className="sheet-field">
+          <span className="sheet-field-label">Class</span>
+          <select
+            className="sheet-select"
+            value={className}
+            onChange={(event) => setClassName(event.target.value)}
+          >
+            <option value="">All classes</option>
+            <option value="Extra">Extra</option>
+            {classes.map((role) => (
+              <option key={role}>{role}</option>
+            ))}
+          </select>
+        </label>
+        <label className="sheet-field">
+          <span className="sheet-field-label">Rarity</span>
+          <select
+            className="sheet-select"
+            value={rarity}
+            onChange={(event) => setRarity(event.target.value)}
+          >
+            <option value="">All rarities</option>
+            <option value="5">5★</option>
+            <option value="4">4★</option>
+            <option value="low">1–3★</option>
+          </select>
+        </label>
+        <label className="sheet-field">
+          <span className="sheet-field-label">Sort by</span>
+          <select
+            className="sheet-select"
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+          >
+            <option value="date">Next NA banner</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="rarity">Rarity (high to low)</option>
+          </select>
+        </label>
+      </div>
+      <div className="sheet-section-bar" onChange={() => setLimit(pageSize)}>
+        <label className="directory-upcoming">
+          <input
+            type="checkbox"
+            checked={upcoming}
+            onChange={(event) => setUpcoming(event.target.checked)}
+          />
+          Upcoming pickup only
+        </label>
+        <label className="directory-upcoming">
+          <input
+            type="checkbox"
+            checked={includePaid}
+            onChange={(event) => setIncludePaid(event.target.checked)}
+          />
+          Include Paid SQ
+        </label>
+        <span className="sheet-section-count" role="status">
+          {matches.length} {matches.length === 1 ? "Servant" : "Servants"}
+        </span>
+      </div>
+      <ul className="directory-grid">
+        {matches
+          .slice(0, limit)
+          .map(
+            ({
+              id,
+              name,
+              className: role,
+              rarity,
+              thumbnail,
+              date,
+              banner,
+              standard,
+              paid,
+              live,
+            }) => (
+              <li key={id}>
+                <Link
+                  href={servantPath(id, name)}
+                  prefetch={false}
+                  title={
+                    standard || includePaid
+                      ? (bannerNames[banner] ?? undefined)
+                      : undefined
+                  }
+                >
+                  <ServantThumbnail
+                    name={name}
+                    url={
+                      thumbnail?.startsWith("/")
+                        ? thumbnailBase + thumbnail
+                        : thumbnail
+                    }
+                    size={40}
+                  />
+                  <span className="directory-name">
+                    <strong>{name}</strong>
+                    <span>
+                      {rarity != null ? `${rarity}★ ` : ""}
+                      {role}
+                    </span>
+                  </span>
+                  <span className="directory-date">
+                    {date !== null &&
+                      (standard > 0 || includePaid) &&
+                      (live ? (
+                        <strong className="sheet-pill" data-tone="positive">
+                          Live now
+                        </strong>
+                      ) : (
+                        <strong>
+                          {typeof date === "string"
+                            ? formatMonthYearUtc(date)
+                            : month.format(date)}
+                        </strong>
+                      ))}
+                    <span
+                      className="sheet-pill"
+                      data-tone={
+                        !standard && includePaid && paid ? "warning" : undefined
+                      }
+                    >
+                      {includePaid && paid > 0
+                        ? `${standard ? standard + " std · " : ""}${paid} paid`
+                        : standard
+                          ? `${standard} ${standard === 1 ? "banner" : "banners"}`
+                          : "No upcoming pickup"}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ),
+          )}
+      </ul>
+      {!matches.length && (
+        <div className="sheet-callout">
+          <p>No Servants match these filters.</p>
+        </div>
+      )}
+      {matches.length > limit && (
+        <div className="directory-more">
+          <button
+            type="button"
+            className="sheet-btn-secondary"
+            onClick={() => setLimit(matches.length)}
+          >
+            Show all {matches.length} Servants
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
