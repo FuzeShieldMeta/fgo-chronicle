@@ -15,16 +15,19 @@ test("annual schedules align the header and tall pickup rows", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const positions = [];
   const year = new Date().getUTCFullYear();
   let rows = 0;
   for (const y of [year, year + 1, year + 2]) {
     await page.goto("/schedule/" + y);
     await checkMetadata(page);
     await page.evaluate(() => document.fonts.ready);
+    const titles = await page.locator(".sheet-header-titles").boundingBox();
     const actions = await page.locator(".sheet-header-actions").boundingBox();
+    expect(titles).not.toBeNull();
     expect(actions).not.toBeNull();
-    positions.push(actions!.y);
+    // Keep header actions side-by-side with the title (never wrapped underneath).
+    expect(actions!.x).toBeGreaterThanOrEqual(titles!.x + titles!.width - 1);
+    expect(actions!.y).toBeLessThan(titles!.y + titles!.height);
     const offsets = await page
       .locator(".sheet-row:has(.sheet-servant-chips)")
       .evaluateAll((items) =>
@@ -38,7 +41,6 @@ test("annual schedules align the header and tall pickup rows", async ({
     expect(offsets.every((n) => Math.abs(n) < 2)).toBe(true);
   }
   expect(rows).toBeGreaterThan(0);
-  expect(new Set(positions).size).toBe(1);
 });
 
 test("find Morgan and follow her forecast and social preview", async ({

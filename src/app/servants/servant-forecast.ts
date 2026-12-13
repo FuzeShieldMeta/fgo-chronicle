@@ -253,6 +253,7 @@ export function fullBannerTitle(
   if (!banner) return null;
   if (
     banner.campaignName &&
+    !/[:：]/u.test(banner.name) &&
     !banner.name.toLowerCase().includes(banner.campaignName.toLowerCase())
   ) {
     return `${banner.campaignName}: ${banner.name}`;

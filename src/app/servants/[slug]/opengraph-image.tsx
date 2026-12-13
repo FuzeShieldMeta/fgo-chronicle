@@ -44,6 +44,14 @@ async function loadAssets() {
 }
 let assets: ReturnType<typeof loadAssets> | undefined;
 
+function truncateBannerTitle(title: string, maxLength = 64) {
+  if (title.length <= maxLength) return title;
+  const slice = title.slice(0, maxLength);
+  const boundary = slice.lastIndexOf(" ");
+  const cut = boundary > maxLength * 0.6 ? slice.slice(0, boundary) : slice;
+  return cut.replace(/[:：,;\-–—/\s]+$/u, "") + "…";
+}
+
 export default async function Image({
   params,
 }: {
@@ -70,7 +78,8 @@ export default async function Image({
 
   const next = standard ?? first;
   const dateLabel = next ? formatMonthYearUtc(next.startsAt) : "None scheduled";
-  const nextTitle = fullBannerTitle(next);
+  const rawNextTitle = fullBannerTitle(next);
+  const nextTitle = rawNextTitle ? truncateBannerTitle(rawNextTitle) : null;
   const standardCount = standardBanners.length;
   const paidCount = paidBanners.length;
   const isFiveStar = rarity === 5;
