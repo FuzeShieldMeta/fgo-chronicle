@@ -1,15 +1,13 @@
+import { siteUrl } from "~/app/_lib/site-url";
+import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { buildPageMetadata } from "~/app/_lib/site";
-import {
-  groupTimelineCampaigns,
-  type CampaignEntry,
-} from "~/app/timeline/_lib/banner-campaign";
 import { serialiseScheduleTime } from "~/app/timeline/_lib/schedule-date";
-import { getCachedTimelineList } from "~/server/api/routers/timeline";
+import { getCachedYearlySchedule } from "~/server/services/yearly-schedule";
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import {
   ScheduleLedgerClient,
@@ -18,8 +16,6 @@ import {
 } from "./_components/schedule-ledger-client";
 
 export const revalidate = 3600;
-const MAX_INLINE_CHIPS = 6;
-const MEGA_POOL_THRESHOLD = 12;
 
 function activeScheduleYears(now = new Date()): number[] {
   const currentYear = now.getUTCFullYear();
@@ -53,62 +49,14 @@ export default async function YearlySchedulePage({
 }) {
   const year = parseScheduleYear((await params).year);
   if (!year) notFound();
-  // Include a day on either side for pickups that cross New Year in local time.
-  const from = new Date(Date.UTC(year - 1, 11, 31));
-  const to = new Date(Date.UTC(year + 1, 0, 2) - 1);
-  const entries = await getCachedTimelineList({
-    from,
-    to,
-    categories: ["EVENT", "SUMMONING_CAMPAIGN"],
-  });
+  const schedule = await getCachedYearlySchedule(year);
   const portraits: SchedulePortraits = {};
   const rows: ScheduleRow[] = [];
-  const windows = new Map<string, CampaignEntry[]>();
-  for (const entry of entries) {
-    // The timeline also loads siblings outside the requested year for campaign details.
-    if (
-      entry.startsAt > to ||
-      (entry.endsAt ?? entry.startsAt) < from ||
-      (entry.kind === "BANNER" && entry.campaignAggregate)
-    )
-      continue;
-    const key = [
-      entry.startsAt.getTime(),
-      entry.endsAt?.getTime(),
-      entry.startsAtPrecision,
-      entry.endsAtPrecision,
-      entry.status,
-      entry.kind === "BANNER" ? entry.format : entry.kind,
-    ].join("/");
-    const window = windows.get(key) ?? [];
-    window.push(entry);
-    windows.set(key, window);
-  }
-  // Keep different pickup periods separate, even within a single campaign.
-  const schedule = Array.from(windows.values())
-    .flatMap((window) => groupTimelineCampaigns(window))
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   for (const entry of schedule) {
     const banner = entry.kind === "BANNER" ? entry : null;
     const paid = isPaidBannerFormat(banner?.format);
-    const featured = banner?.featuredServants ?? [];
-    const roster =
-      paid && banner
-        ? [
-            ...new Map(
-              [
-                ...featured,
-                ...(entry.pickups ?? [banner]).flatMap(
-                  (pickup) =>
-                    pickup.paidPools?.flatMap((pool) => pool.servants) ?? [],
-                ),
-              ].map((servant) => [servant.id, servant]),
-            ).values(),
-          ]
-        : featured;
-    const fiveStars = roster.filter((servant) => servant.rarity === 5);
-    const collapsed = paid || fiveStars.length > MEGA_POOL_THRESHOLD;
-    const inline = collapsed ? [] : fiveStars.slice(0, MAX_INLINE_CHIPS);
+    const inline = banner?.featuredFiveStars ?? [];
+    const count = banner?.featuredFiveStarCount ?? 0;
     for (const servant of inline) {
       portraits[servant.id] ??= [servant.name, servant.thumbnailUrl ?? null];
     }
@@ -122,16 +70,30 @@ export default async function YearlySchedulePage({
       official: entry.status === "OFFICIAL",
       ids: inline.map((servant) => servant.id),
     };
-    if (collapsed || fiveStars.length > inline.length) {
+    if (paid || count > inline.length) {
       row.pool = {
-        key: entry.pickups?.[0]?.key ?? entry.key,
-        count: fiveStars.length,
+        key: entry.key,
+        count,
       };
     }
     rows.push(row);
   }
   return (
     <main className="content-page">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serialiseJsonLd(
+            buildBreadcrumbJsonLd(
+              [
+                { name: "Home", path: "/" },
+                { name: `${year} Schedule`, path: `/schedule/${year}` },
+              ],
+              siteUrl,
+            ),
+          ),
+        }}
+      />
       <ContentAppBar href="/servants" label="Servants" />
       <div className="content-sheet-wrap">
         <article className="content-sheet">

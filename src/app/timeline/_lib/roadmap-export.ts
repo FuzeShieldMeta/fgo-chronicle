@@ -89,7 +89,7 @@ export const darkPalette: ThemePalette = {
   brandLink: "#7dd3fc",
 };
 
-const lightPalette: ThemePalette = {
+export const lightPalette: ThemePalette = {
   appBarNavy: "#1d3b66",
   appBarGold: "#d4a94e",
   canvasBg: "#f1f5f9",

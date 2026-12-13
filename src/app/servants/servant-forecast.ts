@@ -44,6 +44,8 @@ function pickupWindows(banner: CampaignPickup) {
   const paid = isPaidBannerFormat(banner.format);
   const common = {
     name: banner.name,
+    campaignName: banner.campaignName ?? null,
+    siblingGroupKey: banner.siblingGroupKey,
     status: banner.status,
     format: banner.format,
     paid,
@@ -75,6 +77,59 @@ function pickupWindows(banner: CampaignPickup) {
   ];
 }
 
+type Pickup = ReturnType<typeof pickupWindows>[number];
+
+function groupRotations(sorted: Pickup[]) {
+  const campaigns: (Pickup & {
+    rotationCount: number;
+    rotations: (Pick<
+      Pickup,
+      "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision"
+    > & { key: string })[];
+  })[] = [];
+  const groups = new Map<string, (typeof campaigns)[number]>();
+  for (const pickup of sorted) {
+    const isAllServantsCampaign =
+      /^all servants summoning campaign\s*[:：]/iu.test(
+        pickup.name.normalize("NFKC"),
+      );
+    const key = pickup.paid
+      ? null
+      : isAllServantsCampaign
+        ? "all servants summoning campaign"
+        : (pickup.siblingGroupKey ?? null);
+    const previous = key ? groups.get(key) : undefined;
+    const rotation = {
+      key: pickup.id,
+      startsAtPrecision: pickup.startsAtPrecision,
+      endsAtPrecision: pickup.endsAtPrecision,
+      startsAt: pickup.startsAt,
+      endsAt: pickup.endsAt,
+    };
+    if (
+      previous &&
+      pickup.startsAt.getTime() - previous.startsAt.getTime() <= 30 * 86400000
+    ) {
+      previous.rotations.push(rotation);
+      previous.rotationCount++;
+      if (
+        (pickup.endsAt ?? pickup.startsAt) >
+        (previous.endsAt ?? previous.startsAt)
+      ) {
+        previous.endsAt = pickup.endsAt ?? pickup.startsAt;
+        previous.endsAtPrecision =
+          pickup.endsAtPrecision ?? pickup.startsAtPrecision;
+      }
+      if (pickup.status === "PROJECTED") previous.status = "PROJECTED";
+    } else {
+      const campaign = { ...pickup, rotationCount: 1, rotations: [rotation] };
+      campaigns.push(campaign);
+      if (key) groups.set(key, campaign);
+    }
+  }
+  return campaigns;
+}
+
 export async function servantForecasts(servantId?: number, now = new Date()) {
   const from = new Date(now);
   from.setUTCHours(0, 0, 0, 0);
@@ -91,7 +146,7 @@ export async function servantForecasts(servantId?: number, now = new Date()) {
     { from, to, categories: ["SUMMONING_CAMPAIGN"] },
     revision,
   );
-  type Pickup = ReturnType<typeof pickupWindows>[number];
+
   const byServant = new Map<number, Pickup[]>();
   for (const entry of entries) {
     if (
@@ -112,10 +167,12 @@ export async function servantForecasts(servantId?: number, now = new Date()) {
     }
   }
   return servants.map((servant) => {
-    const pickups = (byServant.get(servant.id) ?? []).sort(
-      (a, b) =>
-        a.startsAt.getTime() - b.startsAt.getTime() ||
-        Number(a.paid) - Number(b.paid),
+    const pickups = groupRotations(
+      (byServant.get(servant.id) ?? []).sort(
+        (a, b) =>
+          a.startsAt.getTime() - b.startsAt.getTime() ||
+          Number(a.paid) - Number(b.paid),
+      ),
     );
     const standardBanners = pickups.filter((p) => !p.paid);
     const paidBanners = pickups.filter((p) => p.paid);
@@ -142,18 +199,23 @@ export const loadServantPageData = cache(async (servantId: number) => {
   const now = new Date();
   const [forecast] = await servantForecasts(servantId, now);
   if (!forecast) return null;
-  const target = forecast.nextStandardBanner;
+  const liveStandardBanner =
+    forecast.standardBanners.find((b) => b.startsAt <= now) ?? null;
+  const nextFutureStandardBanner =
+    forecast.standardBanners.find((b) => b.startsAt > now) ?? null;
   let estimatedSq = 0;
   let estimatedTickets = 0;
   let savingsTargetDay: string | null = null;
-  if (target && !forecast.isLiveNow) {
+  if (nextFutureStandardBanner) {
     const startDay = now.toISOString().slice(0, 10);
-    const targetDay = target.startsAt.toISOString().slice(0, 10);
+    const targetDay = nextFutureStandardBanner.startsAt
+      .toISOString()
+      .slice(0, 10);
 
     savingsTargetDay = targetDay;
     const income = await getCachedTimelineIncome({
       from: new Date(startDay),
-      to: target.startsAt,
+      to: nextFutureStandardBanner.startsAt,
     });
     const days = calendarDays(startDay, targetDay);
     const profile = createDefaultPlayerForecastProfile(startDay);
@@ -174,6 +236,8 @@ export const loadServantPageData = cache(async (servantId: number) => {
   return {
     asOf: now,
     servant: forecast,
+    liveStandardBanner,
+    nextFutureStandardBanner,
     savingsTargetDay,
     estimatedSq,
     estimatedTickets,
@@ -182,6 +246,19 @@ export const loadServantPageData = cache(async (servantId: number) => {
     pulls: sqPulls + ticketPulls,
   };
 });
+
+export function fullBannerTitle(
+  banner: { name: string; campaignName?: string | null } | null,
+) {
+  if (!banner) return null;
+  if (
+    banner.campaignName &&
+    !banner.name.toLowerCase().includes(banner.campaignName.toLowerCase())
+  ) {
+    return `${banner.campaignName}: ${banner.name}`;
+  }
+  return banner.name;
+}
 
 export { formatMonthYearUtc } from "~/app/timeline/_lib/schedule-date";
 

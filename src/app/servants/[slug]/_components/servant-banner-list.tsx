@@ -7,6 +7,9 @@ import { LocalBannerDateRange, LocalTimezoneLabel } from "./local-banner-date";
 
 export type ServantBannerRow = {
   id: string;
+  rotations?: (React.ComponentProps<typeof LocalBannerDateRange> & {
+    key: string;
+  })[];
   name: string;
   startsAtIso: string;
   endsAtIso: string | null;
@@ -81,6 +84,18 @@ export function ServantBannerList({
               </div>
               <div className="sheet-row-body">
                 <span className="sheet-row-title">{banner.name}</span>
+                {banner.rotations && (
+                  <details className="sheet-rotations">
+                    <summary className="sheet-pill">
+                      {banner.rotations.length} rotations
+                    </summary>
+                    {banner.rotations.map(({ key, ...range }) => (
+                      <div key={key}>
+                        <LocalBannerDateRange {...range} />
+                      </div>
+                    ))}
+                  </details>
+                )}
                 {banner.paid && banner.formatLabel ? (
                   <div className="sheet-row-pills">
                     <span className="sheet-pill" data-tone="warning">

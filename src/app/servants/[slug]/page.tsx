@@ -1,6 +1,9 @@
+import { siteUrl } from "~/app/_lib/site-url";
+import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import {
   loadServantPageData,
   formatMonthYearUtc,
+  fullBannerTitle,
   pullCount,
 } from "../servant-forecast";
 import { ContentAppBar } from "~/app/_components/content-app-bar";
@@ -104,11 +107,30 @@ export default async function ServantBannerPage({
     data.servant.id,
     data.servant.atlasNaAvailable,
   );
-  const { nextStandardBanner, isLiveNow, rarity } = data.servant;
+  const { rarity } = data.servant;
+  const { liveStandardBanner, nextFutureStandardBanner } = data;
   const remaining = Math.max(0, summonPityThreshold - data.pulls);
   const bannerRows: ServantBannerRow[] = data.servant.pickups.map((banner) => ({
     id: banner.id,
-    name: banner.name,
+    rotations:
+      banner.rotationCount > 1
+        ? banner.rotations.map(
+            ({
+              key,
+              startsAt,
+              endsAt,
+              startsAtPrecision,
+              endsAtPrecision,
+            }) => ({
+              key,
+              startsAtIso: startsAt.toISOString(),
+              endsAtIso: endsAt?.toISOString() ?? null,
+              startsAtPrecision,
+              endsAtPrecision,
+            }),
+          )
+        : undefined,
+    name: fullBannerTitle(banner) ?? banner.name,
     startsAtIso: banner.startsAt.toISOString(),
     endsAtIso: banner.endsAt ? banner.endsAt.toISOString() : null,
     startsAtPrecision: banner.startsAtPrecision,
@@ -120,6 +142,24 @@ export default async function ServantBannerPage({
 
   return (
     <main className="content-page">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serialiseJsonLd(
+            buildBreadcrumbJsonLd(
+              [
+                { name: "Home", path: "/" },
+                { name: "Servants", path: "/servants" },
+                {
+                  name: data.servant.name,
+                  path: servantPath(id, data.servant.name),
+                },
+              ],
+              siteUrl,
+            ),
+          ),
+        }}
+      />
       <ContentAppBar href="/servants" label="← All Servants" />
 
       <div className="content-sheet-wrap">
@@ -130,7 +170,7 @@ export default async function ServantBannerPage({
                 <ServantThumbnail
                   url={data.servant.thumbnailUrl}
                   name={data.servant.name}
-                  size={64}
+                  size={72}
                 />
               </span>
               <div className="sheet-header-titles">
@@ -162,29 +202,60 @@ export default async function ServantBannerPage({
             </div>
           </header>
 
-          {nextStandardBanner ? (
+          {liveStandardBanner ? (
+            <div className="sheet-callout" data-tone="live">
+              <p>
+                <strong>
+                  {fullBannerTitle(liveStandardBanner) ??
+                    liveStandardBanner.name}
+                </strong>{" "}
+                is live on NA now (
+                <LocalBannerDateRange
+                  startsAtIso={liveStandardBanner.startsAt.toISOString()}
+                  endsAtIso={
+                    liveStandardBanner.endsAt
+                      ? liveStandardBanner.endsAt.toISOString()
+                      : null
+                  }
+                  startsAtPrecision={liveStandardBanner.startsAtPrecision}
+                  endsAtPrecision={liveStandardBanner.endsAtPrecision}
+                />
+                ).
+              </p>
+              {!nextFutureStandardBanner ? (
+                <Link className="sheet-btn-secondary" href="/">
+                  Plan on timeline →
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+
+          {nextFutureStandardBanner ? (
             <>
               <div className="sheet-kpi-strip">
                 <div className="sheet-kpi-cell">
                   <span className="sheet-kpi-label">Next standard banner</span>
                   <span className="sheet-kpi-value">
                     <LocalBannerDateRange
-                      startsAtIso={nextStandardBanner.startsAt.toISOString()}
+                      startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
                       endsAtIso={
-                        nextStandardBanner.endsAt
-                          ? nextStandardBanner.endsAt.toISOString()
+                        nextFutureStandardBanner.endsAt
+                          ? nextFutureStandardBanner.endsAt.toISOString()
                           : null
                       }
-                      startsAtPrecision={nextStandardBanner.startsAtPrecision}
-                      endsAtPrecision={nextStandardBanner.endsAtPrecision}
+                      startsAtPrecision={
+                        nextFutureStandardBanner.startsAtPrecision
+                      }
+                      endsAtPrecision={nextFutureStandardBanner.endsAtPrecision}
                     />
                   </span>
                   <span className="sheet-kpi-meta">
                     <LocalBannerCountdown
-                      startsAtIso={nextStandardBanner.startsAt.toISOString()}
-                      startsAtPrecision={nextStandardBanner.startsAtPrecision}
+                      startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
+                      startsAtPrecision={
+                        nextFutureStandardBanner.startsAtPrecision
+                      }
                       asOfIso={data.asOf.toISOString()}
-                      liveOnly={isLiveNow}
                     />
                   </span>
                 </div>
@@ -257,7 +328,7 @@ export default async function ServantBannerPage({
               <div className="sheet-cta-bar">
                 <p className="sheet-cta-note">
                   {data.savingsTargetDay
-                    ? `Based on F2P Saint Quartz and Summon Tickets from today until ${formatCalendarDay(data.savingsTargetDay)} (${nextStandardBanner.name}).`
+                    ? `Based on F2P Saint Quartz and Summon Tickets from today until ${formatCalendarDay(data.savingsTargetDay)} (${fullBannerTitle(nextFutureStandardBanner) ?? nextFutureStandardBanner.name}).`
                     : `Track your Saint Quartz and Summon Tickets on the full two-year schedule.`}
                 </p>
                 <div className="sheet-cta-actions">
@@ -275,7 +346,7 @@ export default async function ServantBannerPage({
                 </div>
               </div>
             </>
-          ) : data.servant.pickups.length > 0 ? (
+          ) : !liveStandardBanner && data.servant.pickups.length > 0 ? (
             <div className="sheet-callout" data-tone="warning">
               <p>
                 Only Paid SQ banners (Lucky Bag / Destiny Order) are scheduled

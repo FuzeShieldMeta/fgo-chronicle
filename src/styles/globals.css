@@ -8185,7 +8185,7 @@ a.timeline-pickup-servant-link:hover {
   flex-direction: column;
   gap: 2px;
   padding-right: 14px;
-  border-right: 2px solid var(--md-outline-variant);
+  border-right: 3px solid var(--md-brand-bar-rule);
   color: var(--md-on-surface);
   font-size: 0.8125rem;
   font-weight: 650;
@@ -8237,6 +8237,20 @@ a.timeline-pickup-servant-link:hover {
   font-weight: 650;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+.sheet-rotations {
+  color: var(--md-on-surface-variant);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.sheet-rotations summary {
+  display: list-item;
+  width: fit-content;
+  list-style-position: inside;
+  cursor: pointer;
+  color: inherit;
 }
 
 .sheet-pill[data-tone="positive"] {

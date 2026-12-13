@@ -34,6 +34,13 @@ const sampleBanners: ServantBannerRow[] = [
     endsAtPrecision: "EXACT",
     formatLabel: null,
     paid: false,
+    rotations: [26, 28].map((day) => ({
+      key: String(day),
+      startsAtIso: `2027-04-${day}T04:00:00.000Z`,
+      endsAtIso: `2027-04-${day + 1}T04:00:00.000Z`,
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+    })),
     statusLabel: "Projected",
   },
   {
@@ -68,6 +75,9 @@ describe("ServantBannerList", () => {
     const allButton = screen.getByRole("button", { name: "All (3)" });
     const standardButton = screen.getByRole("button", { name: "Standard (1)" });
 
+    const badge = screen.getByText("2 rotations");
+    fireEvent.click(badge);
+    expect(badge.closest("details")?.open).toBe(true);
     expect(allButton.getAttribute("aria-pressed")).toBe("true");
     expect(standardButton.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("Aoko Aozaki Pickup Summon")).toBeTruthy();

@@ -1,3 +1,10 @@
+import {
+  getCuratorRevision,
+  incomeSourceEventTypes,
+  intervalWhere,
+  publicTimelineCacheOptions,
+} from "~/server/services/public-schedule";
+export { getCuratorRevision, publicTimelineCacheOptions };
 import storyChapters from "~/data/story-chapters.json";
 import { classifyEventCategory } from "~/shared/event-classification";
 import { plannerChangesLimits } from "~/shared/planner-changes";
@@ -61,13 +68,6 @@ const timelineCategories = [
   "INCOME_SOURCE",
 ] as const;
 const scheduleStatuses = ["PROJECTED", "CURATED", "OFFICIAL"] as const;
-const incomeSourceEventTypes = [
-  "LOGIN_BONUS",
-  "EVENT_SHOP",
-  "LIMITED_MISSION",
-  "MAINTENANCE",
-] as const;
-
 const timelineRangeSchema = z
   .object({
     from: z.date(),
@@ -418,13 +418,6 @@ function eventCategory(eventType: string) {
   return incomeSourceEventTypes.some((type) => type === eventType)
     ? ("INCOME_SOURCE" as const)
     : ("EVENT" as const);
-}
-
-function intervalWhere(from: Date, to: Date) {
-  return {
-    startsAt: { lte: to },
-    OR: [{ endsAt: { gte: from } }, { endsAt: null, startsAt: { gte: from } }],
-  };
 }
 
 type TimelineListInput = z.infer<typeof timelineRangeSchema>;
@@ -1052,11 +1045,6 @@ export async function queryTimelineWindow(
   return { ...definition, entries, incomeContributions };
 }
 
-export const publicTimelineCacheOptions = {
-  revalidate: 60 * 60,
-  tags: ["timeline-public-data"],
-};
-
 export function encodeCachePayload(value: unknown): string {
   return gzipSync(superjson.stringify(value), { level: 4 }).toString("base64");
 }
@@ -1098,20 +1086,6 @@ export async function getCachedTimelineStories() {
   return superjson.parse<Awaited<ReturnType<typeof queryStories>>>(
     await cachedStoriesPayload(),
   );
-}
-
-export async function getCuratorRevision(
-  database: Pick<typeof db, "curatorChange"> = db,
-) {
-  // Keep this outside unstable_cache: missed tag invalidation must not hide edits.
-  // Audit rows are appended in the same transaction as corrections and resets.
-  return database.curatorChange.count({
-    where: {
-      targetKind: { in: ["EVENT", "REWARD", "FAMILY", "BANNER"] },
-      // Binding an identity records evidence without changing public content.
-      action: { not: "BIND_SOURCE_IDENTITY" },
-    },
-  });
 }
 
 export async function getCachedTimelineList(

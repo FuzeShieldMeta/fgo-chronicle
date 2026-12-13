@@ -1,0 +1,244 @@
+import {
+  getCuratorRevision,
+  incomeSourceEventTypes,
+  intervalWhere,
+  publicTimelineCacheOptions,
+} from "./public-schedule";
+import type { Banner } from "../../../generated/prisma";
+import { unstable_cache } from "next/cache";
+import superjson from "superjson";
+import { db } from "~/server/db";
+import { isPaidBannerFormat } from "~/shared/banner-format";
+import { projectedScheduleTitle } from "~/shared/schedule-display-title";
+import {
+  preferEnglishCampaignName,
+  publicBannerLabel,
+  weeklyJpCampaignLabel,
+} from "./banner-campaign";
+import {
+  effectiveBanner,
+  effectiveEvent,
+  eventIsHidden,
+  overlapsRange,
+} from "./effective-schedule";
+import {
+  publicBannerDateOverlaySelect,
+  publicEventDateOverlaySelect,
+  publicEventGlobalBaselineSelect,
+} from "./global-baseline-select";
+import { withServantThumbnail } from "./servant-thumbnails";
+
+const previewLimit = 6;
+const scheduleFields = {
+  id: true,
+  name: true,
+  startsAt: true,
+  startsAtPrecision: true,
+  endsAt: true,
+  endsAtPrecision: true,
+  status: true,
+  sourceRegion: true,
+  updatedAt: true,
+} as const;
+
+function dates(
+  entry: Pick<
+    Banner,
+    "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision" | "status"
+  >,
+) {
+  const { startsAt, endsAt, startsAtPrecision, endsAtPrecision, status } =
+    entry;
+  return { startsAt, endsAt, startsAtPrecision, endsAtPrecision, status };
+}
+
+export async function queryYearlyScheduleEntries(year: number) {
+  // Allow a day on either side for local New Year boundaries.
+  const from = new Date(Date.UTC(year - 1, 11, 31));
+  const to = new Date(Date.UTC(year + 1, 0, 2) - 1);
+  const interval = intervalWhere(from, to);
+  const [events, banners] = await Promise.all([
+    db.event.findMany({
+      relationLoadStrategy: "join",
+      where: {
+        type: {
+          notIn: [...incomeSourceEventTypes],
+        },
+        OR: [
+          interval,
+          { globalBaseline: { is: interval } },
+          { dateOverlay: { is: interval } },
+          { curation: { is: { active: true } } },
+        ],
+      },
+      select: {
+        ...scheduleFields,
+        sourceKey: true,
+        type: true,
+        sourceStartsAt: true,
+        sourceEndsAt: true,
+        curation: true,
+        globalBaseline: publicEventGlobalBaselineSelect,
+        dateOverlay: publicEventDateOverlaySelect,
+        family: {
+          select: {
+            id: true,
+            name: true,
+            curation: { select: { active: true, name: true } },
+          },
+        },
+      },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    }),
+    db.banner.findMany({
+      relationLoadStrategy: "join",
+      where: {
+        hidden: false,
+        OR: [interval, { dateOverlay: { is: interval } }],
+      },
+      select: {
+        ...scheduleFields,
+        format: true,
+        sourceUrl: true,
+        dateOverlay: publicBannerDateOverlaySelect,
+        sourceIdentities: {
+          select: {
+            sourceKey: true,
+            campaignKey: true,
+            aggregate: true,
+            campaign: { select: { name: true } },
+          },
+        },
+        featured: {
+          where: { servant: { rarity: 5 } },
+          take: previewLimit,
+          orderBy: { servantId: "asc" },
+          select: {
+            servant: {
+              select: {
+                id: true,
+                name: true,
+                rarity: true,
+                faceId: true,
+                thumbnailPath: true,
+                atlasNaAvailable: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    }),
+  ]);
+  const fiveStarCounts = banners.length
+    ? await db.bannerServant.groupBy({
+        by: ["bannerId"],
+        where: {
+          bannerId: { in: banners.map((b) => b.id) },
+          servant: { rarity: 5 },
+        },
+        _count: { _all: true },
+      })
+    : [];
+  const counts = new Map(
+    fiveStarCounts.map((row) => [row.bannerId, row._count._all]),
+  );
+  const english = new Map<string, string>();
+  for (const banner of banners) {
+    for (const identity of banner.sourceIdentities) {
+      if (
+        identity.aggregate &&
+        identity.campaignKey &&
+        preferEnglishCampaignName(undefined, banner.name)
+      )
+        english.set(identity.campaignKey, banner.name);
+    }
+  }
+  const effective = banners.map(effectiveBanner);
+  const windows = new Map<string, typeof effective>();
+  for (const banner of effective) {
+    if (
+      !overlapsRange(banner, from, to) ||
+      banner.sourceIdentities.some((i) => i.aggregate)
+    )
+      continue;
+    const keys = new Set(
+      banner.sourceIdentities.map((i) => i.campaignKey).filter(Boolean),
+    );
+    const campaign = keys.size === 1 ? [...keys][0] : null;
+    const key = campaign
+      ? JSON.stringify([campaign, banner.format, dates(banner)])
+      : banner.id;
+    const group = windows.get(key) ?? [];
+    group.push(banner);
+    windows.set(key, group);
+  }
+  const pickups = [...windows.values()].map((group) => {
+    const first = group[0]!;
+    const identity = first.sourceIdentities.find((i) => i.campaignKey);
+    const campaignName = weeklyJpCampaignLabel(
+      preferEnglishCampaignName(
+        identity?.campaign?.name,
+        english.get(identity?.campaignKey ?? ""),
+      ),
+    );
+    const roster = [
+      ...new Map(
+        group.flatMap((b) =>
+          b.featured.map(({ servant }) => [servant.id, servant] as const),
+        ),
+      ).values(),
+    ];
+    const anyTruncated = group.some(
+      (b) => (counts.get(b.id) ?? 0) > previewLimit,
+    );
+    const featuredFiveStarCount =
+      group.length === 1
+        ? (counts.get(first.id) ?? 0)
+        : anyTruncated
+          ? Math.max(roster.length, ...group.map((b) => counts.get(b.id) ?? 0))
+          : roster.length;
+    const collapsed =
+      isPaidBannerFormat(first.format) || featuredFiveStarCount > 12;
+    return {
+      ...dates(first),
+      kind: "BANNER" as const,
+      key: "banner:" + first.id,
+      format: first.format,
+      name:
+        group.length > 1 && campaignName
+          ? projectedScheduleTitle(campaignName, first)
+          : publicBannerLabel({ ...first, campaignName }, roster),
+      featuredFiveStarCount,
+      featuredFiveStars: collapsed
+        ? []
+        : roster.slice(0, previewLimit).map(withServantThumbnail),
+    };
+  });
+  return [
+    ...events
+      .filter((event) => !eventIsHidden(event))
+      .map(effectiveEvent)
+      .filter((event) => overlapsRange(event, from, to))
+      .map((event) => ({
+        ...dates(event),
+        kind: "EVENT" as const,
+        key: "event:" + event.id,
+        name: projectedScheduleTitle(event.name, event),
+      })),
+    ...pickups,
+  ].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+}
+
+const cachedYearlySchedule = unstable_cache(
+  async (year: number, _revision: number) =>
+    superjson.stringify(await queryYearlyScheduleEntries(year)),
+  ["yearly-schedule-v1"],
+  publicTimelineCacheOptions,
+);
+
+export async function getCachedYearlySchedule(year: number) {
+  return superjson.parse<
+    Awaited<ReturnType<typeof queryYearlyScheduleEntries>>
+  >(await cachedYearlySchedule(year, await getCuratorRevision()));
+}
