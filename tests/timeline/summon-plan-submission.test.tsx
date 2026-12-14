@@ -251,4 +251,125 @@ describe("mounted summon planning workflow", () => {
       SAINT_QUARTZ_FRAGMENT: 7,
     });
   });
+
+  it("uses available tickets first for Pity (330) without triggering a false over-budget shortfall", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanForm
+        onSave={vi.fn()}
+        balances={{
+          SAINT_QUARTZ: 705,
+          SUMMON_TICKET: 97,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        }}
+      />,
+    );
+
+    const pityButton = screen.getByRole("button", { name: "Pity (330)" });
+    await user.click(pityButton);
+
+    expect(pityButton.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("20");
+    expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("3");
+    expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("97");
+    expect(screen.getByText("609 SQ · 97 tickets")).toBeTruthy();
+    expect(screen.queryByText(/Over budget/i)).toBeNull();
+  });
+
+  it("caps ticket spend for 50% preset when tickets exceed the target and leaves multis at zero", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanForm
+        onSave={vi.fn()}
+        balances={{
+          SAINT_QUARTZ: 600,
+          SUMMON_TICKET: 120,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        }}
+      />,
+    );
+
+    const preset50 = screen.getByRole("button", { name: "50% (~87)" });
+    await user.click(preset50);
+
+    expect(preset50.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("0");
+    expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
+    expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("80");
+    expect(screen.getByText("0 SQ · 80 tickets")).toBeTruthy();
+  });
+
+  it("spends all available tickets first when combined resources are short of pity", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanForm
+        onSave={vi.fn()}
+        balances={{
+          SAINT_QUARTZ: 300,
+          SUMMON_TICKET: 10,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Pity (330)" }));
+
+    expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("29");
+    expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
+    expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("10");
+    expect(screen.getByText("870 SQ · 10 tickets")).toBeTruthy();
+    expect(screen.getByText(/Over budget/i)).toBeTruthy();
+  });
+
+  it("includes previously committed tickets when re-clicking an odds preset while editing", async () => {
+    const user = userEvent.setup();
+    const existing = createSummonSession(
+      {
+        day,
+        status: "PLANNED",
+        banner,
+        target,
+        startingGuaranteedCount: 0,
+        startingBonusCount: 0,
+        spending: {
+          multis: 2,
+          quartzSingles: 0,
+          tickets: 50,
+          fragmentsConverted: 0,
+        },
+        result: null,
+      },
+      { id: "editing-tickets", now: "2026-10-01T00:00:00Z" },
+    );
+
+    render(
+      <PlanForm
+        onSave={vi.fn()}
+        existing={existing}
+        balances={{
+          SAINT_QUARTZ: 540,
+          SUMMON_TICKET: 10,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        }}
+      />,
+    );
+
+    // Available tickets after restoring the edited session's 50 tickets = 60
+    const preset50 = screen.getByRole("button", { name: "50% (~87)" });
+    await user.click(preset50);
+
+    // 60 tickets => 66 results (0 bonus), leaving 21 pulls => 1 multi (11) + 10 singles => promoted to 2 multis (22)
+    expect(preset50.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("60");
+    expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("2");
+    expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
+  });
 });

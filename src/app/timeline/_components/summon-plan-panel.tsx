@@ -9,6 +9,7 @@ import {
 } from "../_lib/schedule-date";
 import { ResourceLabel } from "./resource-label";
 import {
+  allocatePresetPulls,
   automaticFragmentConversion,
   calculateAvailablePulls,
   calculateSummonCost,
@@ -51,8 +52,8 @@ export type SummonPlanBanner = {
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
 const baseOddsPresets = [
-  { label: "50% (~87)", multis: 8 },
-  { label: "75% (~173)", multis: 16 },
+  { label: "50% (~87)", targetPulls: 87 },
+  { label: "75% (~173)", targetPulls: 173 },
 ] as const;
 const pullBudgets = [
   { label: "Quartz only", useFragments: false, useTickets: false },
@@ -375,30 +376,38 @@ export function SummonPlanPanel({
               );
               return {
                 label: `Pity (${remainingPityPulls})`,
-                multis: Math.ceil(remainingPityPulls / 11),
+                targetPulls: remainingPityPulls,
               };
             })(),
-          ].map(({ label, multis }) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={
-                spending.multis === multis &&
-                spending.quartzSingles === 0 &&
-                spending.tickets === 0
-              }
-              onClick={() =>
-                onSpendingChange({
-                  ...spending,
-                  multis,
-                  quartzSingles: 0,
-                  tickets: 0,
-                })
-              }
-            >
-              {label}
-            </button>
-          ))}
+          ].map(({ label, targetPulls }) => {
+            const allocation = allocatePresetPulls({
+              targetPulls,
+              availableTickets: previewBalances.SUMMON_TICKET,
+              startingBonusCount: spending.startingBonusCount,
+            });
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={
+                  spending.multis === allocation.multis &&
+                  spending.quartzSingles === allocation.quartzSingles &&
+                  spending.tickets === allocation.tickets
+                }
+                onClick={() =>
+                  onSpendingChange({
+                    ...spending,
+                    multis: allocation.multis,
+                    quartzSingles: allocation.quartzSingles,
+                    tickets: allocation.tickets,
+                    fragmentsConverted: 0,
+                  })
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

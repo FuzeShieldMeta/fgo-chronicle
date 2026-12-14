@@ -147,6 +147,64 @@ export function calculateAvailablePulls({
   };
 }
 
+function singlesForResults(targetResults: number, bonusCount: number) {
+  if (targetResults <= 0) return 0;
+  return Math.max(
+    0,
+    Math.ceil(
+      (paidSummonsPerMulti * targetResults - bonusCount) /
+        (paidSummonsPerMulti + 1),
+    ),
+  );
+}
+
+export function allocatePresetPulls({
+  targetPulls,
+  availableTickets,
+  startingBonusCount = 0,
+}: {
+  targetPulls: number;
+  availableTickets: number;
+  startingBonusCount?: number;
+}): {
+  multis: number;
+  quartzSingles: number;
+  tickets: number;
+} {
+  const target = Math.max(0, Math.floor(targetPulls));
+  if (target === 0) {
+    return { multis: 0, quartzSingles: 0, tickets: 0 };
+  }
+
+  const ticketsPool = Math.max(0, Math.floor(availableTickets));
+  const bonus = Math.min(
+    paidSummonsPerMulti - 1,
+    Math.max(0, Math.floor(startingBonusCount)),
+  );
+
+  const ticketsNeeded = singlesForResults(target, bonus);
+  const tickets = Math.min(ticketsPool, ticketsNeeded);
+  const ticketResults =
+    tickets + Math.floor((bonus + tickets) / paidSummonsPerMulti);
+  const bonusAfterTickets = (bonus + tickets) % paidSummonsPerMulti;
+  const remainingPulls = Math.max(0, target - ticketResults);
+
+  if (remainingPulls === 0) {
+    return { multis: 0, quartzSingles: 0, tickets };
+  }
+
+  const resultsPerMulti = paidSummonsPerMulti + 1;
+  const fullMultis = Math.floor(remainingPulls / resultsPerMulti);
+  const remainder = remainingPulls % resultsPerMulti;
+  const singlesNeeded = singlesForResults(remainder, bonusAfterTickets);
+
+  if (singlesNeeded >= paidSummonsPerMulti) {
+    return { multis: fullMultis + 1, quartzSingles: 0, tickets };
+  }
+
+  return { multis: fullMultis, quartzSingles: singlesNeeded, tickets };
+}
+
 export function calculateSummonCost(value: SummonSpendInput): SummonCost {
   const input = summonSpendInputSchema.parse(value);
   const singleSummons = safeResult(

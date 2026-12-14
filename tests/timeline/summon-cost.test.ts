@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  allocatePresetPulls,
   automaticFragmentConversion,
   calculateAvailablePulls,
   calculateSummonCost,
@@ -243,5 +244,71 @@ describe("forecastPullBudget, standardSsrOdds and calculateAvailablePulls", () =
     expect(formatMultiSingleBreakdown(2, 4)).toBe("2 multis, 4 singles");
     expect(formatMultiSingleBreakdown(1, 1)).toBe("1 multi, 1 single");
     expect(formatMultiSingleBreakdown(0, 0)).toBe("0 pulls");
+  });
+});
+
+describe("allocatePresetPulls", () => {
+  it("spends available tickets first with 10+1 bonus math before allocating Quartz", () => {
+    // 97 tickets => 106 results (7/10 bonus), leaving 224 pulls => 20 multis (220) + 3 singles (4 with bonus)
+    const allocation = allocatePresetPulls({
+      targetPulls: 330,
+      availableTickets: 97,
+      startingBonusCount: 0,
+    });
+    expect(allocation).toEqual({ multis: 20, quartzSingles: 3, tickets: 97 });
+    expect(
+      calculateSummonCost({
+        ...allocation,
+        fragmentsConverted: 0,
+        startingBonusCount: 0,
+      }).totalResults,
+    ).toBe(330);
+  });
+
+  it("caps ticket spend when available tickets exceed the target pull count", () => {
+    const allocation = allocatePresetPulls({
+      targetPulls: 87,
+      availableTickets: 120,
+      startingBonusCount: 0,
+    });
+    expect(allocation).toEqual({ multis: 0, quartzSingles: 0, tickets: 80 });
+    expect(
+      calculateSummonCost({
+        ...allocation,
+        fragmentsConverted: 0,
+        startingBonusCount: 0,
+      }).totalResults,
+    ).toBe(88);
+  });
+
+  it("allocates Quartz only when available tickets are zero or negative", () => {
+    expect(
+      allocatePresetPulls({ targetPulls: 87, availableTickets: 0 }),
+    ).toEqual({ multis: 8, quartzSingles: 0, tickets: 0 });
+    expect(
+      allocatePresetPulls({ targetPulls: 173, availableTickets: 0 }),
+    ).toEqual({ multis: 15, quartzSingles: 8, tickets: 0 });
+    expect(
+      allocatePresetPulls({ targetPulls: 330, availableTickets: -5 }),
+    ).toEqual({ multis: 30, quartzSingles: 0, tickets: 0 });
+  });
+
+  it("accounts for startingBonusCount and partial pity targets", () => {
+    const allocation = allocatePresetPulls({
+      targetPulls: 30,
+      availableTickets: 5,
+      startingBonusCount: 7,
+    });
+    expect(allocation).toEqual({ multis: 2, quartzSingles: 2, tickets: 5 });
+    expect(
+      calculateSummonCost({
+        ...allocation,
+        fragmentsConverted: 0,
+        startingBonusCount: 7,
+      }).totalResults,
+    ).toBe(30);
+    expect(
+      allocatePresetPulls({ targetPulls: 0, availableTickets: 20 }),
+    ).toEqual({ multis: 0, quartzSingles: 0, tickets: 0 });
   });
 });
