@@ -20,6 +20,7 @@ import {
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import { servantClassLabels } from "~/shared/servant-class.mjs";
 import { isPaidBannerFormat } from "~/shared/banner-format";
+import { composeBannerTitle } from "~/shared/schedule-display-title";
 import type { CampaignPickup } from "~/app/timeline/_lib/banner-campaign";
 
 const catalogue = unstable_cache(
@@ -250,15 +251,7 @@ export const loadServantPageData = cache(async (servantId: number) => {
 export function fullBannerTitle(
   banner: { name: string; campaignName?: string | null } | null,
 ) {
-  if (!banner) return null;
-  if (
-    banner.campaignName &&
-    !/[:：]/u.test(banner.name) &&
-    !banner.name.toLowerCase().includes(banner.campaignName.toLowerCase())
-  ) {
-    return `${banner.campaignName}: ${banner.name}`;
-  }
-  return banner.name;
+  return composeBannerTitle(banner);
 }
 
 export { formatMonthYearUtc } from "~/app/timeline/_lib/schedule-date";

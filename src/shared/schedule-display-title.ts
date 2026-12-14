@@ -49,3 +49,65 @@ export function projectedScheduleTitle(
     return match;
   });
 }
+
+function normaliseBannerSegment(value: string) {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[:：,;\-–—/\s]+/gu, " ")
+    .trim();
+}
+
+export function cleanBannerTitle(title: string) {
+  const trimmed = title
+    .trim()
+    .replace(/[:：,;\-–—/\s]+$/u, "")
+    .trim();
+  if (!trimmed) return "";
+
+  const segments = trimmed
+    .split(/\s*[:：]\s*/u)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+  if (segments.length < 2) return trimmed;
+
+  const deduped: string[] = [];
+  for (const segment of segments) {
+    const prev = deduped.at(-1);
+    if (!prev) {
+      deduped.push(segment);
+      continue;
+    }
+    const prevNorm = normaliseBannerSegment(prev);
+    const currNorm = normaliseBannerSegment(segment);
+    if (!currNorm || prevNorm === currNorm || prevNorm.startsWith(currNorm)) {
+      continue;
+    }
+    if (currNorm.startsWith(prevNorm)) {
+      deduped[deduped.length - 1] = segment;
+      continue;
+    }
+    deduped.push(segment);
+  }
+  return deduped.join(": ").replace(/[:：,;\-–—/\s]+$/u, "");
+}
+
+export function composeBannerTitle(
+  banner: { name: string; campaignName?: string | null } | null,
+) {
+  if (!banner) return null;
+  const cleanedName = cleanBannerTitle(banner.name);
+  if (!banner.campaignName) return cleanedName;
+  const cleanedCampaign = cleanBannerTitle(banner.campaignName);
+  const nameNorm = normaliseBannerSegment(cleanedName);
+  const campaignNorm = normaliseBannerSegment(cleanedCampaign);
+  if (
+    cleanedCampaign &&
+    !/[:：]/u.test(cleanedName) &&
+    !nameNorm.includes(campaignNorm) &&
+    !campaignNorm.startsWith(nameNorm)
+  ) {
+    return cleanBannerTitle(`${cleanedCampaign}: ${cleanedName}`);
+  }
+  return cleanedName;
+}

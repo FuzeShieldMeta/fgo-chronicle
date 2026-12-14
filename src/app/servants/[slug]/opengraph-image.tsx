@@ -45,8 +45,9 @@ async function loadAssets() {
 let assets: ReturnType<typeof loadAssets> | undefined;
 
 function truncateBannerTitle(title: string, maxLength = 64) {
-  if (title.length <= maxLength) return title;
-  const slice = title.slice(0, maxLength);
+  const cleaned = title.replace(/[:：,;\-–—/\s]+$/u, "").trim();
+  if (cleaned.length <= maxLength) return cleaned;
+  const slice = cleaned.slice(0, maxLength);
   const boundary = slice.lastIndexOf(" ");
   const cut = boundary > maxLength * 0.6 ? slice.slice(0, boundary) : slice;
   return cut.replace(/[:：,;\-–—/\s]+$/u, "") + "…";
@@ -100,7 +101,7 @@ export default async function Image({
 
   const pickupsPrimary =
     standardCount > 0
-      ? `${standardCount} upcoming standard ${standardCount === 1 ? "pickup" : "pickups"}`
+      ? `${standardCount} standard ${standardCount === 1 ? "pickup" : "pickups"}`
       : paidCount > 0
         ? "No standard pickups"
         : "No scheduled pickups";
