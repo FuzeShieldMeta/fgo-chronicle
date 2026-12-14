@@ -82,7 +82,7 @@ describe("englishRewardLabel", () => {
       `${enServant} — Rank Up Quest 2`,
     );
     expect(englishRewardLabel("強化クエスト UnknownServantXYZ")).toBe(
-      "強化クエスト UnknownServantXYZ",
+      "Rank Up Quest",
     );
 
     const chapter = chapters[0]!;
@@ -99,5 +99,65 @@ describe("englishRewardLabel", () => {
       "Clear Unmatched Label.",
     );
     expect(englishRewardLabel("Login Bonus Day 1")).toBe("Login Bonus Day 1");
+  });
+
+  it("translates Japanese event quests, challenge quests, shop items, missions, and falls back cleanly", () => {
+    expect(
+      englishRewardLabel("『第7幕　～パ・ド・ドゥ　金平糖の精の踊り～』"),
+    ).toBe("Main Quest — Act 7");
+    expect(
+      englishRewardLabel(
+        "Clear 『第7幕　～パ・ド・ドゥ　金平糖の精の踊り～』.",
+      ),
+    ).toBe("Clear Main Quest — Act 7.");
+    expect(englishRewardLabel("第四節 幻想令嬢ロマンチカ")).toBe(
+      "Main Quest — Section 4",
+    );
+    expect(englishRewardLabel("プロローグ 神罰の雨")).toBe(
+      "Main Quest — Prologue",
+    );
+    expect(englishRewardLabel("幕間２")).toBe("Interlude 2");
+    expect(englishRewardLabel("【高難易度】真夏のPeriod.")).toBe(
+      "Challenge Quest",
+    );
+    expect(englishRewardLabel("Clear 【高難易度】真夏のPeriod..")).toBe(
+      "Clear Challenge Quest.",
+    );
+    expect(englishRewardLabel("冠位認定戦〔セイバー〕")).toBe(
+      "Grand Duel — Certification Quest",
+    );
+    expect(
+      englishRewardLabel("Ｕ－オルガマリー体験クエスト", {
+        eventName: "10th Anniversary",
+      }),
+    ).toBe("10th Anniversary — Trial Quest");
+    expect(englishRewardLabel("伝承結晶", { sourceType: "EVENT_SHOP" })).toBe(
+      "Event Shop — Crystallised Lore",
+    );
+    expect(englishRewardLabel("すべてのミッションをクリアせよ")).toBe(
+      "Complete all event missions",
+    );
+    expect(englishRewardLabel("ミッションを50個クリアせよ")).toBe(
+      "Complete 50 event missions",
+    );
+    expect(
+      englishRewardLabel(
+        "Limited Master Missions: 【Christmas 2024 Pre-Release】Clear any 6 arrows",
+      ),
+    ).toBe(
+      "Limited Master Missions: [Christmas 2024 Pre-Release] Clear any 6 arrows",
+    );
+    expect(
+      englishRewardLabel("「転生系第六天魔王」", {
+        eventName: "GUDAGUDA Shinsengumi",
+        sourceType: "QUEST_CLEAR",
+      }),
+    ).toBe("GUDAGUDA Shinsengumi — Quest Clear");
+    expect(
+      englishRewardLabel("Clear 南極.", {
+        eventName: "Final Chapter",
+        sourceType: "QUEST_CLEAR",
+      }),
+    ).toBe("Clear Final Chapter — Quest Clear.");
   });
 });

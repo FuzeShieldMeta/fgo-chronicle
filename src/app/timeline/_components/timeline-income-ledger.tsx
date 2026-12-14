@@ -14,6 +14,7 @@ import {
 } from "~/app/timeline/_lib/player-forecast";
 import { StartingBalanceInput } from "./timeline-pull-forecast";
 import { timelineLayout } from "~/app/timeline/_lib/timeline-layout-config";
+import { englishRewardLabel } from "~/app/timeline/_lib/reward-labels";
 import {
   PersonalChangeMarkers,
   personalChangeDescription,
@@ -98,12 +99,13 @@ export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
               ? ` ${unresolvedAmount} ${incomeResourceLabels[itemType]} needs your choice and is not included in the balance.`
               : "";
             const marker = markers?.get(cell.key);
-            const sources = cell.contributions
-              .slice(0, 3)
-              .map(
-                (contribution) =>
-                  `${contribution.rewardSource.name}: ${signedAmount(contribution.amount)}${contribution.included ? "" : " (excluded)"}`,
-              );
+            const sources = cell.contributions.slice(0, 3).map(
+              (contribution) =>
+                `${englishRewardLabel(contribution.rewardSource.name, {
+                  eventName: contribution.rewardSource.event?.name,
+                  sourceType: contribution.rewardSource.type,
+                })}: ${signedAmount(contribution.amount)}${contribution.included ? "" : " (excluded)"}`,
+            );
             const remainingSources = cell.contributions.length - sources.length;
             if (remainingSources > 0) sources.push(`+${remainingSources} more`);
             if (cell.sessionDelta) {

@@ -143,9 +143,7 @@ describe("English reward labels", () => {
     expect(
       englishRewardLabel("『第一特異点 邪竜百年戦争 オルレアン』をクリアせよ"),
     ).toBe("Clear Orleans.");
-    expect(englishRewardLabel("強化クエスト 未知 3")).toBe(
-      "強化クエスト 未知 3",
-    );
+    expect(englishRewardLabel("強化クエスト 未知 3")).toBe("Rank Up Quest 3");
     expect(
       englishRewardLabel(
         "『第一特異点 邪竜百年戦争 オルレアン』の「第1節」をクリアせよ",

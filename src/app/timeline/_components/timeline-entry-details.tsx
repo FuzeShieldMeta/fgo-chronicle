@@ -5,7 +5,10 @@ import Image from "next/image";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { EventRewardSummary } from "./event-reward-summary";
-import { englishRewardLabel } from "~/app/timeline/_lib/reward-labels";
+import {
+  englishRewardLabel,
+  hasJapaneseRewardText,
+} from "~/app/timeline/_lib/reward-labels";
 import { useState } from "react";
 
 import type { RefObject } from "react";
@@ -390,6 +393,14 @@ export function TimelineIncomeDetails({
             const needsDecision =
               contribution.nature === "CONDITIONAL" &&
               !contribution.inclusionResolved;
+            const rewardLabelContext = {
+              eventName: contribution.rewardSource.event?.name,
+              sourceType: contribution.rewardSource.type,
+            };
+            const sourceLabel = englishRewardLabel(
+              contribution.rewardSource.name,
+              rewardLabelContext,
+            );
 
             return (
               <li
@@ -397,9 +408,7 @@ export function TimelineIncomeDetails({
                 data-needs-decision={needsDecision ? "true" : undefined}
               >
                 <span className="timeline-resource-breakdown-head">
-                  <span>
-                    {englishRewardLabel(contribution.rewardSource.name)}
-                  </span>
+                  <span>{sourceLabel}</span>
                   <strong>{signedAmount(contribution.amount)}</strong>
                 </span>
                 <small>
@@ -429,15 +438,20 @@ export function TimelineIncomeDetails({
                 {contribution.inclusionReason ? (
                   <small>{contribution.inclusionReason}</small>
                 ) : null}
-                {englishRewardLabel(contribution.rewardSource.name) !==
-                contribution.rewardSource.name ? (
+                {hasJapaneseRewardText(contribution.rewardSource.name) &&
+                sourceLabel !== contribution.rewardSource.name ? (
                   <details>
                     <summary>Japanese source name</summary>
                     {contribution.rewardSource.name}
                   </details>
                 ) : null}
                 {contribution.eligibility ? (
-                  <small>{englishRewardLabel(contribution.eligibility)}</small>
+                  <small>
+                    {englishRewardLabel(
+                      contribution.eligibility,
+                      rewardLabelContext,
+                    )}
+                  </small>
                 ) : null}
                 {contribution.assumption ? (
                   <small>Assumption: {contribution.assumption}</small>
@@ -452,7 +466,7 @@ export function TimelineIncomeDetails({
                 {contribution.nature === "CONDITIONAL" ? (
                   <RewardInclusionControls
                     rewardId={contribution.id}
-                    label={`${englishRewardLabel(contribution.rewardSource.name)}: ${contribution.amount} ${incomeResourceLabels[contribution.itemType]}`}
+                    label={`${sourceLabel}: ${contribution.amount} ${incomeResourceLabels[contribution.itemType]}`}
                     override={
                       rewardPreferences.includedByRewardId[contribution.id]
                     }
@@ -724,85 +738,103 @@ export function TimelineEntryDetails({
           />
           {data.rewardSources.length > 0 ? (
             <ul>
-              {data.rewardSources.map((source) => (
-                <li key={source.id}>
-                  <span>{englishRewardLabel(source.name)}</span>
-                  <small>{formatType(source.type)}</small>
-                  {englishRewardLabel(source.name) !== source.name ? (
-                    <details>
-                      <summary>Japanese source name</summary>
-                      {source.name}
-                    </details>
-                  ) : null}
-                  {source.rewards.length > 0 ? (
-                    <ul className="timeline-reward-list">
-                      {source.rewards.map((reward) => {
-                        const inclusion = resolveRewardInclusion(
-                          reward,
-                          rewardPreferences,
-                          profile,
-                          catalogue,
-                        );
-                        return (
-                          <li
-                            key={reward.id}
-                            data-needs-decision={
-                              !inclusion.inclusionResolved ? "true" : undefined
-                            }
-                          >
-                            <span>
-                              <span className="timeline-resource-amount">
-                                {reward.amount.toLocaleString("en")}
-                              </span>{" "}
-                              {incomeResourceLabels[reward.itemType]}
-                            </span>
-                            <small>
-                              {inclusion.included
-                                ? "Included"
-                                : !inclusion.inclusionResolved
-                                  ? "Needs choice"
-                                  : "Excluded"}
-                              {reward.reviewStatus === "NEEDS_REVIEW"
-                                ? " · Needs re-review"
-                                : reward.reviewedAt
-                                  ? ""
-                                  : " · Unreviewed"}
-                            </small>
-                            {!inclusion.inclusionResolved ? (
-                              <small className="timeline-reward-decision-status">
-                                Needs your choice. Excluded by default.
-                              </small>
-                            ) : null}
-                            {inclusion.inclusionReason ? (
-                              <small>{inclusion.inclusionReason}</small>
-                            ) : null}
-                            {reward.eligibility ? (
+              {data.rewardSources.map((source) => {
+                const sourceContext = {
+                  eventName: entry.name,
+                  sourceType: source.type,
+                };
+                const sourceLabel = englishRewardLabel(
+                  source.name,
+                  sourceContext,
+                );
+                return (
+                  <li key={source.id}>
+                    <span>{sourceLabel}</span>
+                    <small>{formatType(source.type)}</small>
+                    {hasJapaneseRewardText(source.name) &&
+                    sourceLabel !== source.name ? (
+                      <details>
+                        <summary>Japanese source name</summary>
+                        {source.name}
+                      </details>
+                    ) : null}
+                    {source.rewards.length > 0 ? (
+                      <ul className="timeline-reward-list">
+                        {source.rewards.map((reward) => {
+                          const inclusion = resolveRewardInclusion(
+                            reward,
+                            rewardPreferences,
+                            profile,
+                            catalogue,
+                          );
+                          return (
+                            <li
+                              key={reward.id}
+                              data-needs-decision={
+                                !inclusion.inclusionResolved
+                                  ? "true"
+                                  : undefined
+                              }
+                            >
+                              <span>
+                                <span className="timeline-resource-amount">
+                                  {reward.amount.toLocaleString("en")}
+                                </span>{" "}
+                                {incomeResourceLabels[reward.itemType]}
+                              </span>
                               <small>
-                                {englishRewardLabel(reward.eligibility)}
+                                {inclusion.included
+                                  ? "Included"
+                                  : !inclusion.inclusionResolved
+                                    ? "Needs choice"
+                                    : "Excluded"}
+                                {reward.reviewStatus === "NEEDS_REVIEW"
+                                  ? " · Needs re-review"
+                                  : reward.reviewedAt
+                                    ? ""
+                                    : " · Unreviewed"}
                               </small>
-                            ) : null}
-                            {!reward.expectedAt ? (
-                              <small>No forecast date is available yet.</small>
-                            ) : null}
-                            {reward.nature === "CONDITIONAL" ? (
-                              <RewardInclusionControls
-                                rewardId={reward.id}
-                                label={`${englishRewardLabel(source.name)}: ${reward.amount} ${incomeResourceLabels[reward.itemType]}`}
-                                override={
-                                  rewardPreferences.includedByRewardId[
-                                    reward.id
-                                  ]
-                                }
-                                onSetRewardInclusion={onSetRewardInclusion}
-                              />
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
+                              {!inclusion.inclusionResolved ? (
+                                <small className="timeline-reward-decision-status">
+                                  Needs your choice. Excluded by default.
+                                </small>
+                              ) : null}
+                              {inclusion.inclusionReason ? (
+                                <small>{inclusion.inclusionReason}</small>
+                              ) : null}
+                              {reward.eligibility ? (
+                                <small>
+                                  {englishRewardLabel(
+                                    reward.eligibility,
+                                    sourceContext,
+                                  )}
+                                </small>
+                              ) : null}
+                              {!reward.expectedAt ? (
+                                <small>
+                                  No forecast date is available yet.
+                                </small>
+                              ) : null}
+                              {reward.nature === "CONDITIONAL" ? (
+                                <RewardInclusionControls
+                                  rewardId={reward.id}
+                                  label={`${sourceLabel}: ${reward.amount} ${incomeResourceLabels[reward.itemType]}`}
+                                  override={
+                                    rewardPreferences.includedByRewardId[
+                                      reward.id
+                                    ]
+                                  }
+                                  onSetRewardInclusion={onSetRewardInclusion}
+                                />
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p>Reward data is not available for this event.</p>

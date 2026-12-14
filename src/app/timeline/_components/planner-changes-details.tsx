@@ -705,7 +705,11 @@ export function PlannerChangesDetails({
                 >
                   {reward ? (
                     <>
-                      <strong>{englishRewardLabel(reward.name)}</strong>
+                      <strong>
+                        {englishRewardLabel(reward.name, {
+                          eventName: event?.name,
+                        })}
+                      </strong>
                       <span>
                         {reward.amount.toLocaleString("en")}{" "}
                         <ResourceLabel resource={reward.itemType} /> ·{" "}
