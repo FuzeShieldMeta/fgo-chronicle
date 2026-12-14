@@ -2869,13 +2869,14 @@ a.timeline-tonal-button {
 
 .timeline-details {
   --timeline-details-padding: 20px;
+  --timeline-details-padding-bottom: var(--timeline-details-padding);
   --timeline-control-height: var(--md-control-height);
   --timeline-control-radius: var(--md-control-radius);
   --timeline-section-gap: 24px;
   position: relative;
   height: 100%;
   min-height: calc(var(--timeline-date-axis-height) + var(--timeline-min-category-stack-height));
-  padding: var(--timeline-details-padding);
+  padding: var(--timeline-details-padding) var(--timeline-details-padding) var(--timeline-details-padding-bottom);
   overflow: auto;
   scrollbar-gutter: stable;
   scroll-padding-block-start: calc(var(--timeline-panel-header-height, 0px) + 12px);
@@ -4015,15 +4016,16 @@ a.timeline-tonal-button {
 .summon-plan-actions {
   position: sticky;
   z-index: 3;
-  bottom: 0;
+  bottom: calc(-1 * var(--timeline-details-padding-bottom));
   margin-inline: calc(-1 * var(--timeline-details-padding));
   padding: var(--summon-footer-padding) var(--timeline-details-padding);
+  padding-block-end: calc(var(--summon-footer-padding) + env(safe-area-inset-bottom, 0px));
   border-block-start: 1px solid var(--md-outline-variant);
   background: var(--md-surface);
 }
 
 .timeline-day-details:has(.summon-plan-actions) {
-  scroll-padding-block-end: calc(var(--timeline-control-height) + var(--summon-footer-padding) * 2 + 1px);
+  scroll-padding-block-end: calc(var(--timeline-control-height) + var(--summon-footer-padding) * 2 + env(safe-area-inset-bottom, 0px) + 1px);
 }
 
 .summon-input-suffix {
@@ -7029,7 +7031,8 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--app-bar-height) - 8px);
-    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    --timeline-details-padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--timeline-details-padding-bottom);
     border-radius: 12px 12px 0 0;
     box-shadow:
       0 8px 10px -5px rgb(0 0 0 / 20%),
@@ -7044,7 +7047,8 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-search-results {
-    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    --timeline-details-padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--timeline-details-padding-bottom);
   }
 }
 
@@ -7187,7 +7191,7 @@ a.timeline-pickup-servant-link:hover {
 
   .timeline-details {
     --timeline-details-padding: 18px;
-    padding: var(--timeline-details-padding);
+    padding: var(--timeline-details-padding) var(--timeline-details-padding) var(--timeline-details-padding-bottom);
   }
 }
 
@@ -7499,7 +7503,8 @@ a.timeline-pickup-servant-link:hover {
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--app-bar-height) - 8px);
-    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    --timeline-details-padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--timeline-details-padding-bottom);
     border-radius: 12px 12px 0 0;
     box-shadow:
       0 8px 10px -5px rgb(0 0 0 / 20%),
@@ -7514,7 +7519,8 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-search-results {
-    padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    --timeline-details-padding-bottom: calc(var(--timeline-details-padding) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--timeline-details-padding-bottom);
   }
 }
 
@@ -7657,7 +7663,7 @@ a.timeline-pickup-servant-link:hover {
 
   .timeline-details {
     --timeline-details-padding: 18px;
-    padding: var(--timeline-details-padding);
+    padding: var(--timeline-details-padding) var(--timeline-details-padding) var(--timeline-details-padding-bottom);
   }
 }
 
