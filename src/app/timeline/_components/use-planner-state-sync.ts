@@ -226,6 +226,13 @@ export function usePlannerStateSync({
     await saveCloud(userId, payloadRef.current, conflict.cloud.revision);
   }
 
+  async function syncReset(emptyPayload: PlannerStatePayload) {
+    if (!userId) return;
+    const expectedRevision =
+      conflict?.cloud.revision ?? lastSyncedRef.current?.revision ?? null;
+    await saveCloud(userId, emptyPayload, expectedRevision);
+  }
+
   return {
     status,
     conflict,
@@ -235,5 +242,6 @@ export function usePlannerStateSync({
       setConflict((current) => (current ? { ...current, open: true } : null)),
     keepCloudCopy,
     keepDeviceCopy,
+    syncReset,
   };
 }

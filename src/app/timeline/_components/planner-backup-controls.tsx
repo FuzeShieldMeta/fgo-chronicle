@@ -20,11 +20,16 @@ function backupFileName(now = new Date()) {
 export function PlannerBackupControls({
   payload,
   onRestore,
+  onReset,
+  signedIn = false,
 }: {
   payload: PlannerStatePayload;
   onRestore: (payload: PlannerStatePayload) => void;
+  onReset?: () => void;
+  signedIn?: boolean;
 }) {
   const [pending, setPending] = useState<PlannerStatePayload | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState(false);
   const importRequest = useRef(0);
@@ -44,6 +49,7 @@ export function PlannerBackupControls({
   async function readBackup(file: File) {
     const request = ++importRequest.current;
     setPending(null);
+    setConfirmingReset(false);
     setNotice("");
     setError(false);
     if (file.size > maxBackupFileBytes) {
@@ -110,8 +116,59 @@ export function PlannerBackupControls({
             }}
           />
         </label>
+        {onReset ? (
+          <button
+            type="button"
+            className="timeline-tonal-button timeline-danger-button"
+            onClick={() => {
+              setPending(null);
+              setNotice("");
+              setError(false);
+              setConfirmingReset(true);
+            }}
+          >
+            Reset planner
+          </button>
+        ) : null}
       </div>
       {notice ? <p role={error ? "alert" : "status"}>{notice}</p> : null}
+      {confirmingReset && onReset ? (
+        <div
+          className="timeline-details-message"
+          role="alertdialog"
+          aria-label="Confirm planner reset"
+        >
+          <p>
+            Reset all planner data on this device? This clears your starting
+            balances, saved summon plans, wishlist items, reward overrides, GSSR
+            ratings, and Destiny Order picks.
+            {signedIn
+              ? " Your synced cloud copy will also be cleared so old data does not return on the next sync."
+              : ""}
+          </p>
+          <div className="timeline-form-actions">
+            <button
+              type="button"
+              className="timeline-danger-button"
+              onClick={() => {
+                onReset();
+                setConfirmingReset(false);
+                setError(false);
+                setNotice(
+                  signedIn
+                    ? "Planner data cleared on this device and queued to clear cloud sync."
+                    : "Planner data cleared.",
+                );
+              }}
+            >
+              Confirm reset
+            </button>
+            <button type="button" onClick={() => setConfirmingReset(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       {pending ? (
         <div className="timeline-details-message">
           <p>

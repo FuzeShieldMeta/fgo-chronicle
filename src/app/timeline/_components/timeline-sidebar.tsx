@@ -105,6 +105,7 @@ export interface TimelineSidebarProps {
   lastCheckedAt?: Date;
   plannerPayload: PlannerStatePayload;
   onRestorePlannerState: (payload: PlannerStatePayload) => void;
+  onResetPlannerState?: () => void;
   signedIn: boolean;
   authError: boolean;
   settingsReturnFocusRef: MutableRefObject<string | null>;
@@ -255,6 +256,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   lastCheckedAt,
   plannerPayload,
   onRestorePlannerState,
+  onResetPlannerState,
   signedIn,
   authError,
   settingsReturnFocusRef,
@@ -365,6 +367,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
             <PlannerBackupControls
               payload={plannerPayload}
               onRestore={onRestorePlannerState}
+              onReset={onResetPlannerState}
+              signedIn={signedIn}
             />
           }
           signedIn={signedIn}
