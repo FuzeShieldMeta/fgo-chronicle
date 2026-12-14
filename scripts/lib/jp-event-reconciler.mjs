@@ -104,6 +104,15 @@ async function saveRewardSource(
     : source.rewards;
   if (rewards.length === 0) return;
 
+  const japanesePattern =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  const existingName = options.existingSource?.name;
+  const preserveEnglishName =
+    typeof existingName === "string" &&
+    existingName.length > 0 &&
+    !japanesePattern.test(existingName) &&
+    japanesePattern.test(source.name);
+
   const savedSource = await transaction.rewardSource.upsert({
     where: { sourceKey: source.sourceKey },
     create: {
@@ -119,7 +128,7 @@ async function saveRewardSource(
       ? {}
       : {
           eventId,
-          name: source.name,
+          name: preserveEnglishName ? existingName : source.name,
           type: source.type,
           status: source.status,
           evidenceUrl: source.evidenceUrl,

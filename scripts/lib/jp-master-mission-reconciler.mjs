@@ -300,8 +300,16 @@ export async function reconcileProjectedMasterMissions(
           );
         }
 
+        const japanesePattern =
+          /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
         for (const source of [...inserts, ...updates]) {
           const existing = existingByKey.get(source.sourceKey);
+          const existingName = existing?.name;
+          const preserveEnglishName =
+            typeof existingName === "string" &&
+            existingName.length > 0 &&
+            !japanesePattern.test(existingName) &&
+            japanesePattern.test(source.name);
           const targetSourceKey = associationBySourceKey.get(source.sourceKey);
           const targetEvent = targetSourceKey
             ? targetBySourceKey.get(targetSourceKey)
@@ -318,7 +326,7 @@ export async function reconcileProjectedMasterMissions(
               lastVerifiedAt: toDate(source.lastVerifiedAt),
             },
             update: {
-              name: source.name,
+              name: preserveEnglishName ? existingName : source.name,
               type: source.type,
               status: source.status,
               evidenceUrl: source.evidenceUrl,
