@@ -54,4 +54,29 @@ describe("positionViewportTooltip", () => {
     expect(upper.placement).toBe("below");
     expect(lower.placement).toBe("above");
   });
+
+  it("clamps tall multi-line tooltips inside safeTop and bottom viewport edges", () => {
+    const nearTop = positionViewportTooltip({
+      anchorX: 300,
+      anchorY: 110,
+      safeTop: 84,
+      viewportHeight: 768,
+      viewportWidth: 1366,
+      tooltipHeight: 180,
+    });
+    expect(nearTop.placement).toBe("below");
+    expect(nearTop.y + 10).toBeGreaterThanOrEqual(84 + 12);
+
+    const nearBottom = positionViewportTooltip({
+      anchorX: 300,
+      anchorY: 720,
+      safeTop: 84,
+      viewportHeight: 768,
+      viewportWidth: 1366,
+      tooltipHeight: 180,
+    });
+    expect(nearBottom.placement).toBe("above");
+    expect(nearBottom.y - 10 - 180).toBeGreaterThanOrEqual(84 + 12);
+    expect(nearBottom.y - 10).toBeLessThanOrEqual(768 - 12);
+  });
 });

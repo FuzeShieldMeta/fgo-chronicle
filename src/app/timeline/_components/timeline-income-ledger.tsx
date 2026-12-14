@@ -16,6 +16,10 @@ import { StartingBalanceInput } from "./timeline-pull-forecast";
 import { timelineLayout } from "~/app/timeline/_lib/timeline-layout-config";
 import { englishRewardLabel } from "~/app/timeline/_lib/reward-labels";
 import {
+  formatCalendarDay,
+  formatInt,
+} from "~/app/timeline/_lib/schedule-date";
+import {
   PersonalChangeMarkers,
   personalChangeDescription,
 } from "./personal-change-markers";
@@ -31,6 +35,14 @@ function displayAmount(value: number) {
     ? compactAmount.format(value)
     : String(value);
 }
+
+const shortTooltipUnit: Record<ForecastResourceType, string> = {
+  SAINT_QUARTZ: "SQ",
+  SUMMON_TICKET: "tickets",
+  SAINT_QUARTZ_FRAGMENT: "fragments",
+  HOLY_GRAIL: "Grails",
+  CRYSTALLIZED_LORE: "Lores",
+};
 
 function signedAmount(value: number, compact = false) {
   const amount = compact
@@ -98,6 +110,9 @@ export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
             const decisionDescription = cell.hasUnresolvedConditional
               ? ` ${unresolvedAmount} ${incomeResourceLabels[itemType]} needs your choice and is not included in the balance.`
               : "";
+            const decisionTooltip = cell.hasUnresolvedConditional
+              ? `${formatInt(unresolvedAmount)} ${shortTooltipUnit[itemType]} pending choice (excluded)`
+              : "";
             const marker = markers?.get(cell.key);
             const sources = cell.contributions.slice(0, 3).map(
               (contribution) =>
@@ -114,6 +129,13 @@ export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
             const changeDescription = marker
               ? ` ${personalChangeDescription(marker)}. See Saved plans for saved choices.`
               : "";
+            const changeTooltip = marker
+              ? personalChangeDescription(marker)
+              : "";
+            const summaryLine =
+              cell.closingBalance !== null
+                ? `Change: **${signedAmount(cell.delta)}** · Closing: **${formatInt(cell.closingBalance)}**`
+                : `Change: **${signedAmount(cell.delta)}**`;
 
             const style = {
               left: (dayIndex + startIndex) * timelineLayout.dayWidth,
@@ -135,11 +157,11 @@ export const TimelineIncomeLedger = memo(function TimelineIncomeLedger({
                 style={style}
                 aria-label={`${incomeResourceLabels[itemType]} ${signedAmount(cell.delta)} on ${cell.day}${cell.closingBalance === null ? ". Add starting balances to calculate a closing balance." : `. Closing balance ${cell.closingBalance}.`}${decisionDescription}${changeDescription}`}
                 data-timeline-tooltip={[
-                  `${incomeResourceLabels[itemType]} · ${cell.day}`,
-                  `Change: **${signedAmount(cell.delta)}** · Closing balance: **${cell.closingBalance !== null ? cell.closingBalance.toLocaleString("en-NZ") : "unknown"}**`,
+                  `${incomeResourceLabels[itemType]} · ${formatCalendarDay(cell.day)}`,
+                  summaryLine,
                   ...sources,
-                  decisionDescription.trim(),
-                  changeDescription.trim(),
+                  decisionTooltip,
+                  changeTooltip,
                 ]
                   .filter(Boolean)
                   .join("\n")}

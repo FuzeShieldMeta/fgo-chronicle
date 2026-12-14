@@ -9,8 +9,22 @@ import {
   type forecastPullBudget,
   calculateSummonCost,
 } from "../_lib/summon-cost";
+import {
+  cellKey,
+  type IncomeLedgerCell,
+  type summonSessionBalances,
+} from "../_lib/income-ledger";
+
+export type SummonSessionBalance =
+  ReturnType<typeof summonSessionBalances> extends Map<string, infer Value>
+    ? Value
+    : never;
 import type { SummonSession } from "../_lib/summon-session";
-import { formatCalendarDay } from "../_lib/schedule-date";
+import {
+  formatCalendarDay,
+  formatInt,
+  formatSummonResourceAmounts,
+} from "../_lib/schedule-date";
 
 export const pullForecastHelp =
   "m = multis (11 summons each), s = singles. Includes 10+1 bonus summons when spent on one banner, plus SQ fragments if auto-conversion is on.";
@@ -55,7 +69,7 @@ export function pullBreakdownLong(budget: PullBudget) {
 
 export function pullForecastLabel(budget: PullBudget) {
   const odds = (standardSsrOdds(budget.total) * 100).toFixed(1);
-  const count = budget.total.toLocaleString("en-NZ");
+  const count = formatInt(budget.total);
   const unit = budget.total === 1 ? "pull" : "pulls";
   const probability =
     budget.total >= summonPityThreshold ? "100%" : `~${odds}%`;
@@ -66,7 +80,7 @@ export function pullForecastTemporalLabel(
   budget: PullBudget,
   activeNow: boolean,
 ) {
-  const count = budget.total.toLocaleString("en-NZ");
+  const count = formatInt(budget.total);
   const unit = budget.total === 1 ? "pull" : "pulls";
   const timing = activeNow ? "available now" : "by then";
   const pity = pitySummary(budget.total);
@@ -99,7 +113,7 @@ export function PullEstimateFormatted({ text }: { text: string }) {
 
 function pullForecastTooltipLine(budget: PullBudget) {
   const odds = (standardSsrOdds(budget.total) * 100).toFixed(1);
-  const count = budget.total.toLocaleString("en-NZ");
+  const count = formatInt(budget.total);
   const unit = budget.total === 1 ? "pull" : "pulls";
   const probability =
     budget.total >= summonPityThreshold ? "100%" : `~${odds}%`;
@@ -127,7 +141,7 @@ function PullCount({
     );
   return (
     <>
-      <strong>{budget.total.toLocaleString("en-NZ")}</strong>
+      <strong>{formatInt(budget.total)}</strong>
       {display === "hybrid" ? (
         <small>
           {pity.label ? (
@@ -145,6 +159,133 @@ function PullCount({
   );
 }
 
+function formatPlanShortfallLine(
+  plans: readonly SummonSession[],
+  sessionBalances?: ReadonlyMap<string, SummonSessionBalance>,
+  shortfallIds?: ReadonlySet<string>,
+) {
+  const shortfallPlans = plans.filter(({ id }) => shortfallIds?.has(id));
+  if (shortfallPlans.length === 0) return null;
+  let quartz = 0;
+  let tickets = 0;
+  let fragments = 0;
+  for (const plan of shortfallPlans) {
+    const balance = sessionBalances?.get(plan.id);
+    if (!balance) continue;
+    if (balance.after.SAINT_QUARTZ < 0) {
+      quartz = Math.max(quartz, Math.abs(balance.after.SAINT_QUARTZ));
+    }
+    if (balance.after.SUMMON_TICKET < 0) {
+      tickets = Math.max(tickets, Math.abs(balance.after.SUMMON_TICKET));
+    }
+    if (balance.after.SAINT_QUARTZ_FRAGMENT < 0) {
+      fragments = Math.max(
+        fragments,
+        Math.abs(balance.after.SAINT_QUARTZ_FRAGMENT),
+      );
+    }
+  }
+  const summary = formatSummonResourceAmounts({ quartz, tickets, fragments });
+  return summary ? `**Shortfall: ${summary}**` : "**Resource shortfall**";
+}
+
+function buildSavedPlanPinTooltip(
+  day: string,
+  plans: readonly SummonSession[],
+  sessionBalances?: ReadonlyMap<string, SummonSessionBalance>,
+  shortfallIds?: ReadonlySet<string>,
+) {
+  let totalPulls = 0;
+  let quartz = 0;
+  let tickets = 0;
+  let fragments = 0;
+  for (const plan of plans) {
+    const cost = calculateSummonCost({
+      ...plan.spending,
+      startingBonusCount: plan.startingBonusCount,
+    });
+    totalPulls += cost.totalResults;
+    quartz += cost.quartzSpent;
+    tickets += cost.ticketsSpent;
+    fragments += cost.fragmentsConverted;
+  }
+
+  const lines: string[] = [];
+  if (plans.length === 1) {
+    const plan = plans[0]!;
+    lines.push(plan.target.name);
+    if (plan.banner.name && plan.banner.name !== plan.target.name) {
+      lines.push(plan.banner.name);
+    }
+  } else {
+    const names = plans.slice(0, 2).map((plan) => plan.target.name);
+    const extra = plans.length - names.length;
+    lines.push(
+      `${plans.length} saved plans: ${names.join(", ")}${extra > 0 ? ` +${extra} more` : ""}`,
+    );
+  }
+  lines.push(formatCalendarDay(day));
+  const spend =
+    formatSummonResourceAmounts({ quartz, tickets, fragments }) || "0 SQ";
+  lines.push(
+    `**${formatInt(totalPulls)} ${totalPulls === 1 ? "pull" : "pulls"}** · ${spend}`,
+  );
+  const shortfallLine = formatPlanShortfallLine(
+    plans,
+    sessionBalances,
+    shortfallIds,
+  );
+  if (shortfallLine) lines.push(shortfallLine);
+  return lines.join("\n");
+}
+
+function pullForecastTooltipLines(
+  day: string,
+  budget: PullBudget | undefined,
+  fallbackLabel: string,
+  belowReserve: boolean,
+  incomeCells?: ReadonlyMap<string, IncomeLedgerCell>,
+  autoConvertFragments = true,
+) {
+  const lines = [formatCalendarDay(day)];
+  if (!budget) {
+    lines.push(fallbackLabel);
+    return lines.join("\n");
+  }
+  lines.push(pullForecastTooltipLine(budget));
+  const sqCell = incomeCells?.get(cellKey(day, "SAINT_QUARTZ"));
+  const ticketCell = incomeCells?.get(cellKey(day, "SUMMON_TICKET"));
+  const fragmentCell = incomeCells?.get(cellKey(day, "SAINT_QUARTZ_FRAGMENT"));
+  if (
+    sqCell?.closingBalance !== null &&
+    sqCell?.closingBalance !== undefined &&
+    ticketCell?.closingBalance !== null &&
+    ticketCell?.closingBalance !== undefined
+  ) {
+    lines.push(
+      formatSummonResourceAmounts({
+        quartz: sqCell.closingBalance,
+        tickets: ticketCell.closingBalance,
+        fragments:
+          autoConvertFragments && (fragmentCell?.closingBalance ?? 0) > 0
+            ? (fragmentCell?.closingBalance ?? 0)
+            : 0,
+        alwaysIncludeSqAndTickets: true,
+      }),
+    );
+  }
+  if (budget.total < summonPityThreshold) {
+    const toPity = summonPityThreshold - budget.total;
+    lines.push(
+      `${formatInt(toPity)} ${toPity === 1 ? "pull" : "pulls"} to pity`,
+    );
+  }
+  if (belowReserve) {
+    lines.push("**Below pull reserve**");
+  }
+  return lines.join("\n");
+}
+
 export const TimelinePullForecast = memo(function TimelinePullForecast({
   days,
   startIndex = 0,
@@ -154,6 +295,9 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   selectedDay,
   onSelect,
   sessionsByDay,
+  sessionBalances,
+  incomeCells,
+  autoConvertFragments = true,
   dayMarkers,
   shortfallIds,
   reserveWarningDays,
@@ -167,6 +311,9 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   selectedDay: string | null;
   onSelect: (day: string) => void;
   sessionsByDay?: ReadonlyMap<string, SummonSession[]>;
+  sessionBalances?: ReadonlyMap<string, SummonSessionBalance>;
+  incomeCells?: ReadonlyMap<string, IncomeLedgerCell>;
+  autoConvertFragments?: boolean;
   dayMarkers?: ReadonlyMap<string, PersonalChangeMarker>;
   shortfallIds?: ReadonlySet<string>;
   reserveWarningDays?: ReadonlySet<string>;
@@ -206,7 +353,14 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
               className="timeline-pull-cell"
               aria-label={`${formatCalendarDay(day)}. ${label}.${belowReserve ? " Below pull reserve." : ""} Plan summons.`}
               aria-pressed={selectedDay === day}
-              data-timeline-tooltip={`${formatCalendarDay(day)}\n${budget ? pullForecastTooltipLine(budget) : label}`}
+              data-timeline-tooltip={pullForecastTooltipLines(
+                day,
+                budget,
+                label,
+                belowReserve,
+                incomeCells,
+                autoConvertFragments,
+              )}
               data-personal-change={personalChangeKind(marker)}
               data-pity-ready={ready}
               data-pity-tier={pity?.tier ?? 0}
@@ -240,7 +394,12 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
                 type="button"
                 className="timeline-plan-pin"
                 data-shortfall={shortfall}
-                data-timeline-tooltip={`${plans.length === 1 ? "Saved plan" : `${plans.length} saved plans`}\n${formatCalendarDay(day)}${shortfall ? "\n**Resource shortfall**" : ""}`}
+                data-timeline-tooltip={buildSavedPlanPinTooltip(
+                  day,
+                  plans,
+                  sessionBalances,
+                  shortfallIds,
+                )}
                 aria-label={`${plans.length} saved ${plans.length === 1 ? "plan" : "plans"} for ${formatCalendarDay(day)}${shortfall ? ". Resource shortfall." : ""}`}
                 popoverTarget={
                   plans.length > 1 ? `timeline-plans-${day}` : undefined

@@ -30,7 +30,11 @@ import {
 } from "./story-catalogue-provider";
 import { storyChapters, type StoryChapter } from "../_lib/story-progress";
 import { TimelineToolbar } from "./timeline-toolbar";
-import { TimelineGrid, type LedgerEntry } from "./timeline-grid";
+import {
+  TimelineGrid,
+  type EventRewardTotal,
+  type LedgerEntry,
+} from "./timeline-grid";
 import { TimelineSidebar } from "./timeline-sidebar";
 import {
   startTransition,
@@ -1369,7 +1373,11 @@ function TimelineScheduleContent({
       current.snapshot.effectiveDate === calendar.today
         ? current.snapshot.balances
         : startingBalances;
-    if (previous[resource] === amount) return;
+    if (
+      current.snapshot.effectiveDate === calendar.today &&
+      previous[resource] === amount
+    )
+      return;
     saveProfile({
       ...current,
       snapshot: {
@@ -1377,6 +1385,43 @@ function TimelineScheduleContent({
         balances: { ...previous, [resource]: amount },
       },
     });
+  }
+
+  const reanchorStartingBalancesToTodayRef = useRef<(() => void) | null>(null);
+  reanchorStartingBalancesToTodayRef.current = () => {
+    const current = inlineProfileRef.current;
+    if (
+      !current ||
+      current.snapshot.effectiveDate >= calendar.today ||
+      !forecastReady
+    ) {
+      return;
+    }
+    saveProfile({
+      ...current,
+      snapshot: {
+        effectiveDate: calendar.today,
+        balances: { ...startingBalances },
+      },
+    });
+  };
+  const reanchorStartingBalancesToToday = useCallback(() => {
+    reanchorStartingBalancesToTodayRef.current?.();
+  }, []);
+
+  function resetPlannerState() {
+    const emptyPayload = createPlannerStatePayload({
+      profile: null,
+      rewardPreferences: createRewardPreferences(),
+      summonSessions: [],
+      wishlist: [],
+      gssrRatings: {},
+      destinyOrderPicks: {},
+    });
+    replaceLocalPlannerState(emptyPayload);
+    if (user?.id) {
+      void plannerSync.syncReset(emptyPayload);
+    }
   }
 
   function saveTimelinePreference(key: string, enabled: boolean) {
@@ -1407,6 +1452,13 @@ function TimelineScheduleContent({
       } else {
         clearPlayerForecastProfile(window.localStorage);
       }
+      window.localStorage.setItem(
+        timelineDisplayStorageKeys.pullFragments,
+        String(
+          payload.profile?.autoConvertFragments ??
+            defaultTimelineDisplaySettings.includeFragmentsInPulls,
+        ),
+      );
       window.localStorage.setItem(
         timelineDisplayStorageKeys.classicStacking,
         String(nextClassicStacking),
@@ -1941,6 +1993,30 @@ function TimelineScheduleContent({
     }
     return ids;
   }, [daySessionBalances]);
+  const eventRewardsByKey = useMemo(() => {
+    const totals = new Map<string, EventRewardTotal>();
+    for (const cell of view.incomeCells.values()) {
+      for (const contribution of cell.contributions) {
+        const eventId = contribution.rewardSource.event?.id;
+        if (!eventId || !contribution.included) continue;
+        if (
+          contribution.itemType !== "SAINT_QUARTZ" &&
+          contribution.itemType !== "SUMMON_TICKET"
+        ) {
+          continue;
+        }
+        const key = `event:${eventId}`;
+        const existing = totals.get(key) ?? { quartz: 0, tickets: 0 };
+        if (contribution.itemType === "SAINT_QUARTZ") {
+          existing.quartz += contribution.amount;
+        } else {
+          existing.tickets += contribution.amount;
+        }
+        totals.set(key, existing);
+      }
+    }
+    return totals;
+  }, [view.incomeCells]);
   const reserveWarningDays = useMemo(() => {
     const days = new Set<string>();
     const reserve = playerProfile?.reservePulls ?? 0;
@@ -2540,6 +2616,8 @@ function TimelineScheduleContent({
           pullBudgets={pullBudgets}
           startPullBudget={startPullBudget}
           forecastSessionsByDay={forecastSessionsByDay}
+          sessionBalances={daySessionBalances}
+          eventRewardsByKey={eventRewardsByKey}
           planShortfalls={planShortfalls}
           reserveWarningDays={reserveWarningDays}
           onOpenPlan={(session) => {
@@ -2551,6 +2629,16 @@ function TimelineScheduleContent({
           selectedIncomeKey={selectedIncomeKey}
           visibleResources={visibleResources}
           startingBalances={startingBalances}
+          staleSnapshotDate={
+            playerProfile &&
+            playerProfile.snapshot.effectiveDate < calendar.today
+              ? playerProfile.snapshot.effectiveDate
+              : null
+          }
+          today={calendar.today}
+          onReanchorBalances={
+            forecastReady ? reanchorStartingBalancesToToday : undefined
+          }
           onSaveStartingBalance={
             forecastReady ? saveStartingBalance : undefined
           }
@@ -2602,6 +2690,7 @@ function TimelineScheduleContent({
           lastCheckedAt={lastCheckedAt}
           plannerPayload={plannerPayload}
           onRestorePlannerState={replaceLocalPlannerState}
+          onResetPlannerState={resetPlannerState}
           signedIn={Boolean(user)}
           authError={authError}
           settingsReturnFocusRef={settingsReturnFocusRef}

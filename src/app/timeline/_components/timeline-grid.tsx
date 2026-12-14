@@ -34,7 +34,10 @@ import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
 import type { ForecastResourceType } from "../_lib/player-forecast";
 import {
   formatCalendarDay,
+  formatInt,
   formatScheduleDate,
+  formatShortCalendarDay,
+  formatSummonResourceAmounts,
   scheduleStatusNames as statusNames,
 } from "../_lib/schedule-date";
 import {
@@ -70,9 +73,12 @@ import {
 import { TimelineIncomeLedger } from "./timeline-income-ledger";
 import {
   TimelinePullForecast,
+  pitySummary,
+  pullBreakdown,
   pullForecastHelp,
   type PullBudget,
   type PullDisplay,
+  type SummonSessionBalance,
 } from "./timeline-pull-forecast";
 import { TimelineQuickSetup } from "./timeline-quick-setup";
 import { TimelineTooltipHost } from "./timeline-tooltip-host";
@@ -100,7 +106,89 @@ const monthYearFormat = new Intl.DateTimeFormat("en-NZ", {
   timeZone: "UTC",
 });
 
-function intervalLabel(entry: CampaignEntry, timeZone: string) {
+export type EventRewardTotal = {
+  quartz: number;
+  tickets: number;
+};
+
+function buildRailTooltip({
+  entry,
+  sortedServants,
+  badges,
+  paidTooltipLine,
+  timeZone,
+  marker,
+  wishlistTier,
+  projectedPullsAtStart,
+  projectedPullsLiveNow = false,
+  eventRewards,
+}: {
+  entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
+  sortedServants: ReturnType<typeof sortFeaturedServants>;
+  badges: readonly string[];
+  paidTooltipLine: string | null;
+  timeZone: string;
+  marker?: PersonalChangeMarker;
+  wishlistTier?: WishlistTier;
+  projectedPullsAtStart?: PullBudget;
+  projectedPullsLiveNow?: boolean;
+  eventRewards?: EventRewardTotal;
+}) {
+  const lines = [
+    entry.name,
+    `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
+  ];
+  if (paidTooltipLine) {
+    lines.push(paidTooltipLine);
+  }
+  lines.push(
+    `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
+  );
+
+  if (entry.kind === "BANNER") {
+    if (sortedServants.length > 0) {
+      const shown = sortedServants
+        .slice(0, 3)
+        .map((servant) => servant.name)
+        .join(", ");
+      const remaining = sortedServants.length - 3;
+      lines.push(
+        `Featured: ${shown}${remaining > 0 ? ` +${remaining} more` : ""}`,
+      );
+    }
+    if (projectedPullsAtStart && !paidTooltipLine) {
+      const pity = pitySummary(projectedPullsAtStart.total);
+      const count = formatInt(projectedPullsAtStart.total);
+      const unit = projectedPullsAtStart.total === 1 ? "pull" : "pulls";
+      const timing = projectedPullsLiveNow ? "available now" : "by start";
+      lines.push(
+        pity.label
+          ? `**${count} ${unit}** ${timing} (${projectedPullsAtStart.multis}m · **${pity.label}**)`
+          : `**${count} ${unit}** ${timing} (${pullBreakdown(projectedPullsAtStart)})`,
+      );
+    }
+    const tags: string[] = [];
+    if (marker?.summon) tags.push("**Saved plan**");
+    if (wishlistTier === "MUST_PULL") tags.push("**Wishlist: Must-Pull**");
+    else if (wishlistTier === "MAYBE") tags.push("**Wishlist: Maybe**");
+    if (tags.length > 0) {
+      lines.push(tags.join(" · "));
+    }
+  } else if (eventRewards) {
+    const rewardSummary = formatSummonResourceAmounts(eventRewards);
+    if (rewardSummary) {
+      lines.push(`Rewards: **${rewardSummary}**`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function intervalLabel(
+  entry: CampaignEntry,
+  timeZone: string,
+  sortedServants: ReturnType<typeof sortFeaturedServants>,
+) {
   const start = calendarDayKey(
     entry.startsAt,
     entry.startsAtPrecision,
@@ -110,17 +198,13 @@ function intervalLabel(entry: CampaignEntry, timeZone: string) {
     ? calendarDayKey(entry.endsAt, entry.endsAtPrecision ?? "EXACT", timeZone)
     : start;
 
-  const servants =
-    entry.kind === "BANNER"
-      ? sortFeaturedServants(entry.featuredServants ?? [])
-      : [];
-  const featured = servants.length
-    ? ` Featured: ${servants
+  const featured = sortedServants.length
+    ? ` Featured: ${sortedServants
         .slice(0, timelineLayout.servantSummaryMaximum)
         .map((servant) => servant.name)
         .join(
           ", ",
-        )}${servants.length > timelineLayout.servantSummaryMaximum ? ` and ${servants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
+        )}${sortedServants.length > timelineLayout.servantSummaryMaximum ? ` and ${sortedServants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
     : "";
   return `${entry.name}. ${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}. ${start} to ${end}.${featured}`;
 }
@@ -157,6 +241,9 @@ const ClassicRail = memo(function ClassicRail({
   selected,
   marker,
   wishlistTier,
+  projectedPullsAtStart,
+  projectedPullsLiveNow,
+  eventRewards,
   timeZone,
   onSelect,
   availability,
@@ -166,6 +253,9 @@ const ClassicRail = memo(function ClassicRail({
   selected: boolean;
   marker?: PersonalChangeMarker;
   wishlistTier?: WishlistTier;
+  projectedPullsAtStart?: PullBudget;
+  projectedPullsLiveNow?: boolean;
+  eventRewards?: EventRewardTotal;
   timeZone: string;
   availability?: {
     campaignKey: string;
@@ -241,6 +331,10 @@ const ClassicRail = memo(function ClassicRail({
         : badges.includes("Raid")
           ? "raid"
           : undefined;
+  const sortedServants =
+    entry.kind === "BANNER" && entry.featuredServants?.length
+      ? sortFeaturedServants(entry.featuredServants)
+      : [];
   const style = {
     top: `calc(${entry.lane * laneShare}% + ${laneInset}px)`,
     left: startX,
@@ -262,14 +356,20 @@ const ClassicRail = memo(function ClassicRail({
       <button
         type="button"
         className="timeline-rail-action"
-        aria-label={`${intervalLabel(entry, timeZone)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-label={`${intervalLabel(entry, timeZone, sortedServants)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
         aria-pressed={selected}
-        data-timeline-tooltip={[
-          entry.name,
-          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
-          ...(paidTooltipLine ? [paidTooltipLine] : []),
-          `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
-        ].join("\n")}
+        data-timeline-tooltip={buildRailTooltip({
+          entry,
+          sortedServants,
+          badges,
+          paidTooltipLine,
+          timeZone,
+          marker,
+          wishlistTier,
+          projectedPullsAtStart,
+          projectedPullsLiveNow,
+          eventRewards,
+        })}
         onClick={() => onSelect(entry)}
       />
       {availability?.campaignKey === entry.key
@@ -403,6 +503,9 @@ const Rail = memo(function Rail({
   selected,
   marker,
   wishlistTier,
+  projectedPullsAtStart,
+  projectedPullsLiveNow,
+  eventRewards,
   timeZone,
   onSelect,
   availability,
@@ -414,6 +517,9 @@ const Rail = memo(function Rail({
   selected: boolean;
   marker?: PersonalChangeMarker;
   wishlistTier?: WishlistTier;
+  projectedPullsAtStart?: PullBudget;
+  projectedPullsLiveNow?: boolean;
+  eventRewards?: EventRewardTotal;
   timeZone: string;
   availability?: {
     campaignKey: string;
@@ -550,6 +656,10 @@ const Rail = memo(function Rail({
     };
   }, [baseMidY, entry.category, entry.key, onRegisterStickyRibbon, ribbon]);
 
+  const sortedServants =
+    entry.kind === "BANNER" && entry.featuredServants?.length
+      ? sortFeaturedServants(entry.featuredServants)
+      : [];
   const style = {
     top: `${ribbon.bboxTop}px`,
     left: `${ribbon.startX}px`,
@@ -625,14 +735,20 @@ const Rail = memo(function Rail({
       <button
         type="button"
         className="timeline-rail-action"
-        aria-label={`${intervalLabel(entry, timeZone)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-label={`${intervalLabel(entry, timeZone, sortedServants)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
         aria-pressed={selected}
-        data-timeline-tooltip={[
-          entry.name,
-          `**${entry.mixedStatus ? "Mixed confirmation" : statusNames[entry.status]}**${badges.length ? ` · **${badges.join(" · ")}**` : ""}`,
-          ...(paidTooltipLine ? [paidTooltipLine] : []),
-          `${formatScheduleDate(entry.startsAt, entry.startsAtPrecision, timeZone)} – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`,
-        ].join("\n")}
+        data-timeline-tooltip={buildRailTooltip({
+          entry,
+          sortedServants,
+          badges,
+          paidTooltipLine,
+          timeZone,
+          marker,
+          wishlistTier,
+          projectedPullsAtStart,
+          projectedPullsLiveNow,
+          eventRewards,
+        })}
         onClick={() => onSelect(entry)}
       />
       {availability?.campaignKey === entry.key
@@ -818,6 +934,9 @@ const CategoryRow = memo(function CategoryRow({
   selectedKey,
   markers,
   wishlistByKey,
+  pullBudgets,
+  eventRewardsByKey,
+  today,
   timeZone,
   onSelect,
   onPlan,
@@ -832,6 +951,9 @@ const CategoryRow = memo(function CategoryRow({
   selectedKey: string | null;
   markers: Map<string, PersonalChangeMarker>;
   wishlistByKey?: ReadonlyMap<string, WishlistTier>;
+  pullBudgets?: ReadonlyMap<string, PullBudget>;
+  eventRewardsByKey?: ReadonlyMap<string, EventRewardTotal>;
+  today?: string;
   timeZone: string;
   availability?: {
     campaignKey: string;
@@ -869,6 +991,20 @@ const CategoryRow = memo(function CategoryRow({
               .find((tier): tier is WishlistTier => Boolean(tier));
           const entryAvailability =
             availability?.campaignKey === entry.key ? availability : undefined;
+          const projectedPullsLiveNow = Boolean(
+            entry.kind === "BANNER" && today && entry.startDay < today,
+          );
+          const projectedPullsAtStart =
+            entry.kind === "BANNER"
+              ? (pullBudgets?.get(entry.startDay) ??
+                (projectedPullsLiveNow && today
+                  ? pullBudgets?.get(today)
+                  : undefined))
+              : undefined;
+          const eventRewards =
+            entry.kind === "EVENT"
+              ? eventRewardsByKey?.get(entry.key)
+              : undefined;
 
           if (classicStacking) {
             return (
@@ -878,6 +1014,9 @@ const CategoryRow = memo(function CategoryRow({
                 selected={isSelected}
                 marker={marker}
                 wishlistTier={wishlistTier}
+                projectedPullsAtStart={projectedPullsAtStart}
+                projectedPullsLiveNow={projectedPullsLiveNow}
+                eventRewards={eventRewards}
                 timeZone={timeZone}
                 availability={entryAvailability}
                 onSelect={onSelect}
@@ -896,6 +1035,9 @@ const CategoryRow = memo(function CategoryRow({
               selected={isSelected}
               marker={marker}
               wishlistTier={wishlistTier}
+              projectedPullsAtStart={projectedPullsAtStart}
+              projectedPullsLiveNow={projectedPullsLiveNow}
+              eventRewards={eventRewards}
               timeZone={timeZone}
               availability={entryAvailability}
               onSelect={onSelect}
@@ -917,6 +1059,9 @@ const DateAxisTrack = memo(function DateAxisTrack({
   dayMarkers,
   selectedDay,
   isChoosingSummonDate,
+  staleSnapshotDate,
+  today,
+  onReanchorBalances,
   onSelectDay,
 }: {
   days: readonly string[];
@@ -933,12 +1078,27 @@ const DateAxisTrack = memo(function DateAxisTrack({
   dayMarkers: ReadonlyMap<string, PersonalChangeMarker>;
   selectedDay: string | null;
   isChoosingSummonDate: boolean;
+  staleSnapshotDate?: string | null;
+  today?: string;
+  onReanchorBalances?: () => void;
   onSelectDay: (day: string) => void;
 }) {
   return (
     <header className="timeline-date-axis">
       <div className="timeline-start-cell timeline-start-heading">
-        Starting balances
+        <span>Starting balances</span>
+        {staleSnapshotDate ? (
+          <button
+            type="button"
+            className="timeline-stale-snapshot-pill"
+            onClick={onReanchorBalances}
+            disabled={!onReanchorBalances}
+            title={`Balances counted from ${formatCalendarDay(staleSnapshotDate)}. Click to update balances to today.`}
+            aria-label={`Balances as of ${formatCalendarDay(staleSnapshotDate)}. Update balances to today.`}
+          >
+            As of {formatShortCalendarDay(staleSnapshotDate, today)} · Update
+          </button>
+        ) : null}
       </div>
       <div
         className="timeline-date-track"
@@ -953,6 +1113,20 @@ const DateAxisTrack = memo(function DateAxisTrack({
           const hasSessions = daySessions.length > 0;
           const sessionLabel = hasSessions ? " Has a summon plan." : "";
           const marker = dayMarkers.get(day);
+          const tooltipLines: string[] = [];
+          if (hasSessions) {
+            tooltipLines.push(
+              daySessions.length === 1
+                ? `Saved plan: ${daySessions[0]!.target.name}`
+                : `${daySessions.length} saved plans`,
+            );
+          }
+          if (marker?.reward) {
+            tooltipLines.push("Reward overrides saved");
+          }
+          const dayTooltip = tooltipLines.length
+            ? [formatCalendarDay(day), ...tooltipLines].join("\n")
+            : undefined;
           return (
             <button
               key={day}
@@ -965,7 +1139,7 @@ const DateAxisTrack = memo(function DateAxisTrack({
               data-selected={selectedDay === day ? "true" : undefined}
               data-has-sessions={hasSessions ? "true" : undefined}
               data-personal-change={personalChangeKind(marker)}
-              data-timeline-tooltip={`${formatCalendarDay(day)}\n**Plan summons.**${sessionLabel}${marker?.reward ? " Reward overrides saved." : ""}`}
+              data-timeline-tooltip={dayTooltip}
               aria-label={`${label.weekday}, ${label.month} ${label.day}.${sessionLabel}${marker?.reward ? " Has reward overrides. See Saved plans for details." : ""} Select this date to plan summons.`}
               aria-pressed={selectedDay === day}
               onClick={() => onSelectDay(day)}
@@ -1042,6 +1216,8 @@ export interface TimelineGridProps {
   pullBudgets: ReadonlyMap<string, PullBudget>;
   startPullBudget: PullBudget;
   forecastSessionsByDay: ReadonlyMap<string, SummonSession[]>;
+  sessionBalances?: ReadonlyMap<string, SummonSessionBalance>;
+  eventRewardsByKey?: ReadonlyMap<string, EventRewardTotal>;
   planShortfalls: ReadonlySet<string>;
   reserveWarningDays: ReadonlySet<string>;
   onOpenPlan: (session: SummonSession) => void;
@@ -1049,6 +1225,9 @@ export interface TimelineGridProps {
   selectedIncomeKey: string | null;
   visibleResources: readonly ForecastResourceType[];
   startingBalances: Record<ForecastResourceType, number>;
+  staleSnapshotDate?: string | null;
+  today?: string;
+  onReanchorBalances?: () => void;
   onSaveStartingBalance?: (
     resource: ForecastResourceType,
     amount: number,
@@ -1102,6 +1281,8 @@ export function TimelineGrid({
   pullBudgets,
   startPullBudget,
   forecastSessionsByDay,
+  sessionBalances,
+  eventRewardsByKey,
   planShortfalls,
   reserveWarningDays,
   onOpenPlan,
@@ -1109,6 +1290,9 @@ export function TimelineGrid({
   selectedIncomeKey,
   visibleResources,
   startingBalances,
+  staleSnapshotDate,
+  today,
+  onReanchorBalances,
   onSaveStartingBalance,
   onSelectIncomeCell,
   visibleMonth,
@@ -1481,6 +1665,9 @@ export function TimelineGrid({
             dayMarkers={changeMarkers.days}
             selectedDay={selectedDay}
             isChoosingSummonDate={isChoosingSummonDate}
+            staleSnapshotDate={staleSnapshotDate}
+            today={today}
+            onReanchorBalances={onReanchorBalances}
             onSelectDay={onSelectDay}
           />
 
@@ -1505,6 +1692,15 @@ export function TimelineGrid({
                 selectedKey={selectedKey}
                 markers={changeMarkers.entries}
                 wishlistByKey={wishlistByKey}
+                pullBudgets={
+                  layout.category === "SUMMONING_CAMPAIGN"
+                    ? pullBudgets
+                    : undefined
+                }
+                eventRewardsByKey={
+                  layout.category === "EVENT" ? eventRewardsByKey : undefined
+                }
+                today={today}
                 availability={
                   layout.category === "SUMMONING_CAMPAIGN"
                     ? availability
@@ -1528,6 +1724,9 @@ export function TimelineGrid({
             start={startPullBudget}
             selectedDay={selectedDay}
             sessionsByDay={forecastSessionsByDay}
+            sessionBalances={sessionBalances}
+            incomeCells={incomeCells}
+            autoConvertFragments={autoConvertFragments}
             dayMarkers={changeMarkers.days}
             shortfallIds={planShortfalls}
             reserveWarningDays={reserveWarningDays}
@@ -1577,6 +1776,7 @@ export function TimelineGrid({
                       type="button"
                       className="timeline-pull-info"
                       aria-label="About total pulls"
+                      aria-describedby="timeline-pull-forecast-help"
                       data-timeline-tooltip={`Total pulls\n${pullForecastHelp}`}
                       data-timeline-tooltip-toggle="true"
                     >
@@ -1600,6 +1800,9 @@ export function TimelineGrid({
                         />
                       </svg>
                     </button>
+                    <span id="timeline-pull-forecast-help" className="sr-only">
+                      {pullForecastHelp}
+                    </span>
                   </div>
                   <button
                     type="button"

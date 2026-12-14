@@ -15,6 +15,52 @@ const dateOnlyFormatOptions = {
   timeZone: "UTC",
 } as const;
 const calendarDayFormat = new Intl.DateTimeFormat("en", dateOnlyFormatOptions);
+const calendarDayLabelCache = new Map<string, string>();
+const shortMonthDayFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const nzIntFormat = new Intl.NumberFormat("en-NZ");
+
+export function formatInt(value: number) {
+  return nzIntFormat.format(value);
+}
+
+export function formatShortCalendarDay(day: string, referenceDay?: string) {
+  if (referenceDay && day.slice(0, 4) !== referenceDay.slice(0, 4)) {
+    return formatCalendarDay(day);
+  }
+  const [y, m, d] = day.split("-").map(Number);
+  if (!y || !m || !d) return day;
+  return shortMonthDayFormat.format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+export function formatSummonResourceAmounts({
+  quartz = 0,
+  tickets = 0,
+  fragments = 0,
+  alwaysIncludeSqAndTickets = false,
+}: {
+  quartz?: number;
+  tickets?: number;
+  fragments?: number;
+  alwaysIncludeSqAndTickets?: boolean;
+}) {
+  const parts: string[] = [];
+  if (alwaysIncludeSqAndTickets || quartz > 0) {
+    parts.push(`${formatInt(quartz)} SQ`);
+  }
+  if (alwaysIncludeSqAndTickets || tickets > 0) {
+    parts.push(`${formatInt(tickets)} ${tickets === 1 ? "ticket" : "tickets"}`);
+  }
+  if (fragments > 0) {
+    parts.push(
+      `${formatInt(fragments)} ${fragments === 1 ? "fragment" : "fragments"}`,
+    );
+  }
+  return parts.join(" · ");
+}
 
 /** Date-only values stay on their calendar day (YYYY-MM-DD); exact times use Unix ms. */
 export type SerialisedScheduleTime = string | number;
@@ -46,7 +92,13 @@ export function formatMonthYearUtc(date: Date | number | string) {
 
 export function formatCalendarDay(day: string, locale = "en") {
   if (locale === "en") {
-    return calendarDayFormat.format(new Date(`${day}T00:00:00Z`));
+    const cached = calendarDayLabelCache.get(day);
+    if (cached !== undefined) return cached;
+    const formatted = calendarDayFormat.format(new Date(`${day}T00:00:00Z`));
+    if (calendarDayLabelCache.size < 2_000) {
+      calendarDayLabelCache.set(day, formatted);
+    }
+    return formatted;
   }
   return formatScheduleDate(
     new Date(`${day}T00:00:00Z`),
