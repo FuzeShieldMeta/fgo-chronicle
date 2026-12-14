@@ -1,4 +1,9 @@
 import { normaliseServantClassName } from "~/shared/featured-servants";
+import {
+  assertCanvasReadbackUnblocked,
+  loadExportImage,
+  resolveExportFontFamily,
+} from "./canvas-export-utils";
 
 export interface DestinyOrderExportSlot {
   label: string;
@@ -62,44 +67,6 @@ export function destinyOrderExportFilename(
   return `fgo-chronicle-destiny-order-${variant}-${year}.png`;
 }
 
-async function resolveExportFontFamily(): Promise<string> {
-  const fallback = 'Roboto, "Noto Sans", system-ui, sans-serif';
-  if (typeof window === "undefined") return fallback;
-  const cssVar = getComputedStyle(document.documentElement)
-    .getPropertyValue("--font-roboto")
-    .trim();
-  const family = cssVar ? `${cssVar}, ${fallback}` : fallback;
-  if (document.fonts) {
-    const primary = cssVar || "Roboto";
-    await Promise.all(
-      [400, 500, 600, 700].map((weight) =>
-        document.fonts.load(`${weight} 14px ${primary}`).catch(() => undefined),
-      ),
-    );
-  }
-  return family;
-}
-
-function loadImageWithTimeout(
-  url: string,
-  timeoutMs = 5000,
-): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    const timer = window.setTimeout(() => resolve(null), timeoutMs);
-    img.onload = () => {
-      window.clearTimeout(timer);
-      resolve(img);
-    };
-    img.onerror = () => {
-      window.clearTimeout(timer);
-      resolve(null);
-    };
-    img.src = url;
-  });
-}
-
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -154,8 +121,9 @@ export async function exportDestinyOrderPng(
   options: DestinyOrderExportOptions,
 ): Promise<Blob> {
   const { campaignName, dateRange, slots, theme } = options;
+  assertCanvasReadbackUnblocked();
   const palette = theme === "dark" ? darkPalette : lightPalette;
-  const fontFamily = await resolveExportFontFamily();
+  const fontFamily = await resolveExportFontFamily(14);
 
   const width = 920;
   const padX = 28;
@@ -188,10 +156,10 @@ export async function exportDestinyOrderPng(
   ctx.scale(dpr, dpr);
 
   const [logoImg, ...portraitImages] = await Promise.all([
-    loadImageWithTimeout("/chronicle-mark.svg"),
+    loadExportImage("/chronicle-mark.svg"),
     ...slots.map((slot) =>
       slot.thumbnailUrl
-        ? loadImageWithTimeout(slot.thumbnailUrl)
+        ? loadExportImage(slot.thumbnailUrl)
         : Promise.resolve(null),
     ),
   ]);
@@ -378,6 +346,7 @@ export async function exportDestinyOrderPng(
   );
   ctx.restore();
 
+  assertCanvasReadbackUnblocked(canvas);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);

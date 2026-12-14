@@ -36,6 +36,7 @@ import type { PlayerForecastProfile } from "../_lib/player-forecast";
 import { ServantIdentity } from "./servant-thumbnail";
 import { ServantShareButton } from "./servant-share-button";
 import { timelineLayout } from "../_lib/timeline-layout-config";
+import { formatCanvasExportError } from "../_lib/canvas-export-utils";
 import { exportPullRoadmapPng } from "../_lib/roadmap-export";
 import { isPaidScheduleTitle } from "../_lib/schedule-badges";
 import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
@@ -112,7 +113,7 @@ export function PlannerChangesDetails({
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState(false);
   const [exportingImage, setExportingImage] = useState(false);
-  const [exportError, setExportError] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [wishlistFilter, setWishlistFilter] = useState<"ALL" | WishlistTier>(
     "ALL",
   );
@@ -208,7 +209,7 @@ export function PlannerChangesDetails({
               onClick={() => {
                 if (exportingImage) return;
                 setExportingImage(true);
-                setExportError(false);
+                setExportError(null);
                 const sorted = [...sessions].sort(compareSummonSessions);
                 const activeTheme =
                   document.documentElement.dataset.theme === "dark"
@@ -368,8 +369,13 @@ export function PlannerChangesDetails({
                   afterFinal,
                   afterFinalDay,
                 })
-                  .catch(() => {
-                    setExportError(true);
+                  .catch((err: unknown) => {
+                    setExportError(
+                      formatCanvasExportError(
+                        err,
+                        "Could not export the plan image. Try again.",
+                      ),
+                    );
                   })
                   .finally(() => {
                     setExportingImage(false);
@@ -382,7 +388,7 @@ export function PlannerChangesDetails({
         </div>
         {exportError ? (
           <p className="timeline-details-message" role="alert">
-            Could not export the plan image. Try again.
+            {exportError}
           </p>
         ) : null}
         {servantLookupFailed ? (

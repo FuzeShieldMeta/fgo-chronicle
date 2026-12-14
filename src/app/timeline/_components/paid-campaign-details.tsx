@@ -28,6 +28,7 @@ import {
   saveGssrRatings,
   type GssrRatingsMap,
 } from "../_lib/paid-planner-state";
+import { formatCanvasExportError } from "../_lib/canvas-export-utils";
 import {
   destinyOrderExportFilename,
   exportDestinyOrderPng,
@@ -148,6 +149,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const [activeSlotKey, setActiveSlotKey] = useState<string | null>(null);
   const [slotSearch, setSlotSearch] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   const storageCampaignKey = entry.campaignKey ?? entry.key;
@@ -328,6 +330,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   async function handleExportDestinyOrder() {
     if (exporting || !isDestinyComplete) return;
     setExporting(true);
+    setExportError(null);
     try {
       const theme =
         document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -354,6 +357,13 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       );
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err: unknown) {
+      setExportError(
+        formatCanvasExportError(
+          err,
+          "Could not export the Destiny Order image. Try again.",
+        ),
+      );
     } finally {
       setExporting(false);
     }
@@ -540,6 +550,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   </button>
                 </div>
               </div>
+
+              {exportError ? (
+                <p className="timeline-details-message" role="alert">
+                  {exportError}
+                </p>
+              ) : null}
 
               <div className="paid-destiny-grid">
                 {pools.map((pool, index) => {

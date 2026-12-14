@@ -1,3 +1,8 @@
+import {
+  assertCanvasReadbackUnblocked,
+  loadExportImage,
+  resolveExportFontFamily,
+} from "./canvas-export-utils";
 import { formatCalendarDay } from "./schedule-date";
 import type { WishlistItem } from "./wishlist";
 
@@ -112,24 +117,6 @@ export const lightPalette: ThemePalette = {
   brandLink: "#1d3b66",
 };
 
-async function resolveExportFontFamily(): Promise<string> {
-  const fallback = 'Roboto, "Noto Sans", system-ui, sans-serif';
-  if (typeof window === "undefined") return fallback;
-  const cssVar = getComputedStyle(document.documentElement)
-    .getPropertyValue("--font-roboto")
-    .trim();
-  const family = cssVar ? `${cssVar}, ${fallback}` : fallback;
-  if (document.fonts) {
-    const primary = cssVar || "Roboto";
-    await Promise.all(
-      [400, 500, 600, 700].map((weight) =>
-        document.fonts.load(`${weight} 16px ${primary}`).catch(() => []),
-      ),
-    );
-  }
-  return family;
-}
-
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -214,27 +201,6 @@ function drawTrackedText(
     ctx.fillText(ch, cursor, y);
     cursor += ctx.measureText(ch).width + trackingPx;
   }
-}
-
-function loadImage(
-  src: string,
-  timeoutMs = 4000,
-): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (result: HTMLImageElement | null) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      resolve(result);
-    };
-    const timer = window.setTimeout(() => finish(null), timeoutMs);
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => finish(img);
-    img.onerror = () => finish(null);
-    img.src = src;
-  });
 }
 
 function truncateText(
@@ -507,6 +473,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   } = payload;
 
   const palette = theme === "light" ? lightPalette : darkPalette;
+  assertCanvasReadbackUnblocked();
   const fontFamily = await resolveExportFontFamily();
 
   // 1.1 Canvas Dimensions & Outer Structure
@@ -534,13 +501,13 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
   const [logoImg, sqIcon, ticketIcon, fragmentIcon, ...portraits] =
     await Promise.all([
-      loadImage("/chronicle-mark.svg"),
-      loadImage("/icons/saint-quartz.png"),
-      loadImage("/icons/summon-ticket.png"),
-      loadImage("/icons/sq-fragment.png"),
+      loadExportImage("/chronicle-mark.svg"),
+      loadExportImage("/icons/saint-quartz.png"),
+      loadExportImage("/icons/summon-ticket.png"),
+      loadExportImage("/icons/sq-fragment.png"),
       ...items.map((item) =>
         item.thumbnailUrl
-          ? loadImage(item.thumbnailUrl)
+          ? loadExportImage(item.thumbnailUrl)
           : Promise.resolve(null),
       ),
     ]);
@@ -1282,6 +1249,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   );
   ctx.restore();
 
+  assertCanvasReadbackUnblocked(canvas);
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png"),
   );
