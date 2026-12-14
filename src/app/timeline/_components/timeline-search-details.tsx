@@ -614,10 +614,9 @@ export function TimelineSearchDetails({
           className="timeline-search-status"
           role="status"
         >
-          {!enabled ||
-          query.trim().length < timelineSearchLimits.minimumQueryCharacters
+          {query.trim().length < timelineSearchLimits.minimumQueryCharacters
             ? "Enter at least two characters."
-            : !current
+            : !current || !enabled
               ? "Searching…"
               : search.isError
                 ? search.data
