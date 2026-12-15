@@ -149,7 +149,7 @@ export function PlannerBackupControls({
           <div className="timeline-form-actions">
             <button
               type="button"
-              className="timeline-danger-button"
+              className="timeline-tonal-button timeline-danger-button"
               onClick={() => {
                 onReset();
                 setConfirmingReset(false);
@@ -163,7 +163,11 @@ export function PlannerBackupControls({
             >
               Confirm reset
             </button>
-            <button type="button" onClick={() => setConfirmingReset(false)}>
+            <button
+              type="button"
+              className="timeline-tonal-button"
+              onClick={() => setConfirmingReset(false)}
+            >
               Cancel
             </button>
           </div>
@@ -203,6 +207,7 @@ export function PlannerBackupControls({
           <div className="timeline-form-actions">
             <button
               type="button"
+              className="timeline-tonal-button"
               onClick={() => {
                 onRestore(pending);
                 setPending(null);
@@ -211,7 +216,11 @@ export function PlannerBackupControls({
             >
               Replace planner
             </button>
-            <button type="button" onClick={() => setPending(null)}>
+            <button
+              type="button"
+              className="timeline-tonal-button"
+              onClick={() => setPending(null)}
+            >
               Cancel
             </button>
           </div>

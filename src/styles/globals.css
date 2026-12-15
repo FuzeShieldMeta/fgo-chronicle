@@ -618,17 +618,22 @@ button {
 .timeline-primary-button,
 .timeline-details-message button {
   min-height: var(--md-control-height);
-  padding: 0 18px;
+  padding: 0 14px;
   cursor: pointer;
   border: 0;
   border-radius: var(--md-control-radius);
   background: var(--md-primary);
-  box-shadow: var(--md-elevation-control);
+  box-shadow: none;
   color: var(--md-on-primary);
-  font-size: var(--md-control-label-size);
+  font-size: var(--timeline-type-label);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.timeline-details-message button {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
 
 .timeline-retry {
@@ -3172,10 +3177,10 @@ a.timeline-tonal-button {
   background: var(--md-surface);
   color: var(--md-primary);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--timeline-type-label);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .timeline-sync-secondary-action:hover {
@@ -3677,7 +3682,7 @@ a.timeline-tonal-button {
 }
 
 .timeline-profile-summary button,
-.timeline-form-actions button {
+.timeline-form-actions button:not(.timeline-tonal-button) {
   min-height: var(--timeline-control-height);
   padding: 0 16px;
   cursor: pointer;
@@ -3685,11 +3690,11 @@ a.timeline-tonal-button {
   border-radius: var(--timeline-control-radius);
   background: var(--md-primary);
   color: var(--md-on-primary);
-  font-size: var(--md-control-label-size);
+  font-size: var(--timeline-type-label);
   font-weight: 600;
 }
 
-.timeline-form-actions button[type="button"] {
+.timeline-form-actions button[type="button"]:not(.timeline-tonal-button) {
   background: transparent;
   color: var(--md-primary);
 }
@@ -4353,10 +4358,10 @@ a.timeline-tonal-button {
   border: 1px solid var(--md-outline);
   border-radius: 4px;
   color: var(--md-primary);
-  font-size: 0.8125rem;
+  font-size: var(--timeline-type-label);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   text-decoration: none;
 }
 
