@@ -43,6 +43,7 @@ import {
 import {
   calendarDayDistance,
   calendarDayKey,
+  DEFAULT_VISIBLE_LANES,
   laneSharePercent,
   type ScheduleCategoryLayout,
   type ScheduleInterval,
@@ -238,6 +239,7 @@ function renderCurveChars(text: string) {
 
 const ClassicRail = memo(function ClassicRail({
   entry,
+  categoryLaneCount,
   selected,
   marker,
   wishlistTier,
@@ -250,6 +252,7 @@ const ClassicRail = memo(function ClassicRail({
   onPlan,
 }: {
   entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
+  categoryLaneCount: number;
   selected: boolean;
   marker?: PersonalChangeMarker;
   wishlistTier?: WishlistTier;
@@ -264,15 +267,16 @@ const ClassicRail = memo(function ClassicRail({
   onSelect: (entry: TimelineEntry) => void;
   onPlan?: (entry: CampaignEntry) => void;
 }) {
+  const uniformLaneCount = Math.max(categoryLaneCount, DEFAULT_VISIBLE_LANES);
   const density =
-    entry.groupLaneCount <= timelineLayout.comfortableLaneCount
+    uniformLaneCount <= timelineLayout.comfortableLaneCount
       ? "comfortable"
-      : entry.groupLaneCount <= timelineLayout.compactLaneCount
+      : uniformLaneCount <= timelineLayout.compactLaneCount
         ? "compact"
         : "dense";
-  const laneShare = laneSharePercent(entry.groupLaneCount);
+  const laneShare = laneSharePercent(uniformLaneCount);
   const laneInset =
-    entry.groupLaneCount <= timelineLayout.maximumInsetLaneCount
+    uniformLaneCount <= timelineLayout.maximumInsetLaneCount
       ? timelineLayout.railLaneInset
       : 0;
   const dayWidth = timelineLayout.dayWidth;
@@ -700,10 +704,19 @@ const Rail = memo(function Rail({
         aria-hidden="true"
       >
         <path className="timeline-ribbon-shape" d={ribbon.shapePath} />
+        {entry.status === "CURATED" ? (
+          <path className="timeline-ribbon-shape-double" d={ribbon.shapePath} />
+        ) : null}
         <path
           className="timeline-ribbon-centerline"
           d={ribbon.centerlinePath}
         />
+        {entry.status === "CURATED" ? (
+          <path
+            className="timeline-ribbon-centerline-double"
+            d={ribbon.centerlinePath}
+          />
+        ) : null}
         {ribbon.hasTransitions ? (
           <>
             <path ref={pillPathRef} className="timeline-ribbon-pill-shape" />
@@ -1011,6 +1024,7 @@ const CategoryRow = memo(function CategoryRow({
               <ClassicRail
                 key={entry.key}
                 entry={entry}
+                categoryLaneCount={layout.laneCount}
                 selected={isSelected}
                 marker={marker}
                 wishlistTier={wishlistTier}

@@ -1794,13 +1794,13 @@ a.timeline-tonal-button {
 }
 
 .timeline-rail[data-status="CURATED"]::before {
-  border-top-style: solid;
-  border-top-width: 2px;
+  border-top-style: double;
+  border-top-width: 4px;
 }
 
 .timeline-rail[data-status="CURATED"] {
-  border-style: solid;
-  border-width: 1px;
+  border-style: double;
+  border-width: 3px;
 }
 
 .timeline-rail:hover {
@@ -2600,6 +2600,18 @@ a.timeline-tonal-button {
   stroke-dasharray: 5 3;
 }
 
+.timeline-rail.timeline-ribbon[data-status="CURATED"] .timeline-ribbon-shape {
+  stroke-width: 3.5;
+}
+
+.timeline-ribbon-shape-double {
+  fill: none;
+  stroke: var(--md-surface);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 .timeline-rail.timeline-ribbon:hover .timeline-ribbon-shape {
   fill: color-mix(in srgb, var(--bar-fill) 62%, transparent);
 }
@@ -2629,6 +2641,18 @@ a.timeline-tonal-button {
 
 .timeline-rail.timeline-ribbon[data-status="PROJECTED"] .timeline-ribbon-centerline {
   stroke-dasharray: 5 4;
+}
+
+.timeline-rail.timeline-ribbon[data-status="CURATED"] .timeline-ribbon-centerline {
+  stroke-width: 4;
+}
+
+.timeline-ribbon-centerline-double {
+  fill: none;
+  stroke: var(--md-surface);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 
 .timeline-ribbon-diamond {
