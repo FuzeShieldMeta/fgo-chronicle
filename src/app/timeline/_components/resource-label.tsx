@@ -7,6 +7,23 @@ import {
 import type { ForecastResourceType } from "../_lib/player-forecast";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 
+export function ResourceIcon({
+  resource,
+  size = timelineLayout.compactResourceIconSize,
+}: {
+  resource: ForecastResourceType;
+  size?: number;
+}) {
+  return (
+    <Image
+      src={incomeResourceIcons[resource]}
+      alt=""
+      width={size}
+      height={size}
+    />
+  );
+}
+
 export function ResourceLabel({
   resource,
   compact = false,
@@ -16,11 +33,9 @@ export function ResourceLabel({
 }) {
   return (
     <span className="timeline-resource-label" data-resource={resource}>
-      <Image
-        src={incomeResourceIcons[resource]}
-        alt=""
-        width={timelineLayout.incomeResourceIconSize}
-        height={timelineLayout.incomeResourceIconSize}
+      <ResourceIcon
+        resource={resource}
+        size={timelineLayout.incomeResourceIconSize}
       />
       <span>
         {(compact ? incomeResourceShortLabels : incomeResourceLabels)[resource]}

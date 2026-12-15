@@ -13,6 +13,7 @@ export const timelineLayout = {
   minimumScheduleCategoryHeight: 144,
   incomeResourceCount: 5,
   incomeResourceIconSize: 24,
+  compactResourceIconSize: 14,
   incomeResourceMinRowHeight: 34,
   incomeResourceMaxRowHeight: 52,
   railHorizontalInset: 3,

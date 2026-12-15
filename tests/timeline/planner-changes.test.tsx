@@ -416,6 +416,29 @@ describe("Changes sidebar", () => {
       "Jump to next available pickup for Target on 2026-11-05",
     );
   });
+  it("shows a Remove button instead of disabled Edit plan for sessions outside the timeline", () => {
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[session]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={new Map()}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-11-01"
+        throughDay="2026-12-31"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn()}
+        onDeleteSession={vi.fn()}
+        onOpenReward={vi.fn()}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Outside the current timeline");
+    expect(html).toContain("Remove");
+    expect(html).not.toContain("Edit plan");
+  });
 });
 
 describe("resource change markers", () => {

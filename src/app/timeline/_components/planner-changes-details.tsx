@@ -1,10 +1,18 @@
 "use client";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
-import { ResourceLabel } from "./resource-label";
-import { formatCalendarDay } from "../_lib/schedule-date";
+import { ResourceIcon, ResourceLabel } from "./resource-label";
+import { SummonBalanceRows } from "./summon-balance-rows";
+import { formatCalendarDay, formatInt } from "../_lib/schedule-date";
+import {
+  excludedGroupResourceTotals,
+  filterExcludedRewardGroups,
+  groupExcludedRewards,
+  type ExcludedRewardFilter,
+  type ExcludedRewardSort,
+} from "../_lib/excluded-rewards";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { RewardPreferences } from "../_lib/reward-preferences";
 import {
   compareSummonSessions,
@@ -60,10 +68,12 @@ export function PlannerChangesDetails({
   throughDay,
   onRetry,
   onOpenSession,
+  onDeleteSession,
   onOpenNextPickup,
   onToggleMuted,
   onOpenReward,
   onResetReward,
+  onSetRewardInclusions,
   wishlist = [],
   onOpenWishlistItem,
   onRemoveWishlistItem,
@@ -98,12 +108,16 @@ export function PlannerChangesDetails({
   throughDay: string;
   onRetry: () => void;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onDeleteSession?: (sessionId: string) => void;
   onOpenNextPickup?: (session: SummonSession) => Promise<void>;
   onToggleMuted?: (session: SummonSession, muted: boolean) => void;
   onOpenReward: (
     event: NonNullable<RewardChoiceDetails["event"]>,
   ) => Promise<void>;
   onResetReward: (id: string) => void;
+  onSetRewardInclusions?: (
+    updates: ReadonlyArray<{ rewardId: string; included: boolean | null }>,
+  ) => void;
   wishlist?: readonly WishlistItem[];
   onOpenWishlistItem?: (item: WishlistItem) => Promise<void>;
   onRemoveWishlistItem?: (key: string) => void;
@@ -117,6 +131,16 @@ export function PlannerChangesDetails({
   const [wishlistFilter, setWishlistFilter] = useState<"ALL" | WishlistTier>(
     "ALL",
   );
+  const [excludedSort, setExcludedSort] =
+    useState<ExcludedRewardSort>("pending");
+  const [excludedFilter, setExcludedFilter] =
+    useState<ExcludedRewardFilter>("all");
+  const [excludedOrderEpoch, setExcludedOrderEpoch] = useState(0);
+  const excludedOrderRef = useRef<{
+    epoch: number;
+    groupIds: string[];
+    itemIdsByGroup: Record<string, string[]>;
+  } | null>(null);
   const sessionBalances = useMemo(
     () =>
       forecast?.ready
@@ -141,6 +165,54 @@ export function PlannerChangesDetails({
       forecast?.throughDay,
       fromDay,
     ],
+  );
+  const excludedGroups = useMemo(
+    () => groupExcludedRewards(ledgerCells, preferences, excludedSort),
+    [excludedSort, ledgerCells, preferences],
+  );
+  const visibleExcludedGroups = useMemo(() => {
+    const filtered = filterExcludedRewardGroups(excludedGroups, excludedFilter);
+    const snapshot = excludedOrderRef.current;
+    if (snapshot?.epoch !== excludedOrderEpoch) {
+      const nextSnapshot = {
+        epoch: excludedOrderEpoch,
+        groupIds: filtered.map((group) => group.id),
+        itemIdsByGroup: Object.fromEntries(
+          filtered.map((group) => [
+            group.id,
+            group.items.map((item) => item.id),
+          ]),
+        ),
+      };
+      excludedOrderRef.current = nextSnapshot;
+      return filtered;
+    }
+
+    const byGroupId = new Map(excludedGroups.map((group) => [group.id, group]));
+    const ordered: typeof excludedGroups = [];
+    for (const groupId of snapshot.groupIds) {
+      const liveGroup = byGroupId.get(
+        groupId as (typeof excludedGroups)[number]["id"],
+      );
+      if (!liveGroup) continue;
+      const itemById = new Map(liveGroup.items.map((item) => [item.id, item]));
+      const orderedIds = snapshot.itemIdsByGroup[groupId] ?? [];
+      const items = orderedIds
+        .map((id) => itemById.get(id))
+        .filter((item): item is NonNullable<typeof item> => item !== undefined);
+      if (items.length > 0) {
+        ordered.push({ ...liveGroup, items });
+      }
+    }
+    return ordered;
+  }, [excludedFilter, excludedGroups, excludedOrderEpoch]);
+  const totalPendingExcludedCount = excludedGroups.reduce(
+    (sum, group) => sum + group.pendingCount,
+    0,
+  );
+  const totalPendingExcludedSq = excludedGroups.reduce(
+    (sum, group) => sum + group.pendingSq,
+    0,
   );
   const metadata = new Map(rewards.map((reward) => [reward.id, reward]));
   const events = new Map(entries.map((entry) => [entry.key, entry]));
@@ -397,7 +469,11 @@ export function PlannerChangesDetails({
               Some servant details could not load. Your plans are still saved.
             </p>
             {onRetryServants ? (
-              <button type="button" onClick={onRetryServants}>
+              <button
+                type="button"
+                className="timeline-tonal-button"
+                onClick={onRetryServants}
+              >
                 Retry servant details
               </button>
             ) : null}
@@ -518,15 +594,28 @@ export function PlannerChangesDetails({
                           Atlas ↗
                         </a>
                       ) : null}
-                      <button
-                        type="button"
-                        className="timeline-tonal-button"
-                        disabled={opening || outsideTimeline}
-                        aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
-                        onClick={() => void open(() => onOpenSession(session))}
-                      >
-                        Edit plan
-                      </button>
+                      {outsideTimeline && onDeleteSession ? (
+                        <button
+                          type="button"
+                          className="timeline-tonal-button timeline-danger-button"
+                          aria-label={`Remove plan for ${session.target.name} on ${session.day}`}
+                          onClick={() => onDeleteSession(session.id)}
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="timeline-tonal-button"
+                          disabled={opening || outsideTimeline}
+                          aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
+                          onClick={() =>
+                            void open(() => onOpenSession(session))
+                          }
+                        >
+                          Edit plan
+                        </button>
+                      )}
                     </div>
                     {session.status === "PLANNED" && onToggleMuted ? (
                       <label className="summon-checkbox-field">
@@ -582,70 +671,13 @@ export function PlannerChangesDetails({
                     ) : null}
                     {balances ? (
                       <>
-                        <dl
-                          className="timeline-change-balances"
-                          aria-label={`Resources for ${session.target.name}`}
-                        >
-                          {(
-                            [
-                              [
-                                "SAINT_QUARTZ",
-                                [
-                                  cost.quartzFromFragments
-                                    ? `+${cost.quartzFromFragments.toLocaleString("en")} converted`
-                                    : null,
-                                  cost.quartzSpent
-                                    ? `−${cost.quartzSpent.toLocaleString("en")} spent`
-                                    : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · "),
-                              ],
-                              [
-                                "SUMMON_TICKET",
-                                cost.ticketsSpent
-                                  ? `−${cost.ticketsSpent.toLocaleString("en")} spent`
-                                  : null,
-                              ],
-                              [
-                                "SAINT_QUARTZ_FRAGMENT",
-                                cost.fragmentsConverted
-                                  ? `−${cost.fragmentsConverted.toLocaleString("en")} converted`
-                                  : null,
-                              ],
-                            ] as const
-                          ).map(([resource, spending]) => (
-                            <div key={resource} data-resource={resource}>
-                              <dt>
-                                <ResourceLabel resource={resource} compact />
-                              </dt>
-                              <dd>
-                                <span className="timeline-change-balance-values">
-                                  <span>
-                                    <span className="sr-only">Before: </span>
-                                    {balances.before[resource].toLocaleString(
-                                      "en",
-                                    )}
-                                  </span>
-                                  <span aria-hidden="true">→</span>
-                                  <span
-                                    data-shortfall={
-                                      balances.after[resource] < 0
-                                        ? "true"
-                                        : undefined
-                                    }
-                                  >
-                                    <span className="sr-only">After: </span>
-                                    {balances.after[resource].toLocaleString(
-                                      "en",
-                                    )}
-                                  </span>
-                                </span>
-                                {spending ? <small>{spending}</small> : null}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
+                        <SummonBalanceRows
+                          before={balances.before}
+                          after={balances.after}
+                          cost={cost}
+                          ariaLabel={`Resources for ${session.target.name}`}
+                          includeSrLabels
+                        />
                         {belowReserve && remainingPulls !== null ? (
                           <p
                             className="timeline-change-reserve-warning"
@@ -682,92 +714,6 @@ export function PlannerChangesDetails({
           <p>No saved summons.</p>
         )}
       </section>
-      <section className="timeline-detail-section">
-        <h3>Reward overrides ({choices.length})</h3>
-        {choices.length && status === "loading" ? (
-          <p role="status">Loading reward details…</p>
-        ) : null}
-        {status === "error" ? (
-          <div className="timeline-details-message" role="alert">
-            <p>
-              Some reward details could not load. Your overrides are still
-              saved.
-            </p>
-            <button type="button" onClick={onRetry}>
-              Retry
-            </button>
-          </div>
-        ) : null}
-        {choices.length ? (
-          <ul>
-            {choices.map(([id, included]) => {
-              const reward = metadata.get(id);
-              const event = reward?.event;
-              return (
-                <li
-                  key={id}
-                  className="timeline-change-row"
-                  data-change="reward"
-                >
-                  {reward ? (
-                    <>
-                      <strong>
-                        {englishRewardLabel(reward.name, {
-                          eventName: event?.name,
-                        })}
-                      </strong>
-                      <span>
-                        {reward.amount.toLocaleString("en")}{" "}
-                        <ResourceLabel resource={reward.itemType} /> ·{" "}
-                        {included ? "Include" : "Exclude"}
-                      </span>
-                      <small>
-                        {reward.expectedAt
-                          ? formatCalendarDay(
-                              calendarDayKey(
-                                reward.expectedAt,
-                                reward.expectedAtPrecision,
-                                timeZone,
-                              ),
-                            )
-                          : "No forecast date"}
-                      </small>
-                    </>
-                  ) : (
-                    <>
-                      <strong>Reward override</strong>
-                      <small>
-                        {included ? "Include" : "Exclude"} ·{" "}
-                        {status === "ready"
-                          ? "Reward details unavailable"
-                          : "Details not loaded"}
-                      </small>
-                      <small>Reference: {id}</small>
-                    </>
-                  )}
-                  <div className="timeline-reward-decision-actions">
-                    {event ? (
-                      <button
-                        type="button"
-                        disabled={opening}
-                        onClick={() => void open(() => onOpenReward(event))}
-                      >
-                        Open {event.name}
-                      </button>
-                    ) : null}
-                    <button type="button" onClick={() => onResetReward(id)}>
-                      Use automatic
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p>No reward overrides.</p>
-        )}
-      </section>
-
       <section className="timeline-detail-section">
         <div className="timeline-plans-section-header">
           <h3>Wishlist ({wishlist.length})</h3>
@@ -859,6 +805,331 @@ export function PlannerChangesDetails({
             </ul>
           );
         })()}
+      </section>
+
+      {excludedGroups.length > 0 && onSetRewardInclusions ? (
+        <section
+          className="timeline-detail-section"
+          aria-labelledby="timeline-excluded-rewards-heading"
+        >
+          <div className="timeline-plans-section-header">
+            <h3 id="timeline-excluded-rewards-heading" tabIndex={-1}>
+              Excluded rewards ({totalPendingExcludedCount} pending
+              {totalPendingExcludedSq > 0
+                ? ` · ${formatInt(totalPendingExcludedSq)} SQ`
+                : ""}
+              )
+            </h3>
+          </div>
+          <div className="timeline-excluded-controls">
+            <div
+              className="timeline-wishlist-filter"
+              role="group"
+              aria-label="Sort excluded reward groups"
+            >
+              {(
+                [
+                  ["pending", "Most pending"],
+                  ["sq", "Highest SQ"],
+                  ["soonest", "Soonest"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={excludedSort === value}
+                  onClick={() => {
+                    setExcludedSort(value);
+                    setExcludedOrderEpoch((epoch) => epoch + 1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div
+              className="timeline-wishlist-filter"
+              role="group"
+              aria-label="Filter excluded rewards by status"
+            >
+              {(
+                [
+                  ["all", "All"],
+                  ["pending", "Pending"],
+                  ["included", "Included"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={excludedFilter === value}
+                  onClick={() => {
+                    setExcludedFilter(value);
+                    setExcludedOrderEpoch((epoch) => epoch + 1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {visibleExcludedGroups.length === 0 ? (
+            <p className="summon-helper-text">
+              {excludedFilter === "pending"
+                ? "All excluded rewards have been reviewed."
+                : "No rewards match this filter."}
+            </p>
+          ) : (
+            <div className="timeline-excluded-groups">
+              {visibleExcludedGroups.map((group) => {
+                const badgeParts = excludedGroupResourceTotals(group);
+                return (
+                  <details key={group.id} className="timeline-excluded-group">
+                    <summary className="timeline-excluded-group-summary">
+                      <span className="timeline-excluded-group-title">
+                        <strong>{group.label}</strong>
+                        <small>
+                          {group.includedCount}/{group.items.length} included
+                          {group.pendingCount > 0
+                            ? ` · ${group.pendingCount} pending`
+                            : " · reviewed"}
+                        </small>
+                      </span>
+                      {badgeParts.length > 0 ? (
+                        <span className="sheet-pill timeline-excluded-summary-pill">
+                          {badgeParts.map((part) => (
+                            <span
+                              key={part.resource}
+                              className="timeline-excluded-summary-part"
+                              data-resource={part.resource}
+                            >
+                              <ResourceIcon resource={part.resource} />
+                              {formatInt(part.amount)} {part.label}
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
+                    </summary>
+                    <div className="timeline-excluded-group-body">
+                      <p className="summon-helper-text">{group.description}</p>
+                      <div className="timeline-reward-decision-actions">
+                        <button
+                          type="button"
+                          disabled={group.items.every((item) => item.included)}
+                          onClick={() =>
+                            onSetRewardInclusions(
+                              group.items.map((item) => ({
+                                rewardId: item.id,
+                                included: true,
+                              })),
+                            )
+                          }
+                        >
+                          Include all
+                        </button>
+                        <button
+                          type="button"
+                          disabled={group.items.every(
+                            (item) => !item.included && item.inclusionResolved,
+                          )}
+                          onClick={() =>
+                            onSetRewardInclusions(
+                              group.items.map((item) => ({
+                                rewardId: item.id,
+                                included: false,
+                              })),
+                            )
+                          }
+                        >
+                          Exclude all
+                        </button>
+                        {group.overrideCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSetRewardInclusions(
+                                group.items.map((item) => ({
+                                  rewardId: item.id,
+                                  included: null,
+                                })),
+                              )
+                            }
+                          >
+                            Reset
+                          </button>
+                        ) : null}
+                      </div>
+                      <ul className="timeline-excluded-item-list">
+                        {group.items.map((item) => {
+                          const explicitlyExcluded =
+                            !item.included && item.inclusionResolved;
+                          return (
+                            <li
+                              key={item.id}
+                              className="timeline-excluded-item"
+                            >
+                              <div className="timeline-excluded-item-info">
+                                <strong>{item.name}</strong>
+                                <span>
+                                  <span className="timeline-excluded-item-amount">
+                                    +{formatInt(item.amount)}
+                                  </span>{" "}
+                                  <ResourceLabel
+                                    resource={item.itemType}
+                                    compact
+                                  />{" "}
+                                  ·{" "}
+                                  <time dateTime={item.day}>
+                                    {formatCalendarDay(item.day)}
+                                  </time>
+                                  {item.eventName ? ` · ${item.eventName}` : ""}
+                                </span>
+                                {item.eligibility ? (
+                                  <small>{item.eligibility}</small>
+                                ) : null}
+                              </div>
+                              <div
+                                className="timeline-reward-decision-actions"
+                                role="group"
+                                aria-label={`Inclusion choice for ${item.name}`}
+                              >
+                                <button
+                                  type="button"
+                                  data-selected={
+                                    item.included ? "true" : undefined
+                                  }
+                                  aria-pressed={item.included}
+                                  onClick={() =>
+                                    onSetRewardInclusions([
+                                      {
+                                        rewardId: item.id,
+                                        included: true,
+                                      },
+                                    ])
+                                  }
+                                >
+                                  Include
+                                </button>
+                                <button
+                                  type="button"
+                                  data-selected={
+                                    explicitlyExcluded ? "true" : undefined
+                                  }
+                                  aria-pressed={explicitlyExcluded}
+                                  onClick={() =>
+                                    onSetRewardInclusions([
+                                      {
+                                        rewardId: item.id,
+                                        included: false,
+                                      },
+                                    ])
+                                  }
+                                >
+                                  Exclude
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
+      <section className="timeline-detail-section">
+        <h3>Reward overrides ({choices.length})</h3>
+        {choices.length && status === "loading" ? (
+          <p role="status">Loading reward details…</p>
+        ) : null}
+        {status === "error" ? (
+          <div className="timeline-details-message" role="alert">
+            <p>
+              Some reward details could not load. Your overrides are still
+              saved.
+            </p>
+            <button
+              type="button"
+              className="timeline-tonal-button"
+              onClick={onRetry}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {choices.length ? (
+          <ul>
+            {choices.map(([id, included]) => {
+              const reward = metadata.get(id);
+              const event = reward?.event;
+              return (
+                <li
+                  key={id}
+                  className="timeline-change-row"
+                  data-change="reward"
+                >
+                  {reward ? (
+                    <>
+                      <strong>
+                        {englishRewardLabel(reward.name, {
+                          eventName: event?.name,
+                        })}
+                      </strong>
+                      <span>
+                        <span className="timeline-excluded-item-amount">
+                          {reward.amount.toLocaleString("en")}
+                        </span>{" "}
+                        <ResourceLabel resource={reward.itemType} /> ·{" "}
+                        {included ? "Include" : "Exclude"}
+                      </span>
+                      <small>
+                        {reward.expectedAt
+                          ? formatCalendarDay(
+                              calendarDayKey(
+                                reward.expectedAt,
+                                reward.expectedAtPrecision,
+                                timeZone,
+                              ),
+                            )
+                          : "No forecast date"}
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Reward override</strong>
+                      <small>
+                        {included ? "Include" : "Exclude"} ·{" "}
+                        {status === "ready"
+                          ? "Reward details unavailable"
+                          : "Details not loaded"}
+                      </small>
+                      <small>Reference: {id}</small>
+                    </>
+                  )}
+                  <div className="timeline-reward-decision-actions">
+                    {event ? (
+                      <button
+                        type="button"
+                        disabled={opening}
+                        onClick={() => void open(() => onOpenReward(event))}
+                      >
+                        Open {event.name}
+                      </button>
+                    ) : null}
+                    <button type="button" onClick={() => onResetReward(id)}>
+                      Use automatic
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p>No reward overrides.</p>
+        )}
       </section>
     </TimelinePanel>
   );

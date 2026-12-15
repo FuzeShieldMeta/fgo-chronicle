@@ -303,6 +303,7 @@ export function TimelineIncomeDetails({
   rewardPreferences,
   onSetRewardInclusion,
   onOpenProfile,
+  onOpenExcludedRewards,
   onClose,
   onBack,
 }: {
@@ -311,6 +312,7 @@ export function TimelineIncomeDetails({
   profile: PlayerForecastProfile | null;
   onSetRewardInclusion: (rewardId: string, included: boolean | null) => void;
   onOpenProfile: () => void;
+  onOpenExcludedRewards?: () => void;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -388,6 +390,15 @@ export function TimelineIncomeDetails({
             ? ` ${pendingCount === 1 ? "1 reward needs" : `${pendingCount} rewards need`} your choice and ${pendingCount === 1 ? "is" : "are"} not counted.`
             : ""}
         </p>
+        {pendingCount > 0 && onOpenExcludedRewards ? (
+          <button
+            type="button"
+            className="timeline-tonal-button"
+            onClick={onOpenExcludedRewards}
+          >
+            Review all excluded rewards
+          </button>
+        ) : null}
         <ul>
           {cell.contributions.map((contribution) => {
             const needsDecision =

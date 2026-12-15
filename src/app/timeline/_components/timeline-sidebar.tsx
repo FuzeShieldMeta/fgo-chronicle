@@ -155,12 +155,17 @@ export interface TimelineSidebarProps {
   scheduleStartDay: string;
   scheduleEndDay: string;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onDeleteSession?: (sessionId: string) => void;
   onOpenNextPickup: (session: SummonSession) => Promise<void>;
   onToggleMuted: (session: SummonSession, muted: boolean) => void;
   onOpenEntry: (
     entry: Pick<TimelineSearchEntry, "key" | "startsAt" | "startsAtPrecision">,
   ) => Promise<void>;
   onResetReward: (id: string) => void;
+  onSetRewardInclusions?: (
+    updates: ReadonlyArray<{ rewardId: string; included: boolean | null }>,
+  ) => void;
+  onOpenExcludedRewards?: () => void;
   wishlist?: readonly WishlistItem[];
   onSetWishlistTier?: (
     item: Omit<WishlistItem, "tier">,
@@ -293,10 +298,13 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   scheduleStartDay,
   scheduleEndDay,
   onOpenSession,
+  onDeleteSession,
   onOpenNextPickup,
   onToggleMuted,
   onOpenEntry,
   onResetReward,
+  onSetRewardInclusions,
+  onOpenExcludedRewards,
   wishlist,
   onSetWishlistTier,
   onRemoveWishlistItem,
@@ -501,10 +509,12 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           throughDay={scheduleEndDay}
           onRetry={rewardChoices.retry}
           onOpenSession={onOpenSession}
+          onDeleteSession={onDeleteSession}
           onOpenNextPickup={onOpenNextPickup}
           onToggleMuted={onToggleMuted}
           onOpenReward={onOpenEntry}
           onResetReward={onResetReward}
+          onSetRewardInclusions={onSetRewardInclusions}
           wishlist={wishlist}
           onOpenWishlistItem={onOpenWishlistItem}
           onRemoveWishlistItem={onRemoveWishlistItem}
@@ -596,6 +606,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           profile={playerProfile}
           onSetRewardInclusion={onSetRewardInclusion}
           onOpenProfile={onOpenProfileFromIncome}
+          onOpenExcludedRewards={onOpenExcludedRewards}
           onClose={onCloseIncomeCell}
           onBack={onReturnToPreviousSidebar}
         />

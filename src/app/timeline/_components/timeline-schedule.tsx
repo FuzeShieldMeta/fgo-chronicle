@@ -106,6 +106,7 @@ import {
   loadRewardPreferences,
   saveRewardPreferences,
   setRewardInclusion,
+  setRewardInclusions,
   type RewardPreferences,
 } from "~/app/timeline/_lib/reward-preferences";
 import {
@@ -1485,6 +1486,39 @@ function TimelineScheduleContent({
     }
   }
 
+  function openExcludedRewardsReview() {
+    closePanel("settings");
+    closePanel("account");
+    closePanel("help");
+    setSearchPanelOpen(false);
+    setSelectedKey(null);
+    setSelectedIncomeKey(null);
+    setSelectedDay(null);
+    setChangesPanelOpen(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const heading = document.getElementById(
+          "timeline-excluded-rewards-heading",
+        );
+        heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+        heading?.focus({ preventScroll: true });
+      });
+    });
+  }
+
+  function saveRewardInclusions(
+    updates: ReadonlyArray<{ rewardId: string; included: boolean | null }>,
+  ) {
+    const next = setRewardInclusions(rewardPreferences, updates);
+    setRewardPreferences(next);
+    try {
+      saveRewardPreferences(window.localStorage, next);
+      setRewardStorageError(false);
+    } catch {
+      setRewardStorageError(true);
+    }
+  }
+
   function persistSummonSessions(next: SummonSession[]) {
     setSummonSessions(next);
     try {
@@ -2732,6 +2766,11 @@ function TimelineScheduleContent({
           scheduleStartDay={scheduleStartDay}
           scheduleEndDay={scheduleEndDay}
           onOpenSession={navigateToSession}
+          onDeleteSession={(sessionId) =>
+            persistSummonSessions(
+              deleteSummonSession(summonSessions, sessionId),
+            )
+          }
           onOpenNextPickup={openNextPickupForSession}
           onToggleMuted={(session, muted) =>
             persistSummonSessions(
@@ -2740,6 +2779,8 @@ function TimelineScheduleContent({
           }
           onOpenEntry={navigateToEntry}
           onResetReward={(id) => saveRewardInclusion(id, null)}
+          onSetRewardInclusions={saveRewardInclusions}
+          onOpenExcludedRewards={openExcludedRewardsReview}
           wishlist={wishlist}
           onSetWishlistTier={handleSetWishlistTier}
           onRemoveWishlistItem={handleRemoveWishlistItem}

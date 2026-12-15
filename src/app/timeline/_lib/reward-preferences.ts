@@ -64,6 +64,18 @@ export function setRewardInclusion(
   return { ...preferences, includedByRewardId };
 }
 
+export function setRewardInclusions(
+  preferences: RewardPreferences,
+  updates: ReadonlyArray<{ rewardId: string; included: boolean | null }>,
+): RewardPreferences {
+  const includedByRewardId = { ...preferences.includedByRewardId };
+  for (const { rewardId, included } of updates) {
+    if (included === null) delete includedByRewardId[rewardId];
+    else includedByRewardId[rewardId] = included;
+  }
+  return { ...preferences, includedByRewardId };
+}
+
 export function resolveRewardInclusion(
   reward: {
     id: string;

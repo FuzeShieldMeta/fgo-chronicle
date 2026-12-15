@@ -1,0 +1,96 @@
+import type { ForecastBalances } from "../_lib/player-forecast";
+import type { SummonCost } from "../_lib/summon-cost";
+import { ResourceLabel } from "./resource-label";
+
+export function SummonBalanceRows({
+  before,
+  after,
+  cost,
+  ariaLabel,
+  includeSrLabels = false,
+}: {
+  before: Pick<
+    ForecastBalances,
+    "SAINT_QUARTZ" | "SUMMON_TICKET" | "SAINT_QUARTZ_FRAGMENT"
+  >;
+  after: Pick<
+    ForecastBalances,
+    "SAINT_QUARTZ" | "SUMMON_TICKET" | "SAINT_QUARTZ_FRAGMENT"
+  >;
+  cost: Pick<
+    SummonCost,
+    | "quartzSpent"
+    | "quartzFromFragments"
+    | "ticketsSpent"
+    | "fragmentsConverted"
+  >;
+  ariaLabel?: string;
+  includeSrLabels?: boolean;
+}) {
+  const rows = [
+    {
+      resource: "SAINT_QUARTZ" as const,
+      beforeValue: before.SAINT_QUARTZ,
+      afterValue: after.SAINT_QUARTZ,
+      delta: [
+        cost.quartzFromFragments
+          ? `+${cost.quartzFromFragments.toLocaleString("en-NZ")} converted`
+          : null,
+        cost.quartzSpent
+          ? `−${cost.quartzSpent.toLocaleString("en-NZ")} spent`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    },
+    {
+      resource: "SUMMON_TICKET" as const,
+      beforeValue: before.SUMMON_TICKET,
+      afterValue: after.SUMMON_TICKET,
+      delta: cost.ticketsSpent
+        ? `−${cost.ticketsSpent.toLocaleString("en-NZ")} spent`
+        : "",
+    },
+    {
+      resource: "SAINT_QUARTZ_FRAGMENT" as const,
+      beforeValue: before.SAINT_QUARTZ_FRAGMENT,
+      afterValue: after.SAINT_QUARTZ_FRAGMENT,
+      delta: cost.fragmentsConverted
+        ? `−${cost.fragmentsConverted.toLocaleString("en-NZ")} converted`
+        : "",
+    },
+  ];
+
+  return (
+    <dl className="timeline-change-balances" aria-label={ariaLabel}>
+      {rows.map(({ resource, beforeValue, afterValue, delta }) => (
+        <div key={resource} data-resource={resource}>
+          <dt>
+            <ResourceLabel resource={resource} compact />
+          </dt>
+          <dd>
+            <small className="timeline-change-balance-delta">{delta}</small>
+            <span className="timeline-change-balance-before">
+              {includeSrLabels ? (
+                <span className="sr-only">Before: </span>
+              ) : null}
+              {beforeValue.toLocaleString("en-NZ")}
+            </span>
+            <span className="timeline-change-balance-arrow" aria-hidden="true">
+              →
+            </span>
+            <span
+              className="timeline-change-balance-after"
+              data-shortfall={afterValue < 0 ? "true" : undefined}
+            >
+              {includeSrLabels ? (
+                <span className="sr-only">After: </span>
+              ) : null}
+              {afterValue.toLocaleString("en-NZ")}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
