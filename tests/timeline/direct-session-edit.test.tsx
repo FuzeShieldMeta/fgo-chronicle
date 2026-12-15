@@ -229,7 +229,8 @@ it("keeps the original fragment conversion and single bonus in the real editor s
   expect(html).toMatch(
     /Summons <small[^>]*>\(3 multis \+ 3 singles\)<\/small><\/dt><dd><strong>37<\/strong>/,
   );
-  expect(html).toContain("96 SQ · 1 tickets");
+  expect(html).toContain("−96 spent");
+  expect(html).toContain("−1 spent");
   expect(html).toContain("14 fragments");
 });
 
@@ -346,5 +347,5 @@ it("uses the first session's balance, not the same day's final balance, when edi
     "~/app/timeline/_components/summon-plan-panel",
   );
   const html = renderToStaticMarkup(<SummonPlanPanel {...plan} />);
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ70");
+  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ−30 spent100→70");
 });

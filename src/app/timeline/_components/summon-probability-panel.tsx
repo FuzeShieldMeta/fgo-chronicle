@@ -10,7 +10,11 @@ import {
   summonResultsForPlan,
   type NpTarget,
 } from "~/app/timeline/_lib/summon-probability";
-import { summonPityThreshold } from "../_lib/summon-cost";
+import {
+  quartzPerMulti,
+  quartzPerSingle,
+  summonPityThreshold,
+} from "../_lib/summon-cost";
 import { standardSoloSsrRate } from "../_lib/summon-rate";
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
@@ -141,7 +145,6 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
     >
       <div className="summon-section-heading">
         <h3 id="probability-heading">Summon probability</h3>
-        <p>Probabilities show the chance of reaching at least each NP level.</p>
       </div>
 
       <label className="summon-field">
@@ -236,10 +239,13 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                   </span>
                 </div>
                 <div className="summon-prob-kpi-cell">
-                  <span className="sheet-kpi-label">Multis / Singles</span>
+                  <span className="sheet-kpi-label">SQ Cost</span>
                   <span className="sheet-kpi-value">
-                    {currentPlan.multis.toLocaleString("en-NZ")} /{" "}
-                    {currentPlan.singles.toLocaleString("en-NZ")}
+                    {(
+                      currentPlan.multis * quartzPerMulti +
+                      currentPlan.singles * quartzPerSingle
+                    ).toLocaleString("en-NZ")}{" "}
+                    SQ
                   </span>
                 </div>
                 <div className="summon-prob-kpi-cell">
@@ -270,12 +276,6 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                     </span>
                   )}
                 </div>
-                <div className="summon-prob-kpi-cell">
-                  <span className="sheet-kpi-label">NP1+ Chance</span>
-                  <span className="sheet-kpi-value">
-                    {formatSummonProbability(currentPlan.result.atLeast.NP1)}
-                  </span>
-                </div>
               </div>
               <ul
                 className="sheet-prob-ledger summon-prob-ledger"
@@ -303,13 +303,29 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
               </ul>
             </div>
           ) : null}
-          <button
-            type="button"
-            className="timeline-tonal-button"
-            onClick={() => matrixDialog.current?.showModal()}
-          >
-            Expand full matrix
-          </button>
+          <div className="summon-prob-actions">
+            {currentPlan ? (
+              <button
+                type="button"
+                className="summon-prob-use-plan"
+                onClick={() =>
+                  onUsePlan({
+                    multis: currentPlan.multis,
+                    singles: currentPlan.singles,
+                  })
+                }
+              >
+                Use this plan
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="timeline-tonal-button"
+              onClick={() => matrixDialog.current?.showModal()}
+            >
+              Expand full matrix
+            </button>
+          </div>
           <dialog
             ref={matrixDialog}
             className="summon-matrix-dialog"
@@ -363,7 +379,9 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                     >
                       <th scope="row">{multis}</th>
                       <td>{singles}</td>
-                      <td>{multis * 30 + singles * 3}</td>
+                      <td>
+                        {multis * quartzPerMulti + singles * quartzPerSingle}
+                      </td>
                       <td>{summonResults}</td>
                       {npTargets.map((target) => (
                         <td key={target}>
@@ -450,7 +468,8 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                 {inverse.summonResults} summons
               </strong>
               <span>
-                {inverse.paidSummons} paid · {inverse.paidSummons * 3} SQ ·{" "}
+                {inverse.paidSummons} paid ·{" "}
+                {inverse.paidSummons * quartzPerSingle} SQ ·{" "}
                 {formatSummonProbability(inverse.probability)} chance
               </span>
               <small>

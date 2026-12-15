@@ -24,6 +24,11 @@ describe("SummonProbabilityPanel", () => {
     expect(html).toContain("Summons");
     expect(html).toContain("NP1");
     expect(html).toContain("NP6");
+    expect(html).toContain("Total Pulls (10+1)");
+    expect(html).toContain("SQ Cost");
+    expect(html).toContain("330-Pull Pity");
+    expect(html).not.toContain("NP1+ Chance");
+    expect(html).toContain("Use this plan");
     expect(html).toContain("sixth obtained copy");
     expect(html).toContain(">30</th>");
     expect(html).toContain(">900</td>");

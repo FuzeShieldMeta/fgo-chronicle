@@ -87,7 +87,10 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
           </select>
         </label>
         <div className="timeline-start-checks">
-          <label className="timeline-start-check">
+          <label
+            className="timeline-start-check"
+            title="Includes every 7 SQ Fragments as 1 SQ in timeline pull totals"
+          >
             <input
               type="checkbox"
               checked={autoConvertFragments}
@@ -95,7 +98,7 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
                 onAutoConvertFragmentsChange(event.target.checked)
               }
             />
-            <span>Auto-convert fragments</span>
+            <span>Count fragments in pulls</span>
           </label>
           <label className="timeline-start-check">
             <input

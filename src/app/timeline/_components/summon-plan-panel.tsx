@@ -7,12 +7,17 @@ import {
   formatCalendarDay,
   type ScheduleAvailabilityState,
 } from "../_lib/schedule-date";
-import { ResourceLabel } from "./resource-label";
+import { ResourceIcon } from "./resource-label";
+import { SummonBalanceRows } from "./summon-balance-rows";
 import {
   allocatePresetPulls,
   automaticFragmentConversion,
   calculateAvailablePulls,
   calculateSummonCost,
+  fragmentsPerQuartz,
+  paidSummonsPerMulti,
+  quartzPerMulti,
+  quartzPerSingle,
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
@@ -134,27 +139,15 @@ export function SummonPlanPanel({
   }, [previewBalances, startingBonusCount]);
   const cost = useMemo(() => {
     try {
-      const withoutFragments = calculateSummonCost({
-        ...spending,
-        fragmentsConverted: 0,
-        startingBonusCount: spending.startingBonusCount,
-      });
-      const fragmentsConverted = spending.autoConvertFragments
-        ? automaticFragmentConversion({
-            quartzCost: withoutFragments.quartzSpent,
-            quartzAvailable: previewBalances.SAINT_QUARTZ,
-            fragmentsAvailable: previewBalances.SAINT_QUARTZ_FRAGMENT,
-          })
-        : spending.fragmentsConverted;
       return calculateSummonCost({
         ...spending,
-        fragmentsConverted,
+        fragmentsConverted: spending.fragmentsConverted,
         startingBonusCount: spending.startingBonusCount,
       });
     } catch {
       return null;
     }
-  }, [previewBalances, spending]);
+  }, [spending]);
 
   const remaining = cost
     ? {
@@ -167,9 +160,18 @@ export function SummonPlanPanel({
           previewBalances.SAINT_QUARTZ_FRAGMENT - cost.fragmentsConverted,
       }
     : null;
+  const shortfallFragments =
+    cost && remaining && remaining.quartz < 0
+      ? automaticFragmentConversion({
+          quartzCost: cost.quartzSpent,
+          quartzAvailable:
+            previewBalances.SAINT_QUARTZ + cost.quartzFromFragments,
+          fragmentsAvailable: Math.max(0, remaining.fragments),
+        })
+      : 0;
   const paidSingles = spending.quartzSingles + spending.tickets;
   const singleBonuses = Math.floor(
-    (paidSingles + spending.startingBonusCount) / 10,
+    (paidSingles + spending.startingBonusCount) / paidSummonsPerMulti,
   );
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -240,26 +242,35 @@ export function SummonPlanPanel({
           ) : null}
         </h3>
         {availablePulls ? (
-          <>
-            <dl>
-              {availablePulls.map(({ label, multis, singles, total }) => (
-                <div key={label}>
-                  <dt>
-                    {label}{" "}
-                    <small className="summon-pull-breakdown">
-                      {summonBreakdown(multis, singles)}
-                    </small>
-                  </dt>
-                  <dd>
-                    <strong>{total.toLocaleString("en-NZ")}</strong>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="summon-helper-text">
-              Totals include bonuses. Tickets count as singles.
-            </p>
-          </>
+          (() => {
+            const [quartzOnly, withFragments, withAll] = availablePulls;
+            if (!quartzOnly || !withFragments || !withAll) return null;
+            const fragGain = withFragments.total - quartzOnly.total;
+            const ticketGain = withAll.total - withFragments.total;
+            const parts = [
+              `${withAll.multis.toLocaleString("en-NZ")}m + ${withAll.singles.toLocaleString("en-NZ")}s`,
+              `${quartzOnly.total.toLocaleString("en-NZ")} SQ`,
+            ];
+            if (fragGain > 0) {
+              parts.push(`+${fragGain.toLocaleString("en-NZ")} fragments`);
+            }
+            if (ticketGain > 0) {
+              parts.push(
+                `+${ticketGain.toLocaleString("en-NZ")} ${ticketGain === 1 ? "ticket" : "tickets"}`,
+              );
+            }
+            return (
+              <div className="summon-pull-budget-headline">
+                <strong>
+                  {withAll.total.toLocaleString("en-NZ")}{" "}
+                  {withAll.total === 1 ? "pull" : "pulls"}
+                </strong>
+                <small className="summon-pull-breakdown">
+                  {parts.join(" · ")}
+                </small>
+              </div>
+            );
+          })()
         ) : (
           <p className="summon-helper-text">Pull totals unavailable.</p>
         )}
@@ -272,40 +283,106 @@ export function SummonPlanPanel({
         aria-labelledby="summon-quick-add-heading"
       >
         <h4 id="summon-quick-add-heading">Quick add</h4>
-        <div className="summon-preset-actions">
-          <button
-            type="button"
-            onClick={() =>
-              onSpendingChange({ ...spending, multis: spending.multis + 1 })
-            }
-          >
-            <span>+30 SQ</span> <small>multi</small>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSpendingChange({
-                ...spending,
-                quartzSingles: spending.quartzSingles + 1,
-              })
-            }
-          >
-            <span>+3 SQ</span> <small>single</small>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSpendingChange({ ...spending, tickets: spending.tickets + 1 })
-            }
-          >
-            <span>+1</span> <small>ticket</small>
-          </button>
+        <div className="summon-preset-actions summon-quick-add-grid">
+          {(
+            [
+              {
+                key: "multi",
+                resource: "SAINT_QUARTZ" as const,
+                beforeValue: previewBalances.SAINT_QUARTZ,
+                afterValue: remaining?.quartz ?? previewBalances.SAINT_QUARTZ,
+                primary: `+${quartzPerMulti} SQ`,
+                secondary: "multi",
+                onAdd: () =>
+                  onSpendingChange({
+                    ...spending,
+                    multis: spending.multis + 1,
+                  }),
+              },
+              {
+                key: "single",
+                resource: "SAINT_QUARTZ" as const,
+                beforeValue: previewBalances.SAINT_QUARTZ,
+                afterValue: remaining?.quartz ?? previewBalances.SAINT_QUARTZ,
+                primary: `+${quartzPerSingle} SQ`,
+                secondary: "single",
+                onAdd: () =>
+                  onSpendingChange({
+                    ...spending,
+                    quartzSingles: spending.quartzSingles + 1,
+                  }),
+              },
+              {
+                key: "fragments",
+                resource: "SAINT_QUARTZ_FRAGMENT" as const,
+                beforeValue: previewBalances.SAINT_QUARTZ_FRAGMENT,
+                afterValue:
+                  remaining?.fragments ?? previewBalances.SAINT_QUARTZ_FRAGMENT,
+                primary: `+${fragmentsPerQuartz} fragments`,
+                secondary: "+1 SQ",
+                onAdd: () => {
+                  const base =
+                    Math.floor(
+                      Math.max(0, spending.fragmentsConverted) /
+                        fragmentsPerQuartz,
+                    ) * fragmentsPerQuartz;
+                  onSpendingChange({
+                    ...spending,
+                    fragmentsConverted: base + fragmentsPerQuartz,
+                  });
+                },
+              },
+              {
+                key: "ticket",
+                resource: "SUMMON_TICKET" as const,
+                beforeValue: previewBalances.SUMMON_TICKET,
+                afterValue: remaining?.tickets ?? previewBalances.SUMMON_TICKET,
+                primary: "+1",
+                secondary: "ticket",
+                onAdd: () =>
+                  onSpendingChange({
+                    ...spending,
+                    tickets: spending.tickets + 1,
+                  }),
+              },
+            ] as const
+          ).map(
+            ({
+              key,
+              resource,
+              beforeValue,
+              afterValue,
+              primary,
+              secondary,
+              onAdd,
+            }) => (
+              <div key={key} className="summon-quick-add-item">
+                <span
+                  className="summon-quick-balance"
+                  data-resource={resource}
+                  data-shortfall={afterValue < 0 ? "true" : undefined}
+                >
+                  <ResourceIcon resource={resource} />
+                  <span>
+                    {beforeValue.toLocaleString("en-NZ")} →{" "}
+                    {afterValue.toLocaleString("en-NZ")}
+                  </span>
+                </span>
+                <button type="button" onClick={onAdd}>
+                  <span>{primary}</span> <small>{secondary}</small>
+                </button>
+              </div>
+            ),
+          )}
         </div>
       </div>
 
       <div className="summon-field-grid summon-spend-fields">
         <label className="summon-field">
-          <span>Multis</span>
+          <span className="summon-field-resource" data-resource="SAINT_QUARTZ">
+            <ResourceIcon resource="SAINT_QUARTZ" />
+            Multis
+          </span>
           <input
             type="number"
             min="0"
@@ -320,10 +397,12 @@ export function SummonPlanPanel({
               })
             }
           />
-          <small>11 summons each</small>
         </label>
         <label className="summon-field">
-          <span>SQ singles</span>
+          <span className="summon-field-resource" data-resource="SAINT_QUARTZ">
+            <ResourceIcon resource="SAINT_QUARTZ" />
+            SQ singles
+          </span>
           <input
             type="number"
             min="0"
@@ -337,12 +416,45 @@ export function SummonPlanPanel({
               })
             }
           />
-          <small>
-            {paidSingles} singles + {singleBonuses} bonus
-          </small>
+          {singleBonuses > 0 ? <small>+{singleBonuses} bonus</small> : null}
         </label>
         <label className="summon-field">
-          <span>Tickets</span>
+          <span
+            className="summon-field-resource"
+            data-resource="SAINT_QUARTZ_FRAGMENT"
+          >
+            <ResourceIcon resource="SAINT_QUARTZ_FRAGMENT" />
+            Fragments
+          </span>
+          <input
+            type="number"
+            min="0"
+            step={fragmentsPerQuartz}
+            inputMode="numeric"
+            value={spending.fragmentsConverted}
+            onChange={(event) =>
+              onSpendingChange({
+                ...spending,
+                fragmentsConverted: Math.max(
+                  0,
+                  Math.floor(Number(event.target.value)),
+                ),
+              })
+            }
+          />
+          {spending.fragmentsConverted > 0 ? (
+            <small>
+              {spending.fragmentsConverted % fragmentsPerQuartz === 0
+                ? `+${(spending.fragmentsConverted / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ`
+                : `Multiples of ${fragmentsPerQuartz}`}
+            </small>
+          ) : null}
+        </label>
+        <label className="summon-field">
+          <span className="summon-field-resource" data-resource="SUMMON_TICKET">
+            <ResourceIcon resource="SUMMON_TICKET" />
+            Tickets
+          </span>
           <input
             type="number"
             min="0"
@@ -356,9 +468,26 @@ export function SummonPlanPanel({
               })
             }
           />
-          <small>Counts toward the single bonus</small>
         </label>
       </div>
+
+      {shortfallFragments > 0 ? (
+        <button
+          type="button"
+          className="timeline-tonal-button summon-convert-shortfall"
+          onClick={() =>
+            onSpendingChange({
+              ...spending,
+              fragmentsConverted:
+                spending.fragmentsConverted + shortfallFragments,
+            })
+          }
+        >
+          Convert {shortfallFragments.toLocaleString("en-NZ")} fragments → +
+          {(shortfallFragments / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ
+          to cover shortfall
+        </button>
+      ) : null}
 
       <div
         className="summon-quick-add"
@@ -427,21 +556,6 @@ export function SummonPlanPanel({
         </div>
       </details>
 
-      <label className="summon-checkbox-field">
-        <input
-          type="checkbox"
-          checked={Boolean(spending.autoConvertFragments)}
-          onChange={(event) =>
-            onSpendingChange({
-              ...spending,
-              autoConvertFragments: event.target.checked,
-              fragmentsConverted: 0,
-            })
-          }
-        />
-        Automatically convert SQ Fragments
-      </label>
-
       {cost && remaining ? (
         <section
           className="summon-cost-summary summon-plan-summary"
@@ -459,13 +573,6 @@ export function SummonPlanPanel({
               </dt>
               <dd>
                 <strong>{cost.totalResults.toLocaleString("en-NZ")}</strong>
-              </dd>
-            </div>
-            <div>
-              <dt>Cost</dt>
-              <dd>
-                {cost.quartzSpent.toLocaleString("en-NZ")} SQ ·{" "}
-                {cost.ticketsSpent.toLocaleString("en-NZ")} tickets
               </dd>
             </div>
             {cost.fragmentsConverted > 0 ? (
@@ -502,29 +609,16 @@ export function SummonPlanPanel({
             </p>
           ) : null}
           <div className="summon-balance-summary">
-            <h4>Balances after</h4>
-            <dl>
-              <div data-shortfall={remaining.quartz < 0 ? "true" : undefined}>
-                <dt>
-                  <ResourceLabel resource="SAINT_QUARTZ" compact />
-                </dt>
-                <dd>{remaining.quartz.toLocaleString("en-NZ")}</dd>
-              </div>
-              <div data-shortfall={remaining.tickets < 0 ? "true" : undefined}>
-                <dt>
-                  <ResourceLabel resource="SUMMON_TICKET" compact />
-                </dt>
-                <dd>{remaining.tickets.toLocaleString("en-NZ")}</dd>
-              </div>
-              <div
-                data-shortfall={remaining.fragments < 0 ? "true" : undefined}
-              >
-                <dt>
-                  <ResourceLabel resource="SAINT_QUARTZ_FRAGMENT" compact />
-                </dt>
-                <dd>{remaining.fragments.toLocaleString("en-NZ")}</dd>
-              </div>
-            </dl>
+            <h4>Balances</h4>
+            <SummonBalanceRows
+              before={previewBalances}
+              after={{
+                SAINT_QUARTZ: remaining.quartz,
+                SUMMON_TICKET: remaining.tickets,
+                SAINT_QUARTZ_FRAGMENT: remaining.fragments,
+              }}
+              cost={cost}
+            />
           </div>
           {remaining.quartz < 0 ||
           remaining.tickets < 0 ||

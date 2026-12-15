@@ -92,7 +92,8 @@ describe("mounted summon planning workflow", () => {
     await user.click(screen.getByRole("button", { name: "+1 ticket" }));
     await user.click(screen.getByRole("button", { name: "+3 SQ single" }));
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("1");
-    expect(screen.getByText("33 SQ · 1 tickets")).toBeTruthy();
+    expect(screen.getByText("−33 spent")).toBeTruthy();
+    expect(screen.getByText("−1 spent")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toMatchObject({
@@ -135,7 +136,7 @@ describe("mounted summon planning workflow", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "+30 SQ multi" }));
-    expect(screen.getByText("60 SQ · 0 tickets")).toBeTruthy();
+    expect(screen.getByText("−60 spent")).toBeTruthy();
     expect(screen.getByText("240")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Update plan" }));
     expect(save).toHaveBeenCalledTimes(1);
@@ -184,7 +185,7 @@ describe("mounted summon planning workflow", () => {
     await user.click(screen.getByRole("button", { name: "+30 SQ multi" }));
     await user.click(screen.getByRole("button", { name: "+1 ticket" }));
     await user.click(
-      screen.getByLabelText("Automatically convert SQ Fragments"),
+      screen.getByRole("button", { name: "+7 fragments +1 SQ" }),
     );
     expect(screen.getByText("7 fragments → 1 SQ")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save plan" }));
@@ -274,7 +275,8 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("20");
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("3");
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("97");
-    expect(screen.getByText("609 SQ · 97 tickets")).toBeTruthy();
+    expect(screen.getByText("−609 spent")).toBeTruthy();
+    expect(screen.getByText("−97 spent")).toBeTruthy();
     expect(screen.queryByText(/Over budget/i)).toBeNull();
   });
 
@@ -300,7 +302,7 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("0");
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("80");
-    expect(screen.getByText("0 SQ · 80 tickets")).toBeTruthy();
+    expect(screen.getByText("−80 spent")).toBeTruthy();
   });
 
   it("spends all available tickets first when combined resources are short of pity", async () => {
@@ -323,7 +325,8 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("29");
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("10");
-    expect(screen.getByText("870 SQ · 10 tickets")).toBeTruthy();
+    expect(screen.getByText("−870 spent")).toBeTruthy();
+    expect(screen.getByText("−10 spent")).toBeTruthy();
     expect(screen.getByText(/Over budget/i)).toBeTruthy();
   });
 

@@ -83,8 +83,6 @@ export function TimelineDayDetails({
   timeZone,
   onClose,
   onBack,
-  autoConvertFragments = false,
-  onAutoConvertFragmentsChange,
 }: {
   day: string;
   banners: TimelineDayBanner[];
@@ -110,8 +108,6 @@ export function TimelineDayDetails({
   timeZone: string;
   onClose: () => void;
   onBack?: () => void;
-  autoConvertFragments?: boolean;
-  onAutoConvertFragmentsChange?: (enabled: boolean) => void;
 }) {
   const initialSession = sessions.find(
     (session) => session.id === initialSessionId && session.day === day,
@@ -162,9 +158,7 @@ export function TimelineDayDetails({
     initialSession?.startingGuaranteedCount ?? 0,
   );
   const [spending, setSpending] = useState<SummonPlanSpending>(() =>
-    initialSession
-      ? spendingForSession(initialSession)
-      : { ...initialSpending, autoConvertFragments },
+    initialSession ? spendingForSession(initialSession) : initialSpending,
   );
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [sessionActionError, setSessionActionError] = useState<string | null>(
@@ -605,19 +599,6 @@ export function TimelineDayDetails({
 
         <div className="summon-field-grid summon-shared-settings">
           <label className="summon-field">
-            Current NP level
-            <select
-              value={startingNp}
-              onChange={(event) => setStartingNp(Number(event.target.value))}
-            >
-              {[0, 1, 2, 3, 4, 5].map((value) => (
-                <option key={value} value={value}>
-                  NP{value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="summon-field">
             Target rate
             <select
               value={effectiveRateSelection}
@@ -664,24 +645,6 @@ export function TimelineDayDetails({
                 }}
               />
               Apply the 330-summon guarantee
-            </label>
-          ) : null}
-          {guaranteedEligible ? (
-            <label className="summon-field">
-              Pity progress
-              <input
-                type="number"
-                min="0"
-                max="329"
-                step="1"
-                inputMode="numeric"
-                value={currentGuaranteedCount}
-                onChange={(event) =>
-                  setCurrentGuaranteedCount(
-                    Math.min(329, Math.max(0, Number(event.target.value))),
-                  )
-                }
-              />
             </label>
           ) : null}
         </div>
@@ -745,17 +708,7 @@ export function TimelineDayDetails({
                 : balances
             }
             spending={spending}
-            onSpendingChange={(next) => {
-              setSpending(next);
-              if (
-                Boolean(next.autoConvertFragments) !==
-                Boolean(spending.autoConvertFragments)
-              ) {
-                onAutoConvertFragmentsChange?.(
-                  Boolean(next.autoConvertFragments),
-                );
-              }
-            }}
+            onSpendingChange={setSpending}
             onSave={(session) => {
               if (editingSession) onUpdate(session);
               else onSave(session);

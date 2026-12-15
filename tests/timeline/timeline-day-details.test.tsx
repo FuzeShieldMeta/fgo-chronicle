@@ -149,8 +149,8 @@ it("shows shared summon settings and accessible Plan and Probability tabs", () =
   expect(html).toContain("Enter another rate");
   expect(html).not.toContain("Sourced rate");
   expect(html).not.toContain("View evidence");
-  expect(html).toContain("Current NP level");
-  expect(html).toContain("Pity progress");
+  expect(html).not.toContain("Current NP level");
+  expect(html).not.toContain("Pity progress");
   expect(html).not.toContain("Eligible results since the last target copy");
   expect(html).not.toContain("Standard preset");
   expect(html).toContain('role="tab" aria-selected="true"');

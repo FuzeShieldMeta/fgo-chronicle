@@ -459,16 +459,22 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   ))}
                 </div>
               </section>
-              <label className="summon-checkbox-field">
-                <input
-                  type="checkbox"
-                  checked={pullFragments}
-                  onChange={(event) =>
-                    onChangeFragmentPreference(event.target.checked)
-                  }
-                />
-                Automatically convert SQ fragments
-              </label>
+              <div className="timeline-settings-toggle-group">
+                <label className="summon-checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={pullFragments}
+                    onChange={(event) =>
+                      onChangeFragmentPreference(event.target.checked)
+                    }
+                  />
+                  Count SQ fragments in pull forecast
+                </label>
+                <p className="summon-helper-text">
+                  Includes every 7 fragments as 1 SQ in timeline pull totals.
+                  Does not auto-spend fragments in summon plans.
+                </p>
+              </div>
               <PlayerForecastPanel
                 profile={playerProfile}
                 today={today}
@@ -589,8 +595,6 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           timeZone={timeZone}
           onClose={onCloseSelectedDay}
           onBack={onReturnToPreviousSidebar}
-          autoConvertFragments={pullFragments}
-          onAutoConvertFragmentsChange={onChangeFragmentPreference}
         />
       ) : accountPanelOpen ? (
         <TimelineAccountDetails
