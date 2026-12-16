@@ -108,6 +108,8 @@ export interface TimelineSidebarProps {
   onResetPlannerState?: () => void;
   signedIn: boolean;
   authError: boolean;
+  hasUnsyncedChanges?: boolean;
+  onBeforeSignOut?: () => Promise<void> | void;
   settingsReturnFocusRef: MutableRefObject<string | null>;
   pullDisplay: PullDisplay;
   onChangePullDisplay: (display: PullDisplay) => void;
@@ -264,6 +266,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onResetPlannerState,
   signedIn,
   authError,
+  hasUnsyncedChanges,
+  onBeforeSignOut,
   settingsReturnFocusRef,
   pullDisplay,
   onChangePullDisplay,
@@ -600,6 +604,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
         <TimelineAccountDetails
           signedIn={signedIn}
           authError={authError}
+          hasUnsyncedChanges={hasUnsyncedChanges}
+          onBeforeSignOut={onBeforeSignOut}
           onClose={onClose}
           onBack={() => onReturnToSettings("timeline-account-button")}
         />

@@ -249,6 +249,44 @@ describe("planner copy reconciliation", () => {
       }),
     ).toEqual({ action: "CONFLICT" });
   });
+
+  it("isolates previous account data when switching to a different Google account", () => {
+    expect(
+      reconcilePlannerCopies({
+        localMeaningful: true,
+        localHash: hashA,
+        cloud: null,
+        cloudHash: null,
+        marker: null,
+        localOwnerUserId: "user-1",
+        userId: "user-2",
+      }),
+    ).toEqual({ action: "CLEAR_LOCAL" });
+
+    expect(
+      reconcilePlannerCopies({
+        localMeaningful: true,
+        localHash: hashA,
+        cloud: cloud(3),
+        cloudHash: hashB,
+        marker: null,
+        localOwnerUserId: "user-1",
+        userId: "user-2",
+      }),
+    ).toEqual({ action: "USE_CLOUD" });
+
+    expect(
+      reconcilePlannerCopies({
+        localMeaningful: true,
+        localHash: hashC,
+        cloud: null,
+        cloudHash: null,
+        marker: null,
+        localOwnerUserId: null,
+        userId: "user-2",
+      }),
+    ).toEqual({ action: "UPLOAD", expectedRevision: null });
+  });
 });
 
 describe("planner sync markers", () => {

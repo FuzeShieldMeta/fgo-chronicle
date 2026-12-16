@@ -13,15 +13,22 @@ export type TimelineAccountUser = { id: string };
 export function TimelineAccountDetails({
   signedIn,
   authError,
+  hasUnsyncedChanges = false,
+  onBeforeSignOut,
   onClose,
   onBack,
 }: {
   signedIn: boolean;
   authError: boolean;
+  hasUnsyncedChanges?: boolean;
+  onBeforeSignOut?: () => Promise<void> | void;
   onClose: () => void;
   onBack?: () => void;
 }) {
   const [action, setAction] = useState<AccountAction>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<
+    "SWITCH" | "SIGN_OUT" | null
+  >(null);
 
   async function beginSignIn() {
     setAction("SIGN_IN");
@@ -32,10 +39,10 @@ export function TimelineAccountDetails({
     }
   }
 
-  async function changeAccount() {
+  async function runAccountSwitch() {
+    setPendingConfirmation(null);
     setAction("SWITCH");
     try {
-      await signOut({ redirect: false });
       await signIn(
         "google",
         { redirectTo: "/timeline" },
@@ -46,13 +53,31 @@ export function TimelineAccountDetails({
     }
   }
 
-  async function leaveAccount() {
+  async function runSignOut() {
+    setPendingConfirmation(null);
     setAction("SIGN_OUT");
     try {
+      await onBeforeSignOut?.();
       await signOut({ redirectTo: "/timeline" });
     } finally {
       setAction(null);
     }
+  }
+
+  function requestAccountSwitch() {
+    if (hasUnsyncedChanges) {
+      setPendingConfirmation("SWITCH");
+      return;
+    }
+    void runAccountSwitch();
+  }
+
+  function requestSignOut() {
+    if (hasUnsyncedChanges) {
+      setPendingConfirmation("SIGN_OUT");
+      return;
+    }
+    void runSignOut();
   }
 
   return (
@@ -138,24 +163,60 @@ export function TimelineAccountDetails({
       ) : null}
 
       {signedIn ? (
-        <div className="timeline-sync-actions">
-          <button
-            type="button"
-            className="timeline-primary-button"
-            disabled={action !== null}
-            onClick={() => void changeAccount()}
-          >
-            {action === "SWITCH" ? "Opening Google…" : "Change Google account"}
-          </button>
-          <button
-            type="button"
-            className="timeline-sync-secondary-action"
-            disabled={action !== null}
-            onClick={() => void leaveAccount()}
-          >
-            {action === "SIGN_OUT" ? "Signing out…" : "Sign out"}
-          </button>
-        </div>
+        pendingConfirmation ? (
+          <div className="timeline-reset-confirm" role="alert">
+            <p>
+              {pendingConfirmation === "SIGN_OUT"
+                ? "You have local planner changes that have not synced to your account yet. Signing out will clear this account's local copy from this browser."
+                : "You have local planner changes that have not synced to your account yet. Switching accounts will replace this browser's local copy with the next account."}
+            </p>
+            <div className="timeline-sync-actions">
+              <button
+                type="button"
+                className="timeline-primary-button"
+                disabled={action !== null}
+                onClick={() =>
+                  void (pendingConfirmation === "SIGN_OUT"
+                    ? runSignOut()
+                    : runAccountSwitch())
+                }
+              >
+                {pendingConfirmation === "SIGN_OUT"
+                  ? "Sign out anyway"
+                  : "Continue switching"}
+              </button>
+              <button
+                type="button"
+                className="timeline-sync-secondary-action"
+                disabled={action !== null}
+                onClick={() => setPendingConfirmation(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="timeline-sync-actions">
+            <button
+              type="button"
+              className="timeline-primary-button"
+              disabled={action !== null}
+              onClick={requestAccountSwitch}
+            >
+              {action === "SWITCH"
+                ? "Opening Google…"
+                : "Change Google account"}
+            </button>
+            <button
+              type="button"
+              className="timeline-sync-secondary-action"
+              disabled={action !== null}
+              onClick={requestSignOut}
+            >
+              {action === "SIGN_OUT" ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
+        )
       ) : null}
     </TimelinePanel>
   );

@@ -104,6 +104,9 @@ import {
 } from "~/app/timeline/_lib/player-forecast";
 import {
   canonicalPlannerStateJson,
+  clearPlannerLocalOwner,
+  clearPlannerSyncMarker,
+  createEmptyPlannerStatePayload,
   createPlannerStatePayload,
   hasMeaningfulPlannerData,
 } from "~/app/timeline/_lib/planner-state";
@@ -1570,15 +1573,22 @@ function TimelineScheduleContent({
     reanchorStartingBalancesToTodayRef.current?.();
   }, []);
 
+  async function clearLocalAccountState() {
+    const emptyPayload = createEmptyPlannerStatePayload();
+    lastMirroredJsonRef.current = canonicalPlannerStateJson(emptyPayload);
+    wasMeaningfulRef.current = false;
+    replaceLocalPlannerState(emptyPayload);
+    try {
+      clearPlannerSyncMarker(window.localStorage);
+      clearPlannerLocalOwner(window.localStorage);
+    } catch {
+      // Ignore storage access errors while signing out.
+    }
+    await clearPlannerMirror();
+  }
+
   function resetPlannerState() {
-    const emptyPayload = createPlannerStatePayload({
-      profile: null,
-      rewardPreferences: createRewardPreferences(),
-      summonSessions: [],
-      wishlist: [],
-      gssrRatings: {},
-      destinyOrderPicks: {},
-    });
+    const emptyPayload = createEmptyPlannerStatePayload();
     lastMirroredJsonRef.current = canonicalPlannerStateJson(emptyPayload);
     wasMeaningfulRef.current = false;
     replaceLocalPlannerState(emptyPayload);
@@ -2891,6 +2901,8 @@ function TimelineScheduleContent({
           onResetPlannerState={resetPlannerState}
           signedIn={Boolean(user)}
           authError={authError}
+          hasUnsyncedChanges={plannerSync.hasUnsyncedChanges}
+          onBeforeSignOut={clearLocalAccountState}
           settingsReturnFocusRef={settingsReturnFocusRef}
           pullDisplay={pullDisplay}
           onChangePullDisplay={changePullDisplay}

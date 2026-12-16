@@ -55,6 +55,12 @@ export const plannerSyncMarkerSchema = z.object({
 export type PlannerSyncMarker = z.infer<typeof plannerSyncMarkerSchema>;
 
 export const plannerSyncMarkerStorageKey = "fgo-chronicle:planner-sync:v1";
+export const plannerLocalOwnerStorageKey = "fgo-chronicle:planner-owner:v1";
+
+const plannerLocalOwnerSchema = z.object({
+  version: z.literal(1),
+  userId: z.string().min(1),
+});
 
 export function createPlannerStatePayload({
   profile,
@@ -138,18 +144,25 @@ export async function hashPlannerState(payload: PlannerStatePayloadInput) {
   ).join("");
 }
 
-export function loadPlannerSyncMarker(
+export function loadAnyPlannerSyncMarker(
   storage: Storage,
-  userId: string,
 ): PlannerSyncMarker | null {
   try {
     const stored = storage.getItem(plannerSyncMarkerStorageKey);
     if (!stored) return null;
     const result = plannerSyncMarkerSchema.safeParse(JSON.parse(stored));
-    return result.success && result.data.userId === userId ? result.data : null;
+    return result.success ? result.data : null;
   } catch {
     return null;
   }
+}
+
+export function loadPlannerSyncMarker(
+  storage: Storage,
+  userId: string,
+): PlannerSyncMarker | null {
+  const marker = loadAnyPlannerSyncMarker(storage);
+  return marker?.userId === userId ? marker : null;
 }
 
 export function savePlannerSyncMarker(
@@ -162,10 +175,37 @@ export function savePlannerSyncMarker(
   );
 }
 
+export function clearPlannerSyncMarker(storage: Storage) {
+  storage.removeItem(plannerSyncMarkerStorageKey);
+}
+
+export function loadPlannerLocalOwner(storage: Storage): string | null {
+  try {
+    const stored = storage.getItem(plannerLocalOwnerStorageKey);
+    if (!stored) return null;
+    const result = plannerLocalOwnerSchema.safeParse(JSON.parse(stored));
+    return result.success ? result.data.userId : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlannerLocalOwner(storage: Storage, userId: string) {
+  storage.setItem(
+    plannerLocalOwnerStorageKey,
+    JSON.stringify(plannerLocalOwnerSchema.parse({ version: 1, userId })),
+  );
+}
+
+export function clearPlannerLocalOwner(storage: Storage) {
+  storage.removeItem(plannerLocalOwnerStorageKey);
+}
+
 export type PlannerReconciliation =
   | { action: "IDLE" }
   | { action: "ACCEPT_CLOUD" }
   | { action: "USE_CLOUD" }
+  | { action: "CLEAR_LOCAL" }
   | { action: "UPLOAD"; expectedRevision: number | null }
   | { action: "CONFLICT" };
 
@@ -175,13 +215,21 @@ export function reconcilePlannerCopies({
   cloud,
   cloudHash,
   marker,
+  localOwnerUserId,
+  userId,
 }: {
   localMeaningful: boolean;
   localHash: string;
   cloud: PlannerCloudSnapshot | null;
   cloudHash: string | null;
   marker: PlannerSyncMarker | null;
+  localOwnerUserId?: string | null;
+  userId?: string;
 }): PlannerReconciliation {
+  if (localOwnerUserId && userId && localOwnerUserId !== userId) {
+    if (cloud) return { action: "USE_CLOUD" };
+    return localMeaningful ? { action: "CLEAR_LOCAL" } : { action: "IDLE" };
+  }
   if (!cloud) {
     return localMeaningful
       ? { action: "UPLOAD", expectedRevision: null }

@@ -3,15 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  clearPlannerSyncMarker,
+  createEmptyPlannerStatePayload,
   hashPlannerState,
   hasMeaningfulPlannerData,
+  loadAnyPlannerSyncMarker,
+  loadPlannerLocalOwner,
   loadPlannerSyncMarker,
   reconcilePlannerCopies,
+  savePlannerLocalOwner,
   savePlannerSyncMarker,
   type PlannerCloudSnapshot,
   type PlannerStatePayload,
   type PlannerSyncMarker,
 } from "~/app/timeline/_lib/planner-state";
+import { clearPlannerMirror } from "~/app/timeline/_lib/planner-storage-mirror";
 import { api } from "~/trpc/react";
 
 export type PlannerSyncStatus =
@@ -46,6 +52,7 @@ export function usePlannerStateSync({
     userId ? "LOADING" : "LOCAL",
   );
   const [conflict, setConflict] = useState<PlannerSyncConflict | null>(null);
+  const [hasPendingLocalEdits, setHasPendingLocalEdits] = useState(false);
   const reconciledUserRef = useRef<string | null>(null);
   const lastSyncedRef = useRef<PlannerSyncMarker | null>(null);
   const payloadRef = useRef(payload);
@@ -71,7 +78,9 @@ export function usePlannerStateSync({
       payloadHash: await hashPlannerState(snapshot.payload),
     } as const;
     savePlannerSyncMarker(window.localStorage, marker);
+    savePlannerLocalOwner(window.localStorage, activeUserId);
     lastSyncedRef.current = marker;
+    setHasPendingLocalEdits(false);
   }
 
   async function showLatestConflict() {
@@ -135,7 +144,10 @@ export function usePlannerStateSync({
       const cloud = cloudQuery.data;
       const localHash = await hashPlannerState(localPayload);
       const cloudHash = cloud ? await hashPlannerState(cloud.payload) : null;
-      const marker = loadPlannerSyncMarker(window.localStorage, userId);
+      const anyMarker = loadAnyPlannerSyncMarker(window.localStorage);
+      const localOwnerUserId =
+        loadPlannerLocalOwner(window.localStorage) ?? anyMarker?.userId ?? null;
+      const marker = anyMarker?.userId === userId ? anyMarker : null;
       if (cancelled) return;
       lastSyncedRef.current = marker;
 
@@ -145,10 +157,25 @@ export function usePlannerStateSync({
         cloud,
         cloudHash,
         marker,
+        localOwnerUserId,
+        userId,
       });
 
       if (decision.action === "IDLE") {
+        savePlannerLocalOwner(window.localStorage, userId);
+        setHasPendingLocalEdits(false);
         setStatus("SAVED");
+      } else if (decision.action === "CLEAR_LOCAL") {
+        replaceLocalRef.current(createEmptyPlannerStatePayload());
+        clearPlannerSyncMarker(window.localStorage);
+        savePlannerLocalOwner(window.localStorage, userId);
+        void clearPlannerMirror();
+        lastSyncedRef.current = null;
+        if (!cancelled) {
+          setConflict(null);
+          setHasPendingLocalEdits(false);
+          setStatus("SAVED");
+        }
       } else if (decision.action === "ACCEPT_CLOUD") {
         if (cloud) await rememberSnapshot(userId, cloud);
         if (!cancelled) setStatus("SAVED");
@@ -187,6 +214,19 @@ export function usePlannerStateSync({
     if (!userId || !localReady || status !== "SAVED") return;
 
     let cancelled = false;
+    void hashPlannerState(payloadRef.current)
+      .then((localHash) => {
+        if (cancelled) return;
+        const marker =
+          lastSyncedRef.current ??
+          loadPlannerSyncMarker(window.localStorage, userId);
+        const isDirty = marker
+          ? marker.payloadHash !== localHash
+          : hasMeaningfulPlannerData(payloadRef.current);
+        setHasPendingLocalEdits(isDirty);
+      })
+      .catch(() => undefined);
+
     const timer = window.setTimeout(() => {
       void (async () => {
         const localPayload = payloadRef.current;
@@ -200,8 +240,14 @@ export function usePlannerStateSync({
           lastSyncedRef.current = storedMarker;
         }
         const marker = lastSyncedRef.current;
-        if (marker?.payloadHash === localHash) return;
-        if (!marker && !hasMeaningfulPlannerData(localPayload)) return;
+        if (marker?.payloadHash === localHash) {
+          setHasPendingLocalEdits(false);
+          return;
+        }
+        if (!marker && !hasMeaningfulPlannerData(localPayload)) {
+          setHasPendingLocalEdits(false);
+          return;
+        }
         await saveCloudRef.current(
           userId,
           localPayload,
@@ -241,9 +287,18 @@ export function usePlannerStateSync({
     await saveCloud(userId, emptyPayload, expectedRevision);
   }
 
+  const hasUnsyncedChanges = Boolean(
+    userId &&
+    (status === "SAVING" ||
+      status === "LOCAL_ONLY" ||
+      status === "CONFLICT" ||
+      hasPendingLocalEdits),
+  );
+
   return {
     status,
     conflict,
+    hasUnsyncedChanges,
     dismissConflict: () =>
       setConflict((current) => (current ? { ...current, open: false } : null)),
     openConflict: () =>
