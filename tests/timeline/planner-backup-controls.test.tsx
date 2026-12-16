@@ -64,4 +64,46 @@ describe("PlannerBackupControls reset flow", () => {
       "synced cloud copy",
     );
   });
+
+  it("only requests persistent browser storage when the user clicks the button", async () => {
+    const persisted = vi.fn(async () => false);
+    const persist = vi.fn(async () => true);
+    const originalStorage = navigator.storage;
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: { persisted, persist },
+    });
+
+    try {
+      render(<PlannerBackupControls payload={payload} onRestore={vi.fn()} />);
+
+      const protectButton = await screen.findByRole("button", {
+        name: "Request persistent storage",
+      });
+      expect(persisted).toHaveBeenCalledTimes(1);
+      expect(persist).not.toHaveBeenCalled();
+
+      const infoButton = screen.getByRole("button", {
+        name: "About persistent browser storage",
+      });
+      expect(infoButton.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(infoButton);
+      expect(infoButton.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByText(/manually clear site data/)).toBeTruthy();
+      expect(screen.getByText(/Home Screen web apps/)).toBeTruthy();
+
+      fireEvent.click(protectButton);
+      expect(
+        await screen.findByText(
+          "Persistent storage is enabled in this browser.",
+        ),
+      ).toBeTruthy();
+      expect(persist).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(navigator, "storage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  });
 });

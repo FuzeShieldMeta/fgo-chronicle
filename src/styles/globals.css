@@ -380,7 +380,10 @@ button {
   outline-offset: 2px;
 }
 
-.timeline-settings-details .timeline-detail-section>p+button {
+.timeline-settings-details
+  .timeline-detail-section
+  > p
+  + :is(button, a, .timeline-backup-button-row, .timeline-backup-actions) {
   margin-top: 12px;
 }
 
@@ -4805,6 +4808,18 @@ a.timeline-tonal-button {
   font-weight: 600;
 }
 
+.timeline-settings-details .timeline-settings-balances {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.timeline-settings-details .timeline-settings-toggle-group {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
 .timeline-settings-balances h4,
 .timeline-settings-subsection h4 {
   margin: 0;
@@ -5770,8 +5785,63 @@ a.timeline-tonal-button {
 .timeline-backup-actions {
   display: grid;
   justify-items: start;
-  gap: 8px;
+  gap: 12px;
   margin-block-start: 12px;
+}
+
+.timeline-settings-subsection .timeline-backup-actions {
+  margin-block-start: 0;
+}
+
+.timeline-backup-persistence {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface-container-low);
+}
+
+.timeline-persistence-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-persistence-title {
+  color: var(--md-on-surface);
+  font-size: var(--timeline-type-label);
+  font-weight: 600;
+}
+
+.timeline-persistence-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+  font-weight: 600;
+}
+
+.timeline-persistence-badge[data-state="persisted"] {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.timeline-backup-persistence .summon-helper-text {
+  margin: 0;
+}
+
+.timeline-persistence-info {
+  display: grid;
+  gap: 6px;
+}
+
+.timeline-persistence-info p {
+  margin: 0;
+  font-size: var(--timeline-type-label);
 }
 
 .timeline-backup-button-row {

@@ -88,6 +88,40 @@ export function TimelineSettingsDetails({
         onClose={onClose}
       />
       <section className="timeline-detail-section">
+        <h3>Data and sync</h3>
+        <div className="timeline-display-settings">
+          <div className="timeline-settings-subsection">
+            <h4>Cloud sync</h4>
+            {signedIn ? (
+              <p>Cloud sync is active for this browser.</p>
+            ) : (
+              <p>
+                Back up your planner and sync across devices. Only an account ID
+                is saved, with no access to your email or Google Drive.
+              </p>
+            )}
+            <div className="timeline-backup-button-row">
+              <button
+                id="timeline-account-button"
+                type="button"
+                className={
+                  signedIn ? "timeline-tonal-button" : "timeline-primary-button"
+                }
+                onClick={() => setPanel("account")}
+              >
+                {signedIn ? "Manage account" : "Sign in with Google"}
+              </button>
+            </div>
+          </div>
+          {backupControls ? (
+            <div className="timeline-settings-subsection">
+              <h4>Local backup and storage</h4>
+              {backupControls}
+            </div>
+          ) : null}
+        </div>
+      </section>
+      <section className="timeline-detail-section">
         <h3>Appearance</h3>
         <AppearanceControl />
       </section>
@@ -105,19 +139,6 @@ export function TimelineSettingsDetails({
           {forecastProfile}
         </section>
       ) : null}
-      <section className="timeline-detail-section">
-        <h3>Data and sync</h3>
-        {signedIn ? null : <p>Sign in to use your planner on other devices.</p>}
-        <button
-          id="timeline-account-button"
-          type="button"
-          className="timeline-tonal-button"
-          onClick={() => setPanel("account")}
-        >
-          {signedIn ? "Manage account" : "Sign-in options"}
-        </button>
-        {backupControls}
-      </section>
       <section className="timeline-detail-section">
         <h3>Help</h3>
         {lastCheckedAt ? (

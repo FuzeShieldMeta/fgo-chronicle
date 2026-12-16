@@ -1,12 +1,25 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   plannerStatePayloadSchema,
   prettyPlannerStateJson,
   type PlannerStatePayload,
 } from "../_lib/planner-state";
+import {
+  isPersistentStorageSupported,
+  isPlannerStoragePersisted,
+  requestPersistentPlannerStorage,
+} from "../_lib/planner-storage-mirror";
 import { formatCalendarDay } from "../_lib/schedule-date";
+
+type StoragePersistenceState =
+  | "unsupported"
+  | "checking"
+  | "standard"
+  | "requesting"
+  | "persisted"
+  | "declined";
 
 const maxBackupFileBytes = 2 * 1024 * 1024;
 
@@ -32,7 +45,29 @@ export function PlannerBackupControls({
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState(false);
+  const [showPersistenceInfo, setShowPersistenceInfo] = useState(false);
+  const [persistence, setPersistence] =
+    useState<StoragePersistenceState>("unsupported");
   const importRequest = useRef(0);
+
+  useEffect(() => {
+    if (!isPersistentStorageSupported()) return;
+    let cancelled = false;
+    setPersistence("checking");
+    void isPlannerStoragePersisted().then((persisted) => {
+      if (cancelled) return;
+      setPersistence(persisted ? "persisted" : "standard");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function protectBrowserStorage() {
+    setPersistence("requesting");
+    const granted = await requestPersistentPlannerStorage();
+    setPersistence(granted ? "persisted" : "declined");
+  }
 
   function download() {
     const blob = new Blob([prettyPlannerStateJson(payload)], {
@@ -95,6 +130,104 @@ export function PlannerBackupControls({
 
   return (
     <div className="timeline-backup-actions">
+      {persistence !== "unsupported" && persistence !== "checking" ? (
+        <div className="timeline-backup-persistence">
+          <div className="timeline-persistence-header">
+            <span className="timeline-persistence-title">Browser storage</span>
+            <span
+              className="timeline-persistence-badge"
+              data-state={
+                persistence === "persisted" ? "persisted" : "standard"
+              }
+            >
+              {persistence === "persisted" ? "Persistent" : "Standard"}
+            </span>
+            <button
+              type="button"
+              className="timeline-pull-info"
+              aria-label="About persistent browser storage"
+              aria-expanded={showPersistenceInfo}
+              aria-controls="timeline-persistence-info"
+              title="About persistent browser storage"
+              onClick={() => setShowPersistenceInfo((open) => !open)}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 7.25v4" strokeLinecap="round" />
+                <circle
+                  cx="8"
+                  cy="4.75"
+                  r="0.75"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
+          </div>
+          {persistence === "standard" || persistence === "requesting" ? (
+            <>
+              <p className="summon-helper-text">
+                Ask your browser not to automatically clear your saved planner
+                data when disk space is low.
+              </p>
+              <button
+                type="button"
+                className="timeline-tonal-button"
+                disabled={persistence === "requesting"}
+                onClick={() => void protectBrowserStorage()}
+              >
+                {persistence === "requesting"
+                  ? "Requesting…"
+                  : "Request persistent storage"}
+              </button>
+            </>
+          ) : persistence === "persisted" ? (
+            <p className="summon-helper-text" role="status">
+              Persistent storage is enabled in this browser.
+            </p>
+          ) : (
+            <p className="summon-helper-text" role="status">
+              The browser did not grant persistent storage. Sign in with Google
+              or export a JSON backup to keep a safe copy.
+            </p>
+          )}
+          {showPersistenceInfo ? (
+            <div
+              id="timeline-persistence-info"
+              className="timeline-details-message timeline-persistence-info"
+            >
+              <p>
+                Persistent storage tells the browser not to automatically evict
+                this site&apos;s local data when disk space runs low. It does
+                not prevent data loss if you manually clear site data, use
+                private browsing, or switch devices.
+              </p>
+              <p>
+                <strong>Firefox:</strong> Shows a permission prompt you can
+                approve.
+              </p>
+              <p>
+                <strong>Chrome / Edge:</strong> Decides automatically without a
+                prompt, based on bookmarks, installed web app status, or regular
+                visits.
+              </p>
+              <p>
+                <strong>Safari:</strong> Mainly grants persistent storage for
+                Home Screen web apps; normal tabs may still clear data after 7
+                days of inactivity.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div className="timeline-backup-button-row">
         <button
           type="button"
