@@ -299,4 +299,77 @@ describe("PaidCampaignDetails", () => {
     );
     expect(screen.getByText(/Pool lineup not yet curated/)).toBeTruthy();
   });
+
+  it("requires confirmation to reset GSSR ratings, scopes to the current campaign, and restores canonical pool order", () => {
+    const onChangeGssrRatings = vi.fn();
+    const { container } = render(
+      <PaidCampaignDetails
+        entry={{
+          ...beastOrder,
+          paidPools: [
+            {
+              id: "pool-1",
+              sourceKey: "pool-1",
+              label: "Pool Alpha",
+              groupTag: null,
+              slotIndex: 0,
+              sortOrder: 0,
+              servants: [
+                {
+                  id: 101,
+                  name: "Servant Alpha",
+                  className: "Saber",
+                  rarity: 5,
+                },
+              ],
+            },
+            {
+              id: "pool-2",
+              sourceKey: "pool-2",
+              label: "Pool Beta",
+              groupTag: null,
+              slotIndex: 1,
+              sortOrder: 1,
+              servants: [
+                {
+                  id: 202,
+                  name: "Servant Beta",
+                  className: "Archer",
+                  rarity: 5,
+                },
+              ],
+            },
+          ],
+        }}
+        timeZone="UTC"
+        today="2026-12-04"
+        gssrRatings={{ "202": "want", "999": "want" }}
+        onChangeGssrRatings={onChangeGssrRatings}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sort by Want %" }));
+    expect(
+      Array.from(container.querySelectorAll(".paid-pool-header strong")).map(
+        (el) => el.textContent,
+      ),
+    ).toEqual(["Pool Beta", "Pool Alpha"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset ratings" }));
+    expect(onChangeGssrRatings).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onChangeGssrRatings).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset ratings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
+    expect(onChangeGssrRatings).toHaveBeenCalledWith({ "999": "want" });
+    expect(
+      Array.from(container.querySelectorAll(".paid-pool-header strong")).map(
+        (el) => el.textContent,
+      ),
+    ).toEqual(["Pool Alpha", "Pool Beta"]);
+  });
 });

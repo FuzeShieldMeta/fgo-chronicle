@@ -137,6 +137,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   );
   const [frozenPoolOrder, setFrozenPoolOrder] = useState<string[] | null>(null);
   const [orderStale, setOrderStale] = useState(false);
+  const [confirmingResetRatings, setConfirmingResetRatings] = useState(false);
 
   const [destinyTab, setDestinyTab] = useState<"build" | "browse">("build");
   const [query, setQuery] = useState(searchQuery?.trim() ?? "");
@@ -181,13 +182,21 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     [entry, timeZone],
   );
 
-  const totalSsrCount = useMemo(() => {
-    const ids = new Set<number>();
+  const campaignServantIds = useMemo(() => {
+    const ids = new Set<string>();
     for (const pool of pools) {
-      for (const s of pool.servants) ids.add(s.id);
+      for (const s of pool.servants) ids.add(String(s.id));
     }
-    return ids.size;
+    return ids;
   }, [pools]);
+  const totalSsrCount = campaignServantIds.size;
+  const ratedInCampaignCount = useMemo(() => {
+    let count = 0;
+    for (const id of campaignServantIds) {
+      if (ratings[id]) count += 1;
+    }
+    return count;
+  }, [campaignServantIds, ratings]);
 
   const groupTags = useMemo(() => {
     const tags = new Set<string>();
@@ -293,9 +302,16 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     updateRatings(next);
   }
 
-  function resetRatings() {
-    updateRatings({});
-    setOrderStale(false);
+  function confirmResetRatings() {
+    const next: GssrRatingsMap = {};
+    for (const [servantId, rating] of Object.entries(ratings)) {
+      if (!campaignServantIds.has(servantId)) {
+        next[servantId] = rating;
+      }
+    }
+    updateRatings(next);
+    applyDefaultOrder();
+    setConfirmingResetRatings(false);
   }
 
   function updateDestinyPicks(next: Record<string, number>) {
@@ -857,11 +873,39 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   <button
                     type="button"
                     className="timeline-tonal-button timeline-pickup-action-btn"
-                    onClick={resetRatings}
+                    disabled={ratedInCampaignCount === 0}
+                    onClick={() => setConfirmingResetRatings(true)}
                   >
                     Reset ratings
                   </button>
                 </div>
+                {confirmingResetRatings ? (
+                  <div className="timeline-reset-confirm" role="alert">
+                    <p>
+                      Clear ratings for the {ratedInCampaignCount} rated{" "}
+                      {ratedInCampaignCount === 1 ? "Servant" : "Servants"} in{" "}
+                      {entry.name}? Shared ratings for these Servants will also
+                      clear on other Lucky Bag campaigns; Servants not in this
+                      campaign stay rated.
+                    </p>
+                    <div className="paid-evaluate-controls">
+                      <button
+                        type="button"
+                        className="timeline-primary-button timeline-pickup-action-btn"
+                        onClick={confirmResetRatings}
+                      >
+                        Confirm reset
+                      </button>
+                      <button
+                        type="button"
+                        className="timeline-tonal-button timeline-pickup-action-btn"
+                        onClick={() => setConfirmingResetRatings(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
               <div className="paid-pool-list">
                 {displayedEvalPools.map((pool) => {
