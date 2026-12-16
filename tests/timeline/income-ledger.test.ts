@@ -318,13 +318,14 @@ describe("buildIncomeLedger", () => {
     expect(ticket?.contributions[0]?.assumption).toContain("estimated");
   });
 
-  it("adds weekly Master Mission fragments on the forecast deadline", () => {
+  it("adds weekly Master Mission fragments on the Sunday calendar date across timezones", () => {
     const days = calendarDays("2026-09-04", "2026-09-07");
     const ledger = buildIncomeLedger(days, [], profile, "Pacific/Auckland");
 
-    expect(ledger.get("2026-09-07:SAINT_QUARTZ_FRAGMENT")).toMatchObject({
+    expect(ledger.get("2026-09-06:SAINT_QUARTZ_FRAGMENT")).toMatchObject({
       delta: 21,
     });
+    expect(ledger.get("2026-09-07:SAINT_QUARTZ_FRAGMENT")).toBeUndefined();
   });
 
   it("adds all monthly Mana Prism tickets without merging campaign tickets", () => {
@@ -650,8 +651,10 @@ describe("buildIncomeLedger", () => {
       closingBalance: 73,
     });
     expect(ledger.get("2026-09-06:SAINT_QUARTZ_FRAGMENT")).toMatchObject({
-      delta: -21,
-      closingBalance: -17,
+      incomeDelta: 21,
+      sessionDelta: -21,
+      delta: 0,
+      closingBalance: 4,
     });
     expect(ledger.get("2026-09-06:SUMMON_TICKET")).toMatchObject({
       delta: -2,
@@ -826,5 +829,49 @@ describe("buildIncomeLedger", () => {
         existing,
       ),
     ).toBe(days[0]);
+  });
+
+  it("produces identical recurring income totals across negative-UTC, UTC, and positive-UTC timezones", () => {
+    const boundaryProfile = {
+      ...createDefaultPlayerForecastProfile("2026-12-31"),
+      cumulativeLoginCount: 149,
+      consecutiveLoginDay: 6,
+      includeMonthlyManaPrismTickets: true,
+      includeWeeklyMasterMissions: true,
+    };
+    const days = calendarDays("2026-12-31", "2027-01-10");
+    const timeZones = [
+      "America/Los_Angeles",
+      "America/New_York",
+      "UTC",
+      "Asia/Tokyo",
+      "Pacific/Auckland",
+    ] as const;
+
+    const results = timeZones.map((tz) => {
+      const ledger = buildIncomeLedger(days, [], boundaryProfile, tz);
+      return {
+        jan1Tickets: ledger.get("2027-01-01:SUMMON_TICKET")?.incomeDelta ?? 0,
+        jan1Sq: ledger.get("2027-01-01:SAINT_QUARTZ")?.incomeDelta ?? 0,
+        sundayFragments:
+          ledger.get("2027-01-03:SAINT_QUARTZ_FRAGMENT")?.incomeDelta ?? 0,
+        mondayFragments:
+          ledger.get("2027-01-04:SAINT_QUARTZ_FRAGMENT")?.incomeDelta ?? 0,
+        finalBalances: forecastBalancesOnDay(
+          ledger,
+          boundaryProfile,
+          "2026-12-31",
+          "2027-01-10",
+        ),
+      };
+    });
+
+    for (const r of results) {
+      expect(r.jan1Tickets).toBe(6);
+      expect(r.jan1Sq).toBe(30);
+      expect(r.sundayFragments).toBe(21);
+      expect(r.mondayFragments).toBe(0);
+      expect(r.finalBalances).toEqual(results[0]!.finalBalances);
+    }
   });
 });
