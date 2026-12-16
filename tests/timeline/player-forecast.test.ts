@@ -286,4 +286,52 @@ describe("playerForecastProfile remaining migration branches", () => {
       ),
     ).toMatchObject({ version: 2, cumulativeLoginCount: 420 });
   });
+
+  it("salvages valid v2 profile fields when one balance or optional setting is malformed", () => {
+    const salvaged = loadPlayerForecastProfile(
+      storeOf({
+        [playerForecastStorageKey]: JSON.stringify({
+          version: 2,
+          snapshot: {
+            effectiveDate: "2027-01-15",
+            balances: {
+              SAINT_QUARTZ: 600,
+              SUMMON_TICKET: 25,
+              SAINT_QUARTZ_FRAGMENT: -10,
+              HOLY_GRAIL: 12,
+              CRYSTALLIZED_LORE: 8,
+            },
+          },
+          cumulativeLoginCount: 350,
+          consecutiveLoginDay: 99,
+          includeMonthlyManaPrismTickets: false,
+          includeWeeklyMasterMissions: true,
+          autoConvertFragments: true,
+          pullDisplay: "invalid-mode",
+          reservePulls: 110,
+          classicStacking: "bad",
+        }),
+      }),
+    );
+
+    expect(salvaged).toEqual({
+      version: 2,
+      snapshot: {
+        effectiveDate: "2027-01-15",
+        balances: {
+          SAINT_QUARTZ: 600,
+          SUMMON_TICKET: 25,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 12,
+          CRYSTALLIZED_LORE: 8,
+        },
+      },
+      cumulativeLoginCount: 350,
+      consecutiveLoginDay: null,
+      includeMonthlyManaPrismTickets: false,
+      includeWeeklyMasterMissions: true,
+      autoConvertFragments: true,
+      reservePulls: 110,
+    });
+  });
 });

@@ -31,12 +31,37 @@ export function parseRewardPreferences(
   return result.success ? result.data : null;
 }
 
+export function salvageRewardPreferences(
+  value: unknown,
+): RewardPreferences | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const candidate = value as {
+    version?: unknown;
+    includedByRewardId?: unknown;
+  };
+  if (candidate.version !== 1) return null;
+  const rawMap = candidate.includedByRewardId;
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) {
+    return null;
+  }
+  const includedByRewardId: Record<string, boolean> = {};
+  for (const [rewardId, included] of Object.entries(rawMap)) {
+    if (rewardId.length > 0 && typeof included === "boolean") {
+      includedByRewardId[rewardId] = included;
+    }
+  }
+  return { version: 1, includedByRewardId };
+}
+
 export function loadRewardPreferences(storage: Storage): RewardPreferences {
   try {
     const value = storage.getItem(rewardPreferencesStorageKey);
     if (!value) return createRewardPreferences();
+    const parsedValue: unknown = JSON.parse(value);
     return (
-      parseRewardPreferences(JSON.parse(value)) ?? createRewardPreferences()
+      parseRewardPreferences(parsedValue) ??
+      salvageRewardPreferences(parsedValue) ??
+      createRewardPreferences()
     );
   } catch {
     return createRewardPreferences();

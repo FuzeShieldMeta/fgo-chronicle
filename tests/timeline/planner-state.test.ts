@@ -226,7 +226,7 @@ describe("planner copy reconciliation", () => {
     ).toEqual({ action: "USE_CLOUD" });
   });
 
-  it("preserves an intentional local deletion", () => {
+  it("surfaces a conflict when local storage is suddenly empty despite a sync marker", () => {
     expect(
       reconcilePlannerCopies({
         localMeaningful: false,
@@ -235,7 +235,7 @@ describe("planner copy reconciliation", () => {
         cloudHash: hashA,
         marker: marker(3, hashA),
       }),
-    ).toEqual({ action: "UPLOAD", expectedRevision: 3 });
+    ).toEqual({ action: "CONFLICT" });
   });
 
   it("requires a choice when both tracked copies changed", () => {

@@ -78,6 +78,28 @@ describe("stored reward decisions", () => {
     };
     expect(loadRewardPreferences(storage)).toEqual(createRewardPreferences());
   });
+
+  it("salvages valid boolean overrides when one stored entry is malformed", () => {
+    const storage = memoryStorage({
+      "fgo-chronicle:reward-preferences:v1": JSON.stringify({
+        version: 1,
+        includedByRewardId: {
+          "valid-include": true,
+          "valid-exclude": false,
+          "corrupt-entry": "yes",
+          "": true,
+        },
+      }),
+    });
+
+    expect(loadRewardPreferences(storage)).toEqual({
+      version: 1,
+      includedByRewardId: {
+        "valid-include": true,
+        "valid-exclude": false,
+      },
+    });
+  });
 });
 
 it("clears only the selected override and persists automatic mode", () => {

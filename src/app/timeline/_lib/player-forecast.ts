@@ -147,6 +147,118 @@ function migrateVersionOnePlayerForecastProfile(
   });
 }
 
+function salvagePlayerForecastProfile(
+  value: unknown,
+): PlayerForecastProfile | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const candidate = value as Record<string, unknown>;
+  if (candidate.version !== 2) return null;
+  if (
+    "monthlyManaPrismTickets" in candidate &&
+    typeof candidate.includeMonthlyManaPrismTickets !== "boolean"
+  ) {
+    return null;
+  }
+
+  const rawSnapshot = candidate.snapshot;
+  if (
+    !rawSnapshot ||
+    typeof rawSnapshot !== "object" ||
+    Array.isArray(rawSnapshot)
+  ) {
+    return null;
+  }
+  const snapshotRecord = rawSnapshot as Record<string, unknown>;
+  const effectiveDateResult =
+    playerForecastProfileSchema.shape.snapshot.shape.effectiveDate.safeParse(
+      snapshotRecord.effectiveDate,
+    );
+  if (!effectiveDateResult.success) return null;
+
+  const rawBalances = snapshotRecord.balances;
+  if (
+    !rawBalances ||
+    typeof rawBalances !== "object" ||
+    Array.isArray(rawBalances)
+  ) {
+    return null;
+  }
+  const balancesRecord = rawBalances as Record<string, unknown>;
+  const balances: ForecastBalances = { ...emptyForecastBalances };
+  let validBalanceCount = 0;
+  for (const type of forecastResourceTypes) {
+    const parsedBalance = forecastBalancesSchema.shape[type].safeParse(
+      balancesRecord[type],
+    );
+    if (parsedBalance.success) {
+      balances[type] = parsedBalance.data;
+      validBalanceCount += 1;
+    }
+  }
+  if (validBalanceCount === 0) return null;
+
+  const cumulativeLoginResult =
+    playerForecastProfileSchema.shape.cumulativeLoginCount.safeParse(
+      candidate.cumulativeLoginCount,
+    );
+  const consecutiveLoginResult =
+    playerForecastProfileSchema.shape.consecutiveLoginDay.safeParse(
+      candidate.consecutiveLoginDay,
+    );
+
+  const salvaged: Record<string, unknown> = {
+    version: 2,
+    snapshot: {
+      effectiveDate: effectiveDateResult.data,
+      balances,
+    },
+    cumulativeLoginCount: cumulativeLoginResult.success
+      ? cumulativeLoginResult.data
+      : defaultTotalLoginCount,
+    consecutiveLoginDay: consecutiveLoginResult.success
+      ? consecutiveLoginResult.data
+      : null,
+    includeMonthlyManaPrismTickets:
+      typeof candidate.includeMonthlyManaPrismTickets === "boolean"
+        ? candidate.includeMonthlyManaPrismTickets
+        : true,
+    includeWeeklyMasterMissions:
+      typeof candidate.includeWeeklyMasterMissions === "boolean"
+        ? candidate.includeWeeklyMasterMissions
+        : true,
+  };
+
+  const storyProgressResult =
+    playerForecastProfileSchema.shape.storyProgress.safeParse(
+      candidate.storyProgress,
+    );
+  if (storyProgressResult.success && storyProgressResult.data !== undefined) {
+    salvaged.storyProgress = storyProgressResult.data;
+  }
+  if (typeof candidate.autoConvertFragments === "boolean") {
+    salvaged.autoConvertFragments = candidate.autoConvertFragments;
+  }
+  const reservePullsResult =
+    playerForecastProfileSchema.shape.reservePulls.safeParse(
+      candidate.reservePulls,
+    );
+  if (reservePullsResult.success && reservePullsResult.data !== undefined) {
+    salvaged.reservePulls = reservePullsResult.data;
+  }
+  const pullDisplayResult =
+    playerForecastProfileSchema.shape.pullDisplay.safeParse(
+      candidate.pullDisplay,
+    );
+  if (pullDisplayResult.success && pullDisplayResult.data !== undefined) {
+    salvaged.pullDisplay = pullDisplayResult.data;
+  }
+  if (typeof candidate.classicStacking === "boolean") {
+    salvaged.classicStacking = candidate.classicStacking;
+  }
+
+  return parsePlayerForecastProfile(salvaged);
+}
+
 export function loadPlayerForecastProfile(storage: Storage) {
   try {
     const value = storage.getItem(playerForecastStorageKey);
@@ -154,7 +266,8 @@ export function loadPlayerForecastProfile(storage: Storage) {
       const parsedValue: unknown = JSON.parse(value);
       return (
         parsePlayerForecastProfile(parsedValue) ??
-        migrateDraftVersionTwoPlayerForecastProfile(parsedValue)
+        migrateDraftVersionTwoPlayerForecastProfile(parsedValue) ??
+        salvagePlayerForecastProfile(parsedValue)
       );
     }
 

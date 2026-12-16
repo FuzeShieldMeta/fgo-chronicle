@@ -196,6 +196,7 @@ export function reconcilePlannerCopies({
   const cloudChanged = cloudHash !== marker.payloadHash;
   if (!localChanged && cloudChanged) return { action: "USE_CLOUD" };
   if (localChanged && !cloudChanged) {
+    if (!localMeaningful) return { action: "CONFLICT" };
     return { action: "UPLOAD", expectedRevision: cloud.revision };
   }
   return { action: "CONFLICT" };

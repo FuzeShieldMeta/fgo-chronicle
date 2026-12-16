@@ -191,6 +191,14 @@ export function usePlannerStateSync({
       void (async () => {
         const localPayload = payloadRef.current;
         const localHash = await hashPlannerState(localPayload);
+        const storedMarker = loadPlannerSyncMarker(window.localStorage, userId);
+        if (
+          storedMarker &&
+          (!lastSyncedRef.current ||
+            storedMarker.revision >= lastSyncedRef.current.revision)
+        ) {
+          lastSyncedRef.current = storedMarker;
+        }
         const marker = lastSyncedRef.current;
         if (marker?.payloadHash === localHash) return;
         if (!marker && !hasMeaningfulPlannerData(localPayload)) return;
