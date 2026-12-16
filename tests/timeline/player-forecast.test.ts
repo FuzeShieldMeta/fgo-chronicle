@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  advanceLoginCountsForDate,
   clearPlayerForecastProfile,
   createDefaultPlayerForecastProfile,
   emptyForecastBalances,
@@ -332,6 +333,36 @@ describe("playerForecastProfile remaining migration branches", () => {
       includeWeeklyMasterMissions: true,
       autoConvertFragments: true,
       reservePulls: 110,
+    });
+  });
+
+  it("advances cumulativeLoginCount and wraps consecutiveLoginDay across elapsed days", () => {
+    const base = {
+      ...createDefaultPlayerForecastProfile("2026-12-01"),
+      cumulativeLoginCount: 980,
+      consecutiveLoginDay: 6,
+    };
+
+    expect(advanceLoginCountsForDate(base, "2026-12-21")).toEqual({
+      cumulativeLoginCount: 1000,
+      consecutiveLoginDay: 5,
+    });
+    expect(advanceLoginCountsForDate(base, "2026-12-04")).toEqual({
+      cumulativeLoginCount: 983,
+      consecutiveLoginDay: 2,
+    });
+    expect(advanceLoginCountsForDate(base, "2026-12-01")).toEqual({
+      cumulativeLoginCount: 980,
+      consecutiveLoginDay: 6,
+    });
+    expect(
+      advanceLoginCountsForDate(
+        { ...base, consecutiveLoginDay: null },
+        "2026-12-11",
+      ),
+    ).toEqual({
+      cumulativeLoginCount: 990,
+      consecutiveLoginDay: null,
     });
   });
 });

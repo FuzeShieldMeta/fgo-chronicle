@@ -91,6 +91,7 @@ import {
   type IncomeLedgerCell,
 } from "~/app/timeline/_lib/income-ledger";
 import {
+  advanceLoginCountsForDate,
   forecastResourceTypes,
   createDefaultPlayerForecastProfile,
   defaultTotalLoginCount,
@@ -1534,8 +1535,10 @@ function TimelineScheduleContent({
       previous[resource] === amount
     )
       return;
+    const advancedLogins = advanceLoginCountsForDate(current, calendar.today);
     saveProfile({
       ...current,
+      ...advancedLogins,
       snapshot: {
         effectiveDate: calendar.today,
         balances: { ...previous, [resource]: amount },
@@ -1553,8 +1556,10 @@ function TimelineScheduleContent({
     ) {
       return;
     }
+    const advancedLogins = advanceLoginCountsForDate(current, calendar.today);
     saveProfile({
       ...current,
+      ...advancedLogins,
       snapshot: {
         effectiveDate: calendar.today,
         balances: { ...startingBalances },

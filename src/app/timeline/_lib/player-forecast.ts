@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recurringIncomeRules } from "~/app/timeline/_lib/recurring-income-rules";
+import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
 
 export const forecastResourceTypes = [
   "SAINT_QUARTZ",
@@ -82,6 +83,33 @@ export function createDefaultPlayerForecastProfile(
     consecutiveLoginDay: null,
     includeMonthlyManaPrismTickets: true,
     includeWeeklyMasterMissions: true,
+  };
+}
+
+export function advanceLoginCountsForDate(
+  profile: Pick<
+    PlayerForecastProfile,
+    "snapshot" | "cumulativeLoginCount" | "consecutiveLoginDay"
+  >,
+  targetDay: string,
+): Pick<PlayerForecastProfile, "cumulativeLoginCount" | "consecutiveLoginDay"> {
+  const elapsedDays = Math.max(
+    0,
+    calendarDayDistance(profile.snapshot.effectiveDate, targetDay),
+  );
+  if (elapsedDays === 0) {
+    return {
+      cumulativeLoginCount: profile.cumulativeLoginCount,
+      consecutiveLoginDay: profile.consecutiveLoginDay,
+    };
+  }
+  const cycleLength = recurringIncomeRules.consecutiveLogin.cycleLengthDays;
+  return {
+    cumulativeLoginCount: profile.cumulativeLoginCount + elapsedDays,
+    consecutiveLoginDay:
+      profile.consecutiveLoginDay === null
+        ? null
+        : ((profile.consecutiveLoginDay - 1 + elapsedDays) % cycleLength) + 1,
   };
 }
 
