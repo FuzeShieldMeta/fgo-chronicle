@@ -7,7 +7,7 @@ import {
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
-import { readServantPng } from "~/server/services/servant-image-storage";
+import { readServantImageAsPng } from "~/server/services/servant-image-storage";
 import { parseServantSlugId, servantPath } from "~/shared/servant-slug";
 import {
   formatMonthYearUtc,
@@ -27,7 +27,7 @@ async function portrait(url: string | null) {
       redirect: "error",
       signal: AbortSignal.timeout(2500),
     });
-    const png = await readServantPng(response);
+    const png = await readServantImageAsPng(response);
     return `data:image/png;base64,${png.toString("base64")}`;
   } catch {
     return null;

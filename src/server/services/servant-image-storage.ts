@@ -12,8 +12,10 @@ import {
 } from "./servant-storage-config.mjs";
 
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
+const RIFF_SIGNATURE = Buffer.from("52494646", "hex");
+const WEBP_SIGNATURE = Buffer.from("57454250", "hex");
 
-export async function readServantPng(response: Response) {
+async function readResponseBytes(response: Response): Promise<Buffer> {
   if (!response.ok || !response.body)
     throw new Error("Thumbnail download failed.");
   const declared = response.headers.get("content-length");
@@ -39,25 +41,84 @@ export async function readServantPng(response: Response) {
   } finally {
     reader.releaseLock();
   }
-  const bytes = Buffer.concat(chunks);
-  if (!bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
+  return Buffer.concat(chunks);
+}
+
+function isWebpSignature(bytes: Buffer): boolean {
+  return (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).equals(RIFF_SIGNATURE) &&
+    bytes.subarray(8, 12).equals(WEBP_SIGNATURE)
+  );
+}
+
+async function decodeValidatedImage(
+  bytes: Buffer,
+  allowedFormats: readonly ("png" | "webp")[],
+) {
+  const isPng = bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
+  const isWebp = isWebpSignature(bytes);
+  if (
+    (!isPng || !allowedFormats.includes("png")) &&
+    (!isWebp || !allowedFormats.includes("webp"))
+  ) {
     throw new Error("Invalid servant PNG.");
+  }
   const image = sharp(bytes, {
     limitInputPixels: servantAssets.maxDimension ** 2,
   });
   const metadata = await image.metadata();
   if (
-    metadata.format !== "png" ||
+    !metadata.format ||
+    !(allowedFormats as readonly string[]).includes(metadata.format) ||
     !metadata.width ||
     !metadata.height ||
     metadata.width > servantAssets.maxDimension ||
     metadata.height > servantAssets.maxDimension ||
     (metadata.pages ?? 1) !== 1
-  )
+  ) {
     throw new Error("Invalid servant PNG.");
+  }
   // Decode as well as inspect the header, so corrupt/truncated files cannot be published.
   await image.raw().toBuffer();
+  return { bytes, format: metadata.format as "png" | "webp" };
+}
+
+export async function readServantPng(response: Response) {
+  const bytes = await readResponseBytes(response);
+  await decodeValidatedImage(bytes, ["png"]);
   return bytes;
+}
+
+export async function readServantImage(response: Response) {
+  const bytes = await readResponseBytes(response);
+  return decodeValidatedImage(bytes, ["png", "webp"]);
+}
+
+export async function readServantImageAsPng(response: Response) {
+  const { bytes, format } = await readServantImage(response);
+  if (format === "png") return bytes;
+  return sharp(bytes, {
+    limitInputPixels: servantAssets.maxDimension ** 2,
+  })
+    .png()
+    .toBuffer();
+}
+
+export async function encodeServantThumbnailWebp(bytes: Buffer) {
+  return sharp(bytes, {
+    limitInputPixels: servantAssets.maxDimension ** 2,
+  })
+    .resize(
+      servantAssets.thumbnailDimension,
+      servantAssets.thumbnailDimension,
+      {
+        fit: "inside",
+        withoutEnlargement: true,
+      },
+    )
+    .webp({ quality: servantAssets.webpQuality, effort: 6 })
+    .toBuffer();
 }
 
 export async function downloadServantFace(faceId: number, fetcher = fetch) {
@@ -119,8 +180,9 @@ export function createServantImageStore(
       if (!isServantThumbnailPath(path))
         throw new Error("Invalid thumbnail object path.");
       await prepare();
+      const contentType = path.endsWith(".webp") ? "image/webp" : "image/png";
       const { error } = await bucket.upload(path, bytes, {
-        contentType: "image/png",
+        contentType,
         cacheControl: String(servantAssets.cacheSeconds),
         upsert: false,
       });
@@ -131,7 +193,7 @@ export function createServantImageStore(
       )
         throw new Error("Thumbnail Storage upload failed.");
       // A retry may find the object left by an earlier successful upload. Verify it.
-      const existing = await readServantPng(
+      const { bytes: existing } = await readServantImage(
         await timedFetch(storedServantThumbnailUrl(origin, path)!),
       );
       if (!existing.equals(bytes))
@@ -141,6 +203,10 @@ export function createServantImageStore(
   };
 }
 
-export function servantImagePath(faceId: number, bytes: Buffer) {
-  return `faces/${faceId}/${createHash("sha256").update(bytes).digest("hex")}.png`;
+export function servantImagePath(
+  faceId: number,
+  bytes: Buffer,
+  format: "webp" | "png" = "webp",
+) {
+  return `faces/${faceId}/${createHash("sha256").update(bytes).digest("hex")}.${format}`;
 }

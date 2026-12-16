@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import {
   createServantImageStore,
+  encodeServantThumbnailWebp,
+  readServantImageAsPng,
   servantImagePath,
 } from "~/server/services/servant-image-storage";
 
@@ -110,5 +112,27 @@ describe("Storage adapter", () => {
       "Public",
     );
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+  it("encodes WebP thumbnails and decodes them back to PNG for OG cards", async () => {
+    const source = await sharp({
+      create: { width: 256, height: 256, channels: 4, background: "green" },
+    })
+      .png()
+      .toBuffer();
+    const webp = await encodeServantThumbnailWebp(source);
+    const webpMeta = await sharp(webp).metadata();
+    expect(webpMeta.format).toBe("webp");
+    expect(webpMeta.width).toBe(128);
+    expect(webpMeta.height).toBe(128);
+    expect(servantImagePath(100, webp)).toMatch(
+      /^faces\/100\/[a-f0-9]{64}\.webp$/,
+    );
+
+    const pngForOg = await readServantImageAsPng(
+      new Response(new Uint8Array(webp)),
+    );
+    const pngMeta = await sharp(pngForOg).metadata();
+    expect(pngMeta.format).toBe("png");
+    expect(pngMeta.width).toBe(128);
   });
 });

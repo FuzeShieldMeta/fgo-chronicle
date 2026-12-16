@@ -24,9 +24,13 @@ describe("storage URL configuration", () => {
 
   it("builds only validated thumbnail object URLs", () => {
     const origin = "https://exampleproject.supabase.co";
-    const path = `faces/100/${"a".repeat(64)}.png`;
-    expect(storedServantThumbnailUrl(origin, path)).toBe(
-      `${origin}/storage/v1/object/public/servant-thumbnails/${path}`,
+    const pngPath = `faces/100/${"a".repeat(64)}.png`;
+    const webpPath = `faces/100/${"b".repeat(64)}.webp`;
+    expect(storedServantThumbnailUrl(origin, pngPath)).toBe(
+      `${origin}/storage/v1/object/public/servant-thumbnails/${pngPath}`,
+    );
+    expect(storedServantThumbnailUrl(origin, webpPath)).toBe(
+      `${origin}/storage/v1/object/public/servant-thumbnails/${webpPath}`,
     );
     expect(storedServantThumbnailUrl(origin, "../private")).toBeNull();
   });

@@ -1,11 +1,12 @@
 import type { PrismaClient } from "../../../generated/prisma";
 import {
   servantAssets,
-  isServantThumbnailPath,
+  isWebpServantThumbnailPath,
 } from "../../shared/servant-assets-config.mjs";
 import {
   createServantImageStore,
   downloadServantFace,
+  encodeServantThumbnailWebp,
   servantImagePath,
   type ServantImageStore,
 } from "./servant-image-storage";
@@ -53,7 +54,7 @@ export async function syncServantImages(
   for (const servant of servants) {
     if (
       servant.faceId &&
-      isServantThumbnailPath(servant.thumbnailPath) &&
+      isWebpServantThumbnailPath(servant.thumbnailPath) &&
       servant.thumbnailPath!.startsWith(`faces/${servant.faceId}/`)
     )
       savedFaces.set(servant.faceId, servant.thumbnailPath!);
@@ -63,7 +64,7 @@ export async function syncServantImages(
     const face = servant.faceId;
     if (
       !face ||
-      (isServantThumbnailPath(servant.thumbnailPath) &&
+      (isWebpServantThumbnailPath(servant.thumbnailPath) &&
         servant.thumbnailPath!.startsWith(`faces/${face}/`))
     )
       continue;
@@ -94,10 +95,11 @@ export async function syncServantImages(
             let path = savedFaces.get(faceId);
             if (path) report.reused++;
             else {
-              const bytes = await (
+              const sourceBytes = await (
                 dependencies.download ?? downloadServantFace
               )(faceId);
-              path = servantImagePath(faceId, bytes);
+              const bytes = await encodeServantThumbnailWebp(sourceBytes);
+              path = servantImagePath(faceId, bytes, "webp");
               const { reused } = await store.upload(path, bytes);
               if (reused) report.reused++;
               else report.uploaded++;

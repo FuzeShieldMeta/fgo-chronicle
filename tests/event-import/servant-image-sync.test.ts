@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { syncServantImages } from "~/server/services/servant-image-sync";
 import {
   downloadServantFace,
+  encodeServantThumbnailWebp,
   readServantPng,
   servantImagePath,
 } from "~/server/services/servant-image-storage";
@@ -89,7 +90,8 @@ describe("servant image mirror", () => {
     });
     expect(download).toHaveBeenCalledOnce();
     expect(store.upload).toHaveBeenCalledOnce();
-    const path = servantImagePath(100, await png());
+    const webpBytes = await encodeServantThumbnailWebp(await png());
+    const path = servantImagePath(100, webpBytes, "webp");
     expect(database.servant.updateMany).toHaveBeenCalledWith({
       where: { id: 1, faceId: 100, thumbnailPath: null },
       data: { thumbnailPath: path },
