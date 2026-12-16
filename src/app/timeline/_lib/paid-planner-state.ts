@@ -1,8 +1,9 @@
 import { z } from "zod";
 import type { GssrServantRating } from "~/shared/banner-format";
 
-const GSSR_RATINGS_KEY = "fgo-chronicle:gssr-ratings:v1";
-const DESTINY_PICKS_KEY = "fgo-chronicle:destiny-order-picks:v1";
+export const gssrRatingsStorageKey = "fgo-chronicle:gssr-ratings:v1";
+export const destinyOrderPicksStorageKey =
+  "fgo-chronicle:destiny-order-picks:v1";
 
 export const gssrRatingSchema = z.enum(["want", "okay", "skip"]);
 
@@ -87,7 +88,7 @@ export function loadGssrRatings(storage?: Storage): GssrRatingsMap {
   const store = resolveStorage(storage);
   if (!store) return {};
   try {
-    const raw = store.getItem(GSSR_RATINGS_KEY);
+    const raw = store.getItem(gssrRatingsStorageKey);
     if (!raw) return {};
     return cleanGssrRatings(JSON.parse(raw));
   } catch {
@@ -102,7 +103,10 @@ export function saveGssrRatings(
   const store = resolveStorage(storage);
   if (!store) return;
   try {
-    store.setItem(GSSR_RATINGS_KEY, JSON.stringify(cleanGssrRatings(ratings)));
+    store.setItem(
+      gssrRatingsStorageKey,
+      JSON.stringify(cleanGssrRatings(ratings)),
+    );
   } catch {
     // Ignore storage errors when browser storage is unavailable.
   }
@@ -114,7 +118,7 @@ export function loadAllDestinyOrderPicks(
   const store = resolveStorage(storage);
   if (!store) return {};
   try {
-    const raw = store.getItem(DESTINY_PICKS_KEY);
+    const raw = store.getItem(destinyOrderPicksStorageKey);
     if (!raw) return {};
     return cleanDestinyOrderPicksMap(JSON.parse(raw));
   } catch {
@@ -130,7 +134,7 @@ export function saveAllDestinyOrderPicks(
   if (!store) return;
   try {
     store.setItem(
-      DESTINY_PICKS_KEY,
+      destinyOrderPicksStorageKey,
       JSON.stringify(cleanDestinyOrderPicksMap(all)),
     );
   } catch {

@@ -96,11 +96,23 @@ import {
   defaultTotalLoginCount,
   clearPlayerForecastProfile,
   loadPlayerForecastProfile,
+  playerForecastStorageKey,
   savePlayerForecastProfile,
   type PlayerForecastProfile,
   type ForecastResourceType,
 } from "~/app/timeline/_lib/player-forecast";
-import { createPlannerStatePayload } from "~/app/timeline/_lib/planner-state";
+import {
+  canonicalPlannerStateJson,
+  createPlannerStatePayload,
+  hasMeaningfulPlannerData,
+} from "~/app/timeline/_lib/planner-state";
+import {
+  clearPlannerMirror,
+  isIndexedDbAvailable,
+  isPlannerStorageKey,
+  readPlannerMirror,
+  writePlannerMirror,
+} from "~/app/timeline/_lib/planner-storage-mirror";
 import {
   createRewardPreferences,
   loadRewardPreferences,
@@ -634,7 +646,65 @@ function TimelineScheduleContent({
     };
   }, [nextWindowIndex, scheduleStartDay, timelineLoadError]);
 
+  const lastMirroredJsonRef = useRef<string | null>(null);
+  const wasMeaningfulRef = useRef(false);
+  const replaceLocalPlannerStateRef = useRef<
+    ((payload: typeof plannerPayload) => void) | null
+  >(null);
+
+  const hydrateFromLocalStorage = useCallback(() => {
+    setResourceDetails(
+      loadResourceDetailsPreference(window.localStorage, {
+        viewportHeight: window.innerHeight,
+        sessionStorage: window.sessionStorage,
+      }),
+    );
+    setHiddenResources(loadHiddenResourcesPreference(window.localStorage));
+    const rawProfile = window.localStorage.getItem(playerForecastStorageKey);
+    const profile = loadPlayerForecastProfile(window.localStorage);
+    inlineProfileRef.current = profile;
+    setPlayerProfile(profile);
+    setPullFragments(
+      profile?.autoConvertFragments ??
+        loadPullFragmentsPreference(window.localStorage),
+    );
+    setClassicStacking(
+      profile?.classicStacking ??
+        loadClassicStackingPreference(window.localStorage),
+    );
+    const loadedRewardPrefs = loadRewardPreferences(window.localStorage);
+    setRewardPreferences(loadedRewardPrefs);
+    const loadedSessions = loadSummonSessions(window.localStorage);
+    setSummonSessions(loadedSessions.sessions);
+    setSummonStorageWarning(loadedSessions.warnings[0] ?? null);
+    const loadedWishlist = loadWishlist(window.localStorage);
+    setWishlist(loadedWishlist);
+    const loadedGssrRatings = loadGssrRatings(window.localStorage);
+    setGssrRatings(loadedGssrRatings);
+    const loadedDestinyPicks = loadAllDestinyOrderPicks(window.localStorage);
+    setDestinyOrderPicks(loadedDestinyPicks);
+
+    const payload = createPlannerStatePayload({
+      profile,
+      rewardPreferences: loadedRewardPrefs,
+      summonSessions: loadedSessions.sessions,
+      wishlist: loadedWishlist,
+      gssrRatings: loadedGssrRatings,
+      destinyOrderPicks: loadedDestinyPicks,
+    });
+    const profileDamaged = rawProfile !== null && profile === null;
+    const sessionsDamaged = loadedSessions.warnings.length > 0;
+    return {
+      payload,
+      hasData: hasMeaningfulPlannerData(payload),
+      profileDamaged,
+      sessionsDamaged,
+      hadParseIssue: profileDamaged || sessionsDamaged,
+    };
+  }, []);
+
   useEffect(() => {
+    let cancelled = false;
     const localCalendar = readLocalCalendar();
     setCalendar((current) =>
       current.today === localCalendar.today &&
@@ -642,37 +712,122 @@ function TimelineScheduleContent({
         ? current
         : localCalendar,
     );
+    let hydrated: {
+      payload: typeof plannerPayload;
+      hasData: boolean;
+      profileDamaged: boolean;
+      sessionsDamaged: boolean;
+      hadParseIssue: boolean;
+    } | null = null;
     try {
-      setResourceDetails(
-        loadResourceDetailsPreference(window.localStorage, {
-          viewportHeight: window.innerHeight,
-          sessionStorage: window.sessionStorage,
-        }),
-      );
-      setHiddenResources(loadHiddenResourcesPreference(window.localStorage));
-      const profile = loadPlayerForecastProfile(window.localStorage);
-      setPlayerProfile(profile);
-      setPullFragments(
-        profile?.autoConvertFragments ??
-          loadPullFragmentsPreference(window.localStorage),
-      );
-      setClassicStacking(
-        profile?.classicStacking ??
-          loadClassicStackingPreference(window.localStorage),
-      );
-      setRewardPreferences(loadRewardPreferences(window.localStorage));
-      const loadedSessions = loadSummonSessions(window.localStorage);
-      setSummonSessions(loadedSessions.sessions);
-      setSummonStorageWarning(loadedSessions.warnings[0] ?? null);
-      setWishlist(loadWishlist(window.localStorage));
-      setGssrRatings(loadGssrRatings(window.localStorage));
-      setDestinyOrderPicks(loadAllDestinyOrderPicks(window.localStorage));
+      hydrated = hydrateFromLocalStorage();
     } catch {
       setRewardStorageError(true);
-    } finally {
-      setLocalPlannerReady(true);
     }
-  }, []);
+
+    if (hydrated?.hasData && !hydrated.hadParseIssue) {
+      lastMirroredJsonRef.current = canonicalPlannerStateJson(hydrated.payload);
+      wasMeaningfulRef.current = true;
+      setLocalPlannerReady(true);
+      void writePlannerMirror(hydrated.payload);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!isIndexedDbAvailable()) {
+      if (hydrated?.hasData) {
+        lastMirroredJsonRef.current = canonicalPlannerStateJson(
+          hydrated.payload,
+        );
+        wasMeaningfulRef.current = true;
+      }
+      setLocalPlannerReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void readPlannerMirror()
+      .then((mirrored) => {
+        if (cancelled) return;
+        if (!mirrored || !hasMeaningfulPlannerData(mirrored)) {
+          if (hydrated?.hasData) {
+            lastMirroredJsonRef.current = canonicalPlannerStateJson(
+              hydrated.payload,
+            );
+            wasMeaningfulRef.current = true;
+          }
+          return;
+        }
+        const recovered = !hydrated?.hasData
+          ? mirrored
+          : createPlannerStatePayload({
+              ...hydrated.payload,
+              profile:
+                hydrated.profileDamaged && mirrored.profile
+                  ? mirrored.profile
+                  : hydrated.payload.profile,
+              summonSessions:
+                hydrated.sessionsDamaged &&
+                hydrated.payload.summonSessions.length === 0 &&
+                mirrored.summonSessions.length > 0
+                  ? mirrored.summonSessions
+                  : hydrated.payload.summonSessions,
+            });
+        const recoveredJson = canonicalPlannerStateJson(recovered);
+        lastMirroredJsonRef.current = recoveredJson;
+        wasMeaningfulRef.current = hasMeaningfulPlannerData(recovered);
+        if (
+          !hydrated?.hasData ||
+          recoveredJson !== canonicalPlannerStateJson(hydrated.payload)
+        ) {
+          replaceLocalPlannerStateRef.current?.(recovered);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLocalPlannerReady(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateFromLocalStorage]);
+
+  useEffect(() => {
+    if (!localPlannerReady) return;
+    const serialized = canonicalPlannerStateJson(plannerPayload);
+    if (serialized === lastMirroredJsonRef.current) return;
+
+    if (hasMeaningfulPlannerData(plannerPayload)) {
+      lastMirroredJsonRef.current = serialized;
+      wasMeaningfulRef.current = true;
+      void writePlannerMirror(plannerPayload);
+    } else if (wasMeaningfulRef.current) {
+      lastMirroredJsonRef.current = serialized;
+      wasMeaningfulRef.current = false;
+      void clearPlannerMirror();
+    }
+  }, [localPlannerReady, plannerPayload]);
+
+  useEffect(() => {
+    function handleStorage(event: StorageEvent) {
+      if (event.storageArea && event.storageArea !== window.localStorage) {
+        return;
+      }
+      if (!isPlannerStorageKey(event.key)) return;
+      try {
+        const synced = hydrateFromLocalStorage();
+        lastMirroredJsonRef.current = canonicalPlannerStateJson(synced.payload);
+        wasMeaningfulRef.current = synced.hasData;
+        setRewardStorageError(false);
+      } catch {
+        setRewardStorageError(true);
+      }
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [hydrateFromLocalStorage]);
 
   useEffect(() => {
     if (!isChoosingSummonDate) return;
@@ -1419,7 +1574,10 @@ function TimelineScheduleContent({
       gssrRatings: {},
       destinyOrderPicks: {},
     });
+    lastMirroredJsonRef.current = canonicalPlannerStateJson(emptyPayload);
+    wasMeaningfulRef.current = false;
     replaceLocalPlannerState(emptyPayload);
+    void clearPlannerMirror();
     if (user?.id) {
       void plannerSync.syncReset(emptyPayload);
     }
@@ -1474,6 +1632,7 @@ function TimelineScheduleContent({
       setRewardStorageError(true);
     }
   }
+  replaceLocalPlannerStateRef.current = replaceLocalPlannerState;
 
   function saveRewardInclusion(rewardId: string, included: boolean | null) {
     const next = setRewardInclusion(rewardPreferences, rewardId, included);

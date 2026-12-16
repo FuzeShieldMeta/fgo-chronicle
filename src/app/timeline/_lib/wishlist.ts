@@ -14,7 +14,7 @@ export const wishlistItemSchema = z.object({
 
 export type WishlistItem = z.infer<typeof wishlistItemSchema>;
 
-const wishlistStorageKey = "fgo-chronicle:wishlist:v1";
+export const wishlistStorageKey = "fgo-chronicle:wishlist:v1";
 
 export function loadWishlist(storage?: Storage): WishlistItem[] {
   if (!storage) return [];
