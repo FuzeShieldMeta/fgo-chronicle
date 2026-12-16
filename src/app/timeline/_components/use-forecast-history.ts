@@ -55,7 +55,11 @@ export function useForecastHistory(
   return {
     income,
     ready: !needed || history.data !== undefined,
-    failed: needed && history.isError,
+    failed:
+      needed &&
+      history.data === undefined &&
+      history.isError &&
+      !history.isFetching,
     retry: () => void history.refetch(),
   };
 }
@@ -107,7 +111,11 @@ export function useHistoricalPickupAvailability(
   return {
     unavailableIds,
     ready: !range || history.data !== undefined,
-    failed: range !== null && history.data === undefined && history.isError,
+    failed:
+      range !== null &&
+      history.data === undefined &&
+      history.isError &&
+      !history.isFetching,
     retry: () => void history.refetch(),
   };
 }

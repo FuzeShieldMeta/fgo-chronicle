@@ -455,7 +455,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                       label={incomeResourceLabels[resource]}
                       amount={startingBalances[resource]}
                       onSave={
-                        forecastReady
+                        forecastReady || forecastHistoryFailed
                           ? (amount) => onSaveStartingBalance(resource, amount)
                           : undefined
                       }

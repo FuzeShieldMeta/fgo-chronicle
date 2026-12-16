@@ -571,6 +571,8 @@ function TimelineScheduleContent({
   );
   const incomeContributions = forecastHistory.income;
   const forecastReady = forecastHistory.ready && pickupHistory.ready;
+  const historyFailed = forecastHistory.failed || pickupHistory.failed;
+  const canEditBalances = forecastReady || historyFailed;
   const rewardChoices = useRewardChoiceDetails(
     Object.keys(rewardPreferences.includedByRewardId),
   );
@@ -1527,7 +1529,7 @@ function TimelineScheduleContent({
     const current =
       inlineProfileRef.current ??
       createDefaultPlayerForecastProfile(calendar.today);
-    if (!forecastReady && current.snapshot.effectiveDate < calendar.today)
+    if (!canEditBalances && current.snapshot.effectiveDate < calendar.today)
       return;
     const previous =
       current.snapshot.effectiveDate === calendar.today
@@ -1555,7 +1557,7 @@ function TimelineScheduleContent({
     if (
       !current ||
       current.snapshot.effectiveDate >= calendar.today ||
-      !forecastReady
+      !canEditBalances
     ) {
       return;
     }
@@ -2332,7 +2334,6 @@ function TimelineScheduleContent({
               ? "timeline-account-heading"
               : "timeline-details-heading";
 
-  const historyFailed = forecastHistory.failed || pickupHistory.failed;
   const forecastHistoryMessage = (
     <div
       className="timeline-preference-notice"
@@ -2845,10 +2846,10 @@ function TimelineScheduleContent({
           }
           today={calendar.today}
           onReanchorBalances={
-            forecastReady ? reanchorStartingBalancesToToday : undefined
+            canEditBalances ? reanchorStartingBalancesToToday : undefined
           }
           onSaveStartingBalance={
-            forecastReady ? saveStartingBalance : undefined
+            canEditBalances ? saveStartingBalance : undefined
           }
           onSelectIncomeCell={selectIncomeCell}
           visibleMonth={visibleMonth}
@@ -3027,7 +3028,7 @@ function TimelineScheduleContent({
           }}
           selectedDay={selectedDay}
           forecastHistoryMessage={forecastHistoryMessage}
-          forecastHistoryFailed={forecastHistory.failed}
+          forecastHistoryFailed={historyFailed}
           onCloseSelectedDay={closeSelectedDay}
           onUpdateBalancesFromDay={() => {
             setSelectedDay(null);
