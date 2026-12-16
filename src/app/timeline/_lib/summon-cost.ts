@@ -89,7 +89,10 @@ export function automaticFragmentConversion({
 }) {
   const cost = safeCount.parse(quartzCost);
   const availableQuartz = z.number().int().safe().parse(quartzAvailable);
-  const availableFragments = Math.max(0, safeCount.parse(fragmentsAvailable));
+  const availableFragments = Math.max(
+    0,
+    z.number().int().safe().parse(fragmentsAvailable),
+  );
   const missingQuartz = Math.max(0, cost - availableQuartz);
   const quartzFromFragments = Math.min(
     missingQuartz,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   SummonPlanPanel,
@@ -374,5 +374,29 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("60");
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("2");
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
+  });
+
+  it("tolerates partial fragment digits and decimals without crashing and blocks saving non-multiples of 7", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<PlanForm onSave={onSave} />);
+
+    const fragmentsInput = screen.getByLabelText("Fragments");
+    const multisInput = screen.getByLabelText("Multis");
+
+    fireEvent.change(fragmentsInput, { target: { value: "1" } });
+    expect(
+      screen.getByText("Convert Saint Quartz Fragments in groups of seven."),
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(fragmentsInput, { target: { value: "14" } });
+    fireEvent.change(multisInput, { target: { value: "1.5" } });
+    expect((multisInput as HTMLInputElement).value).toBe("1");
+
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 });

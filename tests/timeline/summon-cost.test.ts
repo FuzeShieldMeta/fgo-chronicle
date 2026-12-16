@@ -245,6 +245,15 @@ describe("forecastPullBudget, standardSsrOdds and calculateAvailablePulls", () =
     expect(formatMultiSingleBreakdown(1, 1)).toBe("1 multi, 1 single");
     expect(formatMultiSingleBreakdown(0, 0)).toBe("0 pulls");
   });
+  it("clamps negative available fragments to zero in automaticFragmentConversion", () => {
+    expect(
+      automaticFragmentConversion({
+        quartzCost: 30,
+        quartzAvailable: 0,
+        fragmentsAvailable: -14,
+      }),
+    ).toBe(0);
+  });
 });
 
 describe("allocatePresetPulls", () => {

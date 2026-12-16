@@ -21,6 +21,7 @@ import {
 import {
   automaticFragmentConversion,
   calculateSummonCost,
+  parseSummonSpendInput,
   type SummonSpendInput,
 } from "~/app/timeline/_lib/summon-cost";
 import { compareSummonSessions, type SummonSession } from "./summon-session";
@@ -584,6 +585,15 @@ export function findEarliestAffordableSummonDay(
   spending: SummonSpendInput & { autoConvertFragments?: boolean },
   excludedSession?: SummonSession,
 ) {
+  const validatedBase = parseSummonSpendInput({
+    ...spending,
+    fragmentsConverted: spending.autoConvertFragments
+      ? 0
+      : spending.fragmentsConverted,
+    startingBonusCount: 0,
+  });
+  if (!validatedBase) return null;
+
   for (const day of days) {
     if (day < startingDay) continue;
     const balances = forecastBalancesOnDay(

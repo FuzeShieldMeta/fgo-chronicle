@@ -282,176 +282,187 @@ export function PlannerChangesDetails({
                 if (exportingImage) return;
                 setExportingImage(true);
                 setExportError(null);
-                const sorted = [...sessions].sort(compareSummonSessions);
-                const activeTheme =
-                  document.documentElement.dataset.theme === "dark"
-                    ? "dark"
-                    : "light";
-                const starting = {
-                  quartz:
-                    forecast?.profile?.snapshot.balances.SAINT_QUARTZ ?? 0,
-                  tickets:
-                    forecast?.profile?.snapshot.balances.SUMMON_TICKET ?? 0,
-                  fragments:
-                    forecast?.profile?.snapshot.balances
-                      .SAINT_QUARTZ_FRAGMENT ?? 0,
-                };
-                const expenses = { quartz: 0, tickets: 0, fragments: 0 };
-                let totalPlannedMultis = 0;
-                let totalPlannedSingles = 0;
-                const reservePulls = forecast?.profile?.reservePulls ?? 0;
-                const forecastDays = forecast?.ready
-                  ? calendarDays(fromDay, forecast.throughDay)
-                  : [];
-                const exportItems = sorted.map((session) => {
-                  const cost = calculateSummonCost({
-                    ...session.spending,
-                    startingBonusCount: session.startingBonusCount,
-                  });
-                  const sessionSingles =
-                    session.spending.quartzSingles + session.spending.tickets;
-                  if (
-                    !unavailableSessionIds?.has(session.id) &&
-                    (session.status !== "PLANNED" || !session.muted)
-                  ) {
-                    expenses.quartz += cost.quartzSpent;
-                    expenses.tickets += cost.ticketsSpent;
-                    expenses.fragments += cost.fragmentsConverted;
-                    totalPlannedMultis += session.spending.multis;
-                    totalPlannedSingles += sessionSingles;
-                  }
-                  const balances = sessionBalances.get(session.id);
-                  const hasShortfall = balances
-                    ? balances.after.SAINT_QUARTZ < 0 ||
-                      balances.after.SUMMON_TICKET < 0 ||
-                      balances.after.SAINT_QUARTZ_FRAGMENT < 0
-                    : false;
-                  const remainingPulls = balances
-                    ? forecastPullBudget(
-                        balances.after.SAINT_QUARTZ,
-                        balances.after.SUMMON_TICKET,
-                        autoConvertFragments
-                          ? balances.after.SAINT_QUARTZ_FRAGMENT
-                          : 0,
-                      ).total
-                    : null;
-                  const reserveWarning =
-                    balances !== undefined &&
-                    !hasShortfall &&
-                    reservePulls > 0 &&
-                    remainingPulls !== null &&
-                    remainingPulls < reservePulls
-                      ? { reservePulls, remainingPulls }
-                      : undefined;
-                  const earliestAffordableDay =
-                    hasShortfall && forecast?.ready && forecastDays.length > 0
-                      ? findEarliestAffordableSummonDay(
-                          ledgerCells,
-                          forecast.profile,
-                          fromDay,
-                          forecastDays,
-                          session.day,
-                          {
-                            ...session.spending,
-                            startingBonusCount: session.startingBonusCount,
-                            autoConvertFragments,
-                          },
-                          session,
-                        )
-                      : null;
-                  const status =
-                    session.target.guaranteedEligible &&
-                    cost.totalResults + session.startingGuaranteedCount >=
-                      summonPityThreshold
-                      ? ("Pity ready" as const)
-                      : hasShortfall
-                        ? ("Shortfall" as const)
-                        : ("Odds" as const);
-                  const banner = events.get(`banner:${session.banner.id}`);
-                  const servant =
-                    (session.target.servantId === null
-                      ? undefined
-                      : servantById.get(session.target.servantId)) ??
-                    banner?.featuredServants?.find(
-                      (s) => s.id === session.target.servantId,
+                void (async () => {
+                  try {
+                    const sorted = [...sessions].sort(compareSummonSessions);
+                    const activeTheme =
+                      document.documentElement.dataset.theme === "dark"
+                        ? "dark"
+                        : "light";
+                    const starting = {
+                      quartz:
+                        forecast?.profile?.snapshot.balances.SAINT_QUARTZ ?? 0,
+                      tickets:
+                        forecast?.profile?.snapshot.balances.SUMMON_TICKET ?? 0,
+                      fragments:
+                        forecast?.profile?.snapshot.balances
+                          .SAINT_QUARTZ_FRAGMENT ?? 0,
+                    };
+                    const expenses = { quartz: 0, tickets: 0, fragments: 0 };
+                    let totalPlannedMultis = 0;
+                    let totalPlannedSingles = 0;
+                    const reservePulls = forecast?.profile?.reservePulls ?? 0;
+                    const forecastDays = forecast?.ready
+                      ? calendarDays(fromDay, forecast.throughDay)
+                      : [];
+                    const exportItems = sorted.map((session) => {
+                      const cost = calculateSummonCost({
+                        ...session.spending,
+                        startingBonusCount: session.startingBonusCount,
+                      });
+                      const sessionSingles =
+                        session.spending.quartzSingles +
+                        session.spending.tickets;
+                      if (
+                        !unavailableSessionIds?.has(session.id) &&
+                        (session.status !== "PLANNED" || !session.muted)
+                      ) {
+                        expenses.quartz += cost.quartzSpent;
+                        expenses.tickets += cost.ticketsSpent;
+                        expenses.fragments += cost.fragmentsConverted;
+                        totalPlannedMultis += session.spending.multis;
+                        totalPlannedSingles += sessionSingles;
+                      }
+                      const balances = sessionBalances.get(session.id);
+                      const hasShortfall = balances
+                        ? balances.after.SAINT_QUARTZ < 0 ||
+                          balances.after.SUMMON_TICKET < 0 ||
+                          balances.after.SAINT_QUARTZ_FRAGMENT < 0
+                        : false;
+                      const remainingPulls = balances
+                        ? forecastPullBudget(
+                            balances.after.SAINT_QUARTZ,
+                            balances.after.SUMMON_TICKET,
+                            autoConvertFragments
+                              ? balances.after.SAINT_QUARTZ_FRAGMENT
+                              : 0,
+                          ).total
+                        : null;
+                      const reserveWarning =
+                        balances !== undefined &&
+                        !hasShortfall &&
+                        reservePulls > 0 &&
+                        remainingPulls !== null &&
+                        remainingPulls < reservePulls
+                          ? { reservePulls, remainingPulls }
+                          : undefined;
+                      const earliestAffordableDay =
+                        hasShortfall &&
+                        forecast?.ready &&
+                        forecastDays.length > 0
+                          ? findEarliestAffordableSummonDay(
+                              ledgerCells,
+                              forecast.profile,
+                              fromDay,
+                              forecastDays,
+                              session.day,
+                              {
+                                ...session.spending,
+                                startingBonusCount: session.startingBonusCount,
+                                autoConvertFragments,
+                              },
+                              session,
+                            )
+                          : null;
+                      const status =
+                        session.target.guaranteedEligible &&
+                        cost.totalResults + session.startingGuaranteedCount >=
+                          summonPityThreshold
+                          ? ("Pity ready" as const)
+                          : hasShortfall
+                            ? ("Shortfall" as const)
+                            : ("Odds" as const);
+                      const banner = events.get(`banner:${session.banner.id}`);
+                      const servant =
+                        (session.target.servantId === null
+                          ? undefined
+                          : servantById.get(session.target.servantId)) ??
+                        banner?.featuredServants?.find(
+                          (s) => s.id === session.target.servantId,
+                        );
+                      const rawOddsPercent =
+                        standardSsrOdds(
+                          cost.totalResults,
+                          session.target.rate,
+                        ) * 100;
+                      return {
+                        day: session.day,
+                        targetName: session.target.name,
+                        targetRarity: servant?.rarity,
+                        targetNextNp: Math.min(
+                          6,
+                          session.target.startingNp + 1,
+                        ),
+                        servantClass: servant?.className,
+                        thumbnailUrl: servant?.thumbnailUrl,
+                        bannerName: session.banner.name,
+                        totalPulls: cost.totalResults,
+                        multis: session.spending.multis,
+                        singles: sessionSingles,
+                        np1OddsPercent: Number(rawOddsPercent.toFixed(1)),
+                        quartzSpent: cost.quartzSpent,
+                        ticketsSpent: cost.ticketsSpent,
+                        fragmentsConverted: cost.fragmentsConverted,
+                        before: balances
+                          ? {
+                              quartz: balances.before.SAINT_QUARTZ,
+                              tickets: balances.before.SUMMON_TICKET,
+                              fragments: balances.before.SAINT_QUARTZ_FRAGMENT,
+                            }
+                          : undefined,
+                        after: balances
+                          ? {
+                              quartz: balances.after.SAINT_QUARTZ,
+                              tickets: balances.after.SUMMON_TICKET,
+                              fragments: balances.after.SAINT_QUARTZ_FRAGMENT,
+                            }
+                          : undefined,
+                        shortfallQuartz:
+                          balances && balances.after.SAINT_QUARTZ < 0
+                            ? Math.abs(balances.after.SAINT_QUARTZ)
+                            : undefined,
+                        earliestAffordableDay,
+                        reserveWarning,
+                        status,
+                      };
+                    });
+                    const itemsWithBalances = exportItems.filter(
+                      (item) =>
+                        item.before !== undefined && item.after !== undefined,
                     );
-                  const rawOddsPercent =
-                    standardSsrOdds(cost.totalResults, session.target.rate) *
-                    100;
-                  return {
-                    day: session.day,
-                    targetName: session.target.name,
-                    targetRarity: servant?.rarity,
-                    targetNextNp: Math.min(6, session.target.startingNp + 1),
-                    servantClass: servant?.className,
-                    thumbnailUrl: servant?.thumbnailUrl,
-                    bannerName: session.banner.name,
-                    totalPulls: cost.totalResults,
-                    multis: session.spending.multis,
-                    singles: sessionSingles,
-                    np1OddsPercent: Number(rawOddsPercent.toFixed(1)),
-                    quartzSpent: cost.quartzSpent,
-                    ticketsSpent: cost.ticketsSpent,
-                    fragmentsConverted: cost.fragmentsConverted,
-                    before: balances
-                      ? {
-                          quartz: balances.before.SAINT_QUARTZ,
-                          tickets: balances.before.SUMMON_TICKET,
-                          fragments: balances.before.SAINT_QUARTZ_FRAGMENT,
-                        }
-                      : undefined,
-                    after: balances
-                      ? {
-                          quartz: balances.after.SAINT_QUARTZ,
-                          tickets: balances.after.SUMMON_TICKET,
-                          fragments: balances.after.SAINT_QUARTZ_FRAGMENT,
-                        }
-                      : undefined,
-                    shortfallQuartz:
-                      balances && balances.after.SAINT_QUARTZ < 0
-                        ? Math.abs(balances.after.SAINT_QUARTZ)
-                        : undefined,
-                    earliestAffordableDay,
-                    reserveWarning,
-                    status,
-                  };
-                });
-                const itemsWithBalances = exportItems.filter(
-                  (item) =>
-                    item.before !== undefined && item.after !== undefined,
-                );
-                const firstBalanced = itemsWithBalances[0];
-                const lastBalanced =
-                  itemsWithBalances[itemsWithBalances.length - 1];
-                const beforeFirst = firstBalanced?.before ?? starting;
-                const beforeFirstDay =
-                  firstBalanced?.day ?? exportItems[0]?.day;
-                const afterFinal = lastBalanced?.after ?? starting;
-                const afterFinalDay =
-                  lastBalanced?.day ?? exportItems[exportItems.length - 1]?.day;
-                void exportPullRoadmapPng({
-                  theme: activeTheme,
-                  items: exportItems,
-                  wishlist,
-                  beforeFirst,
-                  beforeFirstDay,
-                  expenses,
-                  totalPlannedMultis,
-                  totalPlannedSingles,
-                  afterFinal,
-                  afterFinalDay,
-                })
-                  .catch((err: unknown) => {
+                    const firstBalanced = itemsWithBalances[0];
+                    const lastBalanced =
+                      itemsWithBalances[itemsWithBalances.length - 1];
+                    const beforeFirst = firstBalanced?.before ?? starting;
+                    const beforeFirstDay =
+                      firstBalanced?.day ?? exportItems[0]?.day;
+                    const afterFinal = lastBalanced?.after ?? starting;
+                    const afterFinalDay =
+                      lastBalanced?.day ??
+                      exportItems[exportItems.length - 1]?.day;
+                    await exportPullRoadmapPng({
+                      theme: activeTheme,
+                      items: exportItems,
+                      wishlist,
+                      beforeFirst,
+                      beforeFirstDay,
+                      expenses,
+                      totalPlannedMultis,
+                      totalPlannedSingles,
+                      afterFinal,
+                      afterFinalDay,
+                    });
+                  } catch (err: unknown) {
                     setExportError(
                       formatCanvasExportError(
                         err,
                         "Could not export the plan image. Try again.",
                       ),
                     );
-                  })
-                  .finally(() => {
+                  } finally {
                     setExportingImage(false);
-                  });
+                  }
+                })();
               }}
             >
               {exportingImage ? "Exporting image…" : "Export plan image"}

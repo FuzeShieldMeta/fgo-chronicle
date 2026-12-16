@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { ForecastBalances } from "~/app/timeline/_lib/player-forecast";
 import {
@@ -74,6 +74,26 @@ function summonBreakdown(multis: number, singles: number) {
   return `(${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"} + ${singles.toLocaleString("en-NZ")} ${singles === 1 ? "single" : "singles"})`;
 }
 
+type SpendInputField =
+  "multis" | "quartzSingles" | "fragmentsConverted" | "tickets";
+
+const blockedIntegerKeys = new Set([".", ",", "-", "+", "e", "E"]);
+
+function blockNonIntegerKey(event: KeyboardEvent<HTMLInputElement>) {
+  if (blockedIntegerKeys.has(event.key)) {
+    event.preventDefault();
+  }
+}
+
+function parseWholeNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return 0;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  const truncated = Math.trunc(parsed);
+  return Number.isSafeInteger(truncated) ? truncated : null;
+}
+
 export function SummonPlanPanel({
   day,
   dayCountdown = null,
@@ -104,6 +124,38 @@ export function SummonPlanPanel({
   onShowOdds?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [blankFields, setBlankFields] = useState<
+    Partial<Record<SpendInputField, boolean>>
+  >({});
+
+  function fieldValue(field: SpendInputField): number | "" {
+    if (blankFields[field] && spending[field] === 0) return "";
+    return spending[field];
+  }
+
+  function updateSpendField(field: SpendInputField, raw: string) {
+    setError(null);
+    if (raw === "") {
+      setBlankFields((current) => ({ ...current, [field]: true }));
+      onSpendingChange({ ...spending, [field]: 0 });
+      return;
+    }
+    const parsed = parseWholeNumber(raw);
+    if (parsed === null) return;
+    setBlankFields((current) =>
+      current[field] ? { ...current, [field]: false } : current,
+    );
+    onSpendingChange({ ...spending, [field]: parsed });
+  }
+
+  function clearBlankField(field: SpendInputField) {
+    setBlankFields((current) =>
+      current[field] ? { ...current, [field]: false } : current,
+    );
+  }
+
+  const hasInvalidFragmentMultiple =
+    spending.fragmentsConverted % fragmentsPerQuartz !== 0;
   const previewBalances = useMemo(() => {
     if (!editingSession || !originalCostIncluded) return balances;
     const originalCost = calculateSummonCost({
@@ -182,6 +234,11 @@ export function SummonPlanPanel({
       return;
     }
 
+    if (hasInvalidFragmentMultiple) {
+      setError("Convert Saint Quartz Fragments in groups of seven.");
+      return;
+    }
+
     try {
       const draft = {
         day,
@@ -202,7 +259,7 @@ export function SummonPlanPanel({
           multis: spending.multis,
           quartzSingles: spending.quartzSingles,
           tickets: spending.tickets,
-          fragmentsConverted: cost?.fragmentsConverted ?? 0,
+          fragmentsConverted: spending.fragmentsConverted,
         },
         result: editingSession?.result ?? null,
       } satisfies Parameters<typeof createSummonSession>[0];
@@ -219,7 +276,7 @@ export function SummonPlanPanel({
   }
 
   return (
-    <form className="summon-plan-panel" onSubmit={submit}>
+    <form className="summon-plan-panel" onSubmit={submit} noValidate>
       <section
         className="summon-cost-summary summon-pull-budget"
         aria-labelledby="summon-pull-budget-heading"
@@ -389,13 +446,10 @@ export function SummonPlanPanel({
             max="180"
             step="1"
             inputMode="numeric"
-            value={spending.multis}
-            onChange={(event) =>
-              onSpendingChange({
-                ...spending,
-                multis: Math.max(0, Number(event.target.value)),
-              })
-            }
+            value={fieldValue("multis")}
+            onKeyDown={blockNonIntegerKey}
+            onBlur={() => clearBlankField("multis")}
+            onChange={(event) => updateSpendField("multis", event.target.value)}
           />
         </label>
         <label className="summon-field">
@@ -408,12 +462,11 @@ export function SummonPlanPanel({
             min="0"
             step="1"
             inputMode="numeric"
-            value={spending.quartzSingles}
+            value={fieldValue("quartzSingles")}
+            onKeyDown={blockNonIntegerKey}
+            onBlur={() => clearBlankField("quartzSingles")}
             onChange={(event) =>
-              onSpendingChange({
-                ...spending,
-                quartzSingles: Math.max(0, Number(event.target.value)),
-              })
+              updateSpendField("quartzSingles", event.target.value)
             }
           />
           {singleBonuses > 0 ? <small>+{singleBonuses} bonus</small> : null}
@@ -431,20 +484,16 @@ export function SummonPlanPanel({
             min="0"
             step={fragmentsPerQuartz}
             inputMode="numeric"
-            value={spending.fragmentsConverted}
+            value={fieldValue("fragmentsConverted")}
+            onKeyDown={blockNonIntegerKey}
+            onBlur={() => clearBlankField("fragmentsConverted")}
             onChange={(event) =>
-              onSpendingChange({
-                ...spending,
-                fragmentsConverted: Math.max(
-                  0,
-                  Math.floor(Number(event.target.value)),
-                ),
-              })
+              updateSpendField("fragmentsConverted", event.target.value)
             }
           />
           {spending.fragmentsConverted > 0 ? (
             <small>
-              {spending.fragmentsConverted % fragmentsPerQuartz === 0
+              {!hasInvalidFragmentMultiple
                 ? `+${(spending.fragmentsConverted / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ`
                 : `Multiples of ${fragmentsPerQuartz}`}
             </small>
@@ -460,12 +509,11 @@ export function SummonPlanPanel({
             min="0"
             step="1"
             inputMode="numeric"
-            value={spending.tickets}
+            value={fieldValue("tickets")}
+            onKeyDown={blockNonIntegerKey}
+            onBlur={() => clearBlankField("tickets")}
             onChange={(event) =>
-              onSpendingChange({
-                ...spending,
-                tickets: Math.max(0, Number(event.target.value)),
-              })
+              updateSpendField("tickets", event.target.value)
             }
           />
         </label>
@@ -640,7 +688,9 @@ export function SummonPlanPanel({
         </section>
       ) : (
         <p className="timeline-form-error" role="alert">
-          Check the summon and fragment counts.
+          {hasInvalidFragmentMultiple
+            ? "Convert Saint Quartz Fragments in groups of seven."
+            : "Check the summon and fragment counts."}
         </p>
       )}
 
