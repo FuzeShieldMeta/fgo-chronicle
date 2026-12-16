@@ -117,4 +117,15 @@ describe("PityCalculatorClient", () => {
       expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
     });
   });
+
+  it("exposes current 2.1% solo SR and 1.4% dual SR rate-up presets", () => {
+    mockUseSearchParams.mockReturnValue(new URLSearchParams());
+
+    render(<PityCalculatorClient />);
+
+    const select = screen.getByLabelText<HTMLSelectElement>("Rate-up");
+    const labels = Array.from(select.options).map((o) => o.text);
+    expect(labels).toContain("4★ (SR) Solo Rate-Up (2.1%)");
+    expect(labels).toContain("4★ (SR) Dual Rate-Up (1.4%)");
+  });
 });

@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import {
   forecastPullBudget,
   formatMultiSingleBreakdown,
+  remainingQuartzForTargetPulls,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
 import {
@@ -15,24 +16,28 @@ import {
   formatSummonProbability,
   npTargets,
 } from "~/app/timeline/_lib/summon-probability";
+import {
+  standardSoloSsrRate,
+  standardSummonRates,
+} from "~/app/timeline/_lib/summon-rate";
 
 const RATE_PRESETS = [
   {
     id: "ssr-solo",
     label: "5★ (SSR) Solo Rate-Up (0.8%)",
-    rate: 0.008,
-    pity: 330,
+    rate: standardSoloSsrRate,
+    pity: summonPityThreshold,
   },
   {
     id: "sr-solo",
-    label: "4★ (SR) Solo Rate-Up (1.5%)",
-    rate: 0.015,
+    label: "4★ (SR) Solo Rate-Up (2.1%)",
+    rate: standardSummonRates[1].rate,
     pity: null,
   },
   {
     id: "sr-dual",
-    label: "4★ (SR) Dual Rate-Up (1.2%)",
-    rate: 0.012,
+    label: "4★ (SR) Dual Rate-Up (1.4%)",
+    rate: standardSummonRates[2].rate,
     pity: null,
   },
 ] as const;
@@ -111,11 +116,14 @@ export function PityCalculatorClient() {
 
   const remainingPullsForPity =
     preset.pity !== null ? Math.max(0, summonPityThreshold - budget.total) : 0;
-  // 11 pulls per 30 SQ multi; remaining singles cost 3 SQ each (capped at 10 -> 30 SQ).
   const remainingSqForPity =
-    remainingPullsForPity > 0
-      ? Math.floor(remainingPullsForPity / 11) * 30 +
-        Math.min(remainingPullsForPity % 11, 10) * 3
+    preset.pity !== null
+      ? remainingQuartzForTargetPulls({
+          quartz: sq,
+          tickets,
+          fragments,
+          targetPulls: preset.pity,
+        })
       : 0;
 
   async function handleShareOdds() {

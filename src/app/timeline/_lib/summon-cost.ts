@@ -27,6 +27,34 @@ export function forecastPullBudget(
   };
 }
 
+export function remainingQuartzForTargetPulls({
+  quartz,
+  tickets,
+  fragments = 0,
+  targetPulls = summonPityThreshold,
+}: {
+  quartz: number;
+  tickets: number;
+  fragments?: number;
+  targetPulls?: number;
+}): number {
+  const target = Math.max(0, Math.floor(targetPulls));
+  if (target === 0) return 0;
+  const requiredBase = Math.ceil(
+    (paidSummonsPerMulti * target) / (paidSummonsPerMulti + 1),
+  );
+  const requiredQuartzSingles = Math.max(
+    0,
+    requiredBase - Math.max(0, Math.floor(tickets)),
+  );
+  const requiredTotalQuartz = requiredQuartzSingles * quartzPerSingle;
+  const convertedQuartz = Math.floor(
+    Math.max(0, fragments) / fragmentsPerQuartz,
+  );
+  const totalQuartz = Math.max(0, Math.floor(quartz)) + convertedQuartz;
+  return Math.max(0, requiredTotalQuartz - totalQuartz);
+}
+
 export function formatMultiSingleBreakdown(
   multis: number,
   singles: number,

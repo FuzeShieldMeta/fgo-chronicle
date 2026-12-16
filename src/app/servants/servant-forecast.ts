@@ -234,6 +234,7 @@ export const loadServantPageData = cache(async (servantId: number) => {
 
   const sqPulls = forecastPullBudget(estimatedSq, 0, 0).total;
   const ticketPulls = forecastPullBudget(0, estimatedTickets, 0).total;
+  const pulls = forecastPullBudget(estimatedSq, estimatedTickets, 0).total;
   return {
     asOf: now,
     servant: forecast,
@@ -244,7 +245,7 @@ export const loadServantPageData = cache(async (servantId: number) => {
     estimatedTickets,
     sqPulls,
     ticketPulls,
-    pulls: sqPulls + ticketPulls,
+    pulls,
   };
 });
 

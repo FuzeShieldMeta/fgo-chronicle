@@ -8,6 +8,7 @@ import {
   forecastPullBudget,
   formatMultiSingleBreakdown,
   parseSummonSpendInput,
+  remainingQuartzForTargetPulls,
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
@@ -253,6 +254,33 @@ describe("forecastPullBudget, standardSsrOdds and calculateAvailablePulls", () =
         fragmentsAvailable: -14,
       }),
     ).toBe(0);
+  });
+
+  it("computes exact SQ needed for pity with zero excess across boundary cases", () => {
+    const cases = [
+      { quartz: 0, tickets: 0, fragments: 0, expected: 900 },
+      { quartz: 29, tickets: 0, fragments: 0, expected: 871 },
+      { quartz: 15, tickets: 5, fragments: 0, expected: 870 },
+      { quartz: 0, tickets: 9, fragments: 0, expected: 873 },
+      { quartz: 897, tickets: 0, fragments: 0, expected: 3 },
+      { quartz: 899, tickets: 0, fragments: 0, expected: 1 },
+      { quartz: 900, tickets: 0, fragments: 0, expected: 0 },
+      { quartz: 896, tickets: 0, fragments: 21, expected: 1 },
+    ];
+
+    for (const c of cases) {
+      const needed = remainingQuartzForTargetPulls(c);
+      expect(needed).toBe(c.expected);
+      expect(
+        forecastPullBudget(c.quartz + needed, c.tickets, c.fragments).total,
+      ).toBeGreaterThanOrEqual(summonPityThreshold);
+      if (needed > 0) {
+        expect(
+          forecastPullBudget(c.quartz + needed - 1, c.tickets, c.fragments)
+            .total,
+        ).toBeLessThan(summonPityThreshold);
+      }
+    }
   });
 });
 

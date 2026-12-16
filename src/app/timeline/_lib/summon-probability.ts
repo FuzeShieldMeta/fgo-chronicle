@@ -23,6 +23,7 @@ export type InverseSummonProbabilityInput = Omit<
   target: NpTarget;
   desiredProbability: number;
   maximumPaidSummons: number;
+  startingBonusCount?: number;
 };
 
 export type InverseSummonProbabilityResult = {
@@ -220,6 +221,16 @@ export function findMinimumSummonPlan(
       "The maximum paid summon count must be a non-negative integer.",
     );
   }
+  const startingBonusCount = input.startingBonusCount ?? 0;
+  if (
+    !Number.isInteger(startingBonusCount) ||
+    startingBonusCount < 0 ||
+    startingBonusCount > 9
+  ) {
+    throw new RangeError(
+      "The starting single bonus count must be an integer from 0 through 9.",
+    );
+  }
 
   let current = initialState(baseInput);
   const probabilityKey = `NP${input.target}` as const;
@@ -237,24 +248,30 @@ export function findMinimumSummonPlan(
     };
   }
 
+  let previousResults = 0;
   for (
     let paidSummons = 1;
     paidSummons <= input.maximumPaidSummons;
     paidSummons += 1
   ) {
-    current = advanceState(current, baseInput);
-    if (paidSummons % 10 === 0) {
+    const multis = Math.floor(paidSummons / 10);
+    const singles = paidSummons % 10;
+    const summonResults =
+      paidSummons + multis + Math.floor((startingBonusCount + singles) / 10);
+    const additionalResults = summonResults - previousResults;
+    for (let step = 0; step < additionalResults; step += 1) {
       current = advanceState(current, baseInput);
     }
+    previousResults = summonResults;
     const probability = resultFromState(current, input.guaranteedAfter).atLeast[
       probabilityKey
     ];
     if (probability >= input.desiredProbability) {
       return {
         paidSummons,
-        multis: Math.floor(paidSummons / 10),
-        singles: paidSummons % 10,
-        summonResults: paidSummons + Math.floor(paidSummons / 10),
+        multis,
+        singles,
+        summonResults,
         probability,
         previousProbability,
       };

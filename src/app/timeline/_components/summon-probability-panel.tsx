@@ -15,11 +15,11 @@ import {
   quartzPerSingle,
   summonPityThreshold,
 } from "../_lib/summon-cost";
-import { standardSoloSsrRate } from "../_lib/summon-rate";
+import { standardSoloSsrRate, standardSummonRates } from "../_lib/summon-rate";
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
 const probabilityPresets = [50, 80, 90, 95, 99] as const;
-const srEstimateRate = 0.015;
+const srEstimateRate = standardSummonRates[1].rate;
 
 export type SummonProbabilitySettings = {
   startingNp: number;
@@ -127,6 +127,7 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
       startingGuaranteedCount,
       guaranteedAfter,
       maximumPaidSummons: 1_800,
+      startingBonusCount,
     });
   }, [
     deferredDesiredNp,
@@ -135,6 +136,7 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
     deferredSettings.startingNp,
     guaranteedAfter,
     mode,
+    startingBonusCount,
     startingGuaranteedCount,
   ]);
 
@@ -162,7 +164,7 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             Current target · {(settings.rate * 100).toLocaleString("en-NZ")}%
           </option>
           <option value="ssr">SSR estimate · 0.8%</option>
-          <option value="sr">SR estimate · 1.5%</option>
+          <option value="sr">SR estimate · 2.1%</option>
         </select>
       </label>
 
@@ -462,32 +464,39 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
           </label>
 
           {inverse ? (
-            <div className="summon-result-summary" role="status">
-              <strong>
-                {inverse.multis} multis + {inverse.singles} singles ·{" "}
-                {inverse.summonResults} summons
-              </strong>
-              <span>
-                {inverse.paidSummons} paid ·{" "}
-                {inverse.paidSummons * quartzPerSingle} SQ ·{" "}
-                {formatSummonProbability(inverse.probability)} chance
-              </span>
-              <small>
-                One fewer paid summon gives{" "}
-                {formatSummonProbability(inverse.previousProbability)}.
-              </small>
-              <button
-                type="button"
-                onClick={() =>
-                  onUsePlan({
-                    multis: inverse.multis,
-                    singles: inverse.singles,
-                  })
-                }
-              >
-                Use this plan
-              </button>
-            </div>
+            inverse.paidSummons === 0 ? (
+              <div className="summon-result-summary" role="status">
+                <strong>NP{deferredDesiredNp} is already reached</strong>
+                <span>100.00% chance · 0 additional pulls needed</span>
+              </div>
+            ) : (
+              <div className="summon-result-summary" role="status">
+                <strong>
+                  {inverse.multis} multis + {inverse.singles} singles ·{" "}
+                  {inverse.summonResults} summons
+                </strong>
+                <span>
+                  {inverse.paidSummons} paid ·{" "}
+                  {inverse.paidSummons * quartzPerSingle} SQ ·{" "}
+                  {formatSummonProbability(inverse.probability)} chance
+                </span>
+                <small>
+                  One fewer paid summon gives{" "}
+                  {formatSummonProbability(inverse.previousProbability)}.
+                </small>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUsePlan({
+                      multis: inverse.multis,
+                      singles: inverse.singles,
+                    })
+                  }
+                >
+                  Use this plan
+                </button>
+              </div>
+            )
           ) : (
             <p className="timeline-form-error" role="alert">
               No result was found within 1,800 paid summons.

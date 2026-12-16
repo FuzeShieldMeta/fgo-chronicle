@@ -49,5 +49,6 @@ describe("SummonProbabilityPanel", () => {
 
     expect(html).toContain("100.00%");
     expect(html).toContain("Chance of reaching NP1 through NP6");
+    expect(html).toContain("SR estimate · 2.1%");
   });
 });

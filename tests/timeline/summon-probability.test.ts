@@ -189,6 +189,34 @@ describe("findMinimumSummonPlan", () => {
       }),
     ).toBeNull();
   });
+
+  it("accounts for startingBonusCount consistently with forward summon probabilities", () => {
+    const inverse = findMinimumSummonPlan({
+      rate: 0.008,
+      target: 1,
+      desiredProbability: 0.5,
+      startingCopies: 0,
+      startingGuaranteedCount: 0,
+      guaranteedAfter: 330,
+      maximumPaidSummons: 1_800,
+      startingBonusCount: 9,
+    });
+    expect(inverse).not.toBeNull();
+    const forwardResults =
+      summonResultsForPlan({
+        multis: inverse!.multis,
+        singles: inverse!.singles + 9,
+      }) - 9;
+    expect(inverse!.summonResults).toBe(forwardResults);
+    const forwardOdds = calculateSummonProbabilities({
+      rate: 0.008,
+      summonResults: forwardResults,
+      startingCopies: 0,
+      startingGuaranteedCount: 0,
+      guaranteedAfter: 330,
+    }).atLeast.NP1;
+    expect(forwardOdds).toBeGreaterThanOrEqual(0.5);
+  });
 });
 
 describe("summon-probability validation and edge cases", () => {
