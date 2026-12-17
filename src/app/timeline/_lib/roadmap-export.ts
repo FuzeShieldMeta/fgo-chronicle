@@ -1,7 +1,9 @@
 import {
   assertCanvasReadbackUnblocked,
+  drawCoverImage,
   loadExportImage,
   resolveExportFontFamily,
+  truncateCanvasText as truncateText,
 } from "./canvas-export-utils";
 import { formatCalendarDay } from "./schedule-date";
 import type { WishlistItem } from "./wishlist";
@@ -203,19 +205,6 @@ function drawTrackedText(
   }
 }
 
-function truncateText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-) {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let result = text;
-  while (result.length > 1 && ctx.measureText(`${result}…`).width > maxWidth) {
-    result = result.slice(0, -1);
-  }
-  return `${result}…`;
-}
-
 function wrapLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -328,22 +317,6 @@ function drawSurface(
   ctx.strokeStyle = palette.borderL1;
   ctx.lineWidth = 1;
   ctx.stroke();
-}
-
-function drawCoverImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-  const sw = w / scale;
-  const sh = h / scale;
-  const sx = (img.naturalWidth - sw) / 2;
-  const sy = (img.naturalHeight - sh) / 2;
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
 function drawInlineCurrencyRow(
@@ -915,12 +888,6 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       // Line 3: Pull Volume (13px, 600) + Inline Odds Tag (2px radius)
       textY += 5;
       const line3Y = textY + 10;
-      const volumeText = formatPullVolume(item.multis, item.singles);
-      ctx.fillStyle = palette.primaryText;
-      ctx.font = `600 13px ${fontFamily}`;
-      ctx.fillText(volumeText, colSummaryX, line3Y);
-      const volumeW = ctx.measureText(volumeText).width;
-
       const rarityLabel =
         item.targetRarity === 4 ? "SR" : item.targetRarity === 3 ? "R" : "SSR";
       const tagText =
@@ -932,7 +899,23 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       ctx.font = `600 11.5px ${fontFamily}`;
       const tagW = Math.ceil(ctx.measureText(tagText).width + 14);
       const tagH = 20;
-      const tagX = colSummaryX + volumeW + 8;
+
+      ctx.fillStyle = palette.primaryText;
+      ctx.font = `600 13px ${fontFamily}`;
+      const rawVolumeText = formatPullVolume(item.multis, item.singles);
+      const volumeText = truncateText(
+        ctx,
+        rawVolumeText,
+        Math.max(60, colSummaryW - tagW - 8),
+      );
+      ctx.fillText(volumeText, colSummaryX, line3Y);
+      const volumeW = ctx.measureText(volumeText).width;
+
+      ctx.font = `600 11.5px ${fontFamily}`;
+      const tagX = Math.min(
+        colSummaryX + colSummaryW - tagW,
+        colSummaryX + volumeW + 8,
+      );
       const tagY = Math.round(line3Y - tagH / 2);
 
       drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 2);
@@ -1037,27 +1020,59 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         ctx.font = `500 11.5px ${fontFamily}`;
         ctx.fillStyle = isChanged ? palette.primaryText : palette.secondaryText;
         ctx.fillText(lr.label, ledgerInnerX + 19, cy);
+        const labelRightX =
+          ledgerInnerX + 19 + ctx.measureText(lr.label).width + 6;
+        const maxValuesW = Math.max(40, ledgerRightX - labelRightX);
+
+        const deltaStr = isChanged
+          ? delta < 0
+            ? `(-${fmt(Math.abs(delta))})`
+            : `(+${fmt(delta)})`
+          : "";
+        const hasRange = lr.before !== undefined && lr.after !== undefined;
+        const afterStr = hasRange ? fmt(lr.after!) : "";
+        const beforeStr = hasRange ? fmt(lr.before!) : "";
+        const arrowW = 10;
+        const arrowGap = 4;
+
+        let valFontSize = 11.5;
+        let deltaFontSize = 11;
+        const measureValuesWidth = (vSize: number, dSize: number) => {
+          let total = 0;
+          if (isChanged) {
+            ctx.font = `600 ${dSize}px ${fontFamily}`;
+            total += ctx.measureText(deltaStr).width + (hasRange ? 6 : 0);
+          }
+          if (hasRange) {
+            ctx.font = `${isChanged ? "600" : "400"} ${vSize}px ${fontFamily}`;
+            total += ctx.measureText(afterStr).width + arrowW + arrowGap * 2;
+            ctx.font = `400 ${vSize}px ${fontFamily}`;
+            total += ctx.measureText(beforeStr).width;
+          }
+          return total;
+        };
+        if (measureValuesWidth(valFontSize, deltaFontSize) > maxValuesW) {
+          valFontSize = 10;
+          deltaFontSize = 9.5;
+        }
+        if (measureValuesWidth(valFontSize, deltaFontSize) > maxValuesW) {
+          valFontSize = 9;
+          deltaFontSize = 8.5;
+        }
 
         // Build right-aligned flow + optional (-delta)
         let rightCursor = ledgerRightX;
 
         if (isChanged) {
-          const deltaStr =
-            delta < 0 ? `(-${fmt(Math.abs(delta))})` : `(+${fmt(delta)})`;
-          ctx.font = `600 11px ${fontFamily}`;
+          ctx.font = `600 ${deltaFontSize}px ${fontFamily}`;
           ctx.fillStyle = delta < 0 ? palette.shortfall : palette.positive;
           const deltaW = ctx.measureText(deltaStr).width;
           ctx.fillText(deltaStr, rightCursor - deltaW, cy);
           rightCursor -= deltaW + 6;
         }
 
-        if (lr.before !== undefined && lr.after !== undefined) {
-          const afterStr = fmt(lr.after);
-          const beforeStr = fmt(lr.before);
-          const arrowW = 10;
-          const arrowGap = 4;
-
-          ctx.font = `${isChanged ? "600" : "400"} 11.5px ${fontFamily}`;
+        if (hasRange) {
+          ctx.font = `${isChanged ? "600" : "400"} ${valFontSize}px ${fontFamily}`;
           const afterW = ctx.measureText(afterStr).width;
           ctx.fillStyle = rowShortfall
             ? palette.shortfall
@@ -1076,12 +1091,12 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           );
           rightCursor -= arrowW + arrowGap;
 
-          ctx.font = `400 11.5px ${fontFamily}`;
+          ctx.font = `400 ${valFontSize}px ${fontFamily}`;
           ctx.fillStyle = palette.secondaryText;
           const beforeW = ctx.measureText(beforeStr).width;
           ctx.fillText(beforeStr, rightCursor - beforeW, cy);
         } else if (!isChanged) {
-          ctx.font = `400 11.5px ${fontFamily}`;
+          ctx.font = `400 ${valFontSize}px ${fontFamily}`;
           ctx.fillStyle = palette.secondaryText;
           const zeroW = ctx.measureText("0").width;
           ctx.fillText("0", rightCursor - zeroW, cy);

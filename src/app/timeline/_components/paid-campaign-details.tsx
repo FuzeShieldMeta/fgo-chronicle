@@ -21,6 +21,7 @@ import {
   formatScheduleDayRange,
   scheduleStatusNames as statusNames,
 } from "../_lib/schedule-date";
+import { calendarDayKey } from "../_lib/schedule-layout";
 import {
   loadDestinyOrderPicks,
   loadGssrRatings,
@@ -364,14 +365,22 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           };
         }),
       });
+      const localYear = Number(
+        calendarDayKey(entry.startsAt, entry.startsAtPrecision, timeZone).slice(
+          0,
+          4,
+        ),
+      );
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = destinyOrderExportFilename(
         entry.name,
-        entry.startsAt.getUTCFullYear(),
+        Number.isFinite(localYear) ? localYear : new Date().getFullYear(),
       );
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err: unknown) {
       setExportError(

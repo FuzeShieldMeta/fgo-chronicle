@@ -159,6 +159,8 @@ describe("exportDestinyOrderPng light theme, wrapping, loaded portraits, and err
       "Image",
       class {
         crossOrigin = "";
+        naturalWidth = 200;
+        naturalHeight = 100;
         onerror: (() => void) | null = null;
         onload: (() => void) | null = null;
         set src(_value: string) {
@@ -192,7 +194,17 @@ describe("exportDestinyOrderPng light theme, wrapping, loaded portraits, and err
       ],
     });
     expect(blob.type).toBe("image/png");
-    expect(drawImage).toHaveBeenCalled();
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      50,
+      0,
+      100,
+      100,
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+    );
     vi.unstubAllGlobals();
   });
 

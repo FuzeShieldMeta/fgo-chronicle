@@ -1,8 +1,10 @@
 import { normaliseServantClassName } from "~/shared/featured-servants";
 import {
   assertCanvasReadbackUnblocked,
+  drawCoverImage,
   loadExportImage,
   resolveExportFontFamily,
+  truncateCanvasText as truncateText,
 } from "./canvas-export-utils";
 
 export interface DestinyOrderExportSlot {
@@ -87,7 +89,7 @@ function wrapTwoLines(
 ): string[] {
   if (ctx.measureText(text).width <= maxWidth) return [text];
 
-  // Allow breaking on spaces, hyphens, or slashes without truncating names
+  // Allow breaking on spaces, hyphens, or slashes
   const tokens = text.split(/(?<=[-\s/])/).filter(Boolean);
   if (tokens.length > 1) {
     let line1 = "";
@@ -103,9 +105,7 @@ function wrapTwoLines(
     }
     if (line1.trim().length > 0 && splitIdx < tokens.length) {
       const line2 = tokens.slice(splitIdx).join("").trim();
-      if (ctx.measureText(line2).width <= maxWidth) {
-        return [line1.trimEnd(), line2];
-      }
+      return [line1.trimEnd(), truncateText(ctx, line2, maxWidth)];
     }
   }
 
@@ -114,7 +114,10 @@ function wrapTwoLines(
   while (split > 1 && ctx.measureText(text.slice(0, split)).width > maxWidth) {
     split--;
   }
-  return [text.slice(0, split).trimEnd(), text.slice(split).trimStart()];
+  return [
+    text.slice(0, split).trimEnd(),
+    truncateText(ctx, text.slice(split).trimStart(), maxWidth),
+  ];
 }
 
 export async function exportDestinyOrderPng(
@@ -203,14 +206,20 @@ export async function exportDestinyOrderPng(
 
   ctx.save();
   ctx.textBaseline = "middle";
-  ctx.fillStyle = palette.primaryText;
-  ctx.font = `700 16px ${fontFamily}`;
-  ctx.fillText(campaignName, padX, headerMidY);
-
   ctx.fillStyle = palette.secondaryText;
   ctx.font = `400 13px ${fontFamily}`;
+  const dateW = ctx.measureText(dateRange).width;
   ctx.textAlign = "right";
   ctx.fillText(dateRange, width - padX, headerMidY);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = palette.primaryText;
+  ctx.font = `700 16px ${fontFamily}`;
+  ctx.fillText(
+    truncateText(ctx, campaignName, Math.max(120, innerW - dateW - 16)),
+    padX,
+    headerMidY,
+  );
   ctx.restore();
 
   cursorY += campaignHeaderHeight;
@@ -250,7 +259,11 @@ export async function exportDestinyOrderPng(
       ctx.textBaseline = "middle";
       ctx.fillStyle = palette.secondaryText;
       ctx.font = `600 12px ${fontFamily}`;
-      ctx.fillText(displayLabel, railBorderX - 12, rowMidY);
+      ctx.fillText(
+        truncateText(ctx, displayLabel, classRailW - 16),
+        railBorderX - 12,
+        rowMidY,
+      );
       ctx.restore();
 
       // Column 2: Portrait (60x60, 2px radius, 1px subtle border)
@@ -272,7 +285,14 @@ export async function exportDestinyOrderPng(
           2,
         );
         ctx.clip();
-        ctx.drawImage(img, portraitX, portraitY, portraitSize, portraitSize);
+        drawCoverImage(
+          ctx,
+          img,
+          portraitX,
+          portraitY,
+          portraitSize,
+          portraitSize,
+        );
         ctx.restore();
       } else {
         ctx.save();

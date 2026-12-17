@@ -219,3 +219,34 @@ export async function loadExportImage(
     remaining,
   );
 }
+
+export function truncateCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let result = text;
+  while (result.length > 1 && ctx.measureText(`${result}…`).width > maxWidth) {
+    result = result.slice(0, -1);
+  }
+  return `${result.trimEnd()}…`;
+}
+
+export function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  const nw = img.naturalWidth || w;
+  const nh = img.naturalHeight || h;
+  const scale = Math.max(w / nw, h / nh);
+  const sw = w / scale;
+  const sh = h / scale;
+  const sx = (nw - sw) / 2;
+  const sy = (nh - sh) / 2;
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
