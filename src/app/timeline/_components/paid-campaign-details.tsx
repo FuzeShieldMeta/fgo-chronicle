@@ -139,6 +139,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const [frozenPoolOrder, setFrozenPoolOrder] = useState<string[] | null>(null);
   const [orderStale, setOrderStale] = useState(false);
   const [confirmingResetRatings, setConfirmingResetRatings] = useState(false);
+  const [confirmingClearDestiny, setConfirmingClearDestiny] = useState(false);
 
   const [destinyTab, setDestinyTab] = useState<"build" | "browse">("build");
   const [query, setQuery] = useState(searchQuery?.trim() ?? "");
@@ -163,6 +164,11 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       setUncontrolledRatings(loadGssrRatings());
     }
   }, [controlledRatings]);
+
+  useEffect(() => {
+    setConfirmingClearDestiny(false);
+    setConfirmingResetRatings(false);
+  }, [storageCampaignKey]);
 
   useEffect(() => {
     if (isDestinyOrder && controlledDestinyPicks === undefined) {
@@ -552,13 +558,35 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 </span>
                 <div className="paid-destiny-actions">
                   {selectedSlotCount > 0 ? (
-                    <button
-                      type="button"
-                      className="timeline-tonal-button timeline-pickup-action-btn"
-                      onClick={clearDestinyLineup}
-                    >
-                      Clear
-                    </button>
+                    confirmingClearDestiny ? (
+                      <>
+                        <button
+                          type="button"
+                          className="timeline-tonal-button timeline-pickup-action-btn timeline-danger-button"
+                          onClick={() => {
+                            clearDestinyLineup();
+                            setConfirmingClearDestiny(false);
+                          }}
+                        >
+                          Confirm clear
+                        </button>
+                        <button
+                          type="button"
+                          className="timeline-tonal-button timeline-pickup-action-btn"
+                          onClick={() => setConfirmingClearDestiny(false)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="timeline-tonal-button timeline-pickup-action-btn"
+                        onClick={() => setConfirmingClearDestiny(true)}
+                      >
+                        Clear
+                      </button>
+                    )
                   ) : null}
                   <button
                     type="button"

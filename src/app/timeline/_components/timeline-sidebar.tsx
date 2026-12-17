@@ -541,6 +541,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           timeZone={timeZone}
           onSelect={onSelectSearchEntry}
           onPlan={onPlanSearchEntry}
+          wishlist={wishlist}
+          onSetWishlistTier={onSetWishlistTier}
           onBack={onBackFromSearch}
           onClose={onClose}
         />
@@ -597,6 +599,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           scheduleStartDay={viewStartDay}
           scheduleEndDay={viewEndDay}
           timeZone={timeZone}
+          autoConvertFragments={pullFragments}
           onClose={onCloseSelectedDay}
           onBack={onReturnToPreviousSidebar}
         />

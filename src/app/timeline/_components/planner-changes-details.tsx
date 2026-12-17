@@ -141,6 +141,12 @@ export function PlannerChangesDetails({
     groupIds: string[];
     itemIdsByGroup: Record<string, string[]>;
   } | null>(null);
+  const [pendingDeleteSessionId, setPendingDeleteSessionId] = useState<
+    string | null
+  >(null);
+  const [pendingRemoveWishlistKey, setPendingRemoveWishlistKey] = useState<
+    string | null
+  >(null);
   const sessionBalances = useMemo(
     () =>
       forecast?.ready
@@ -636,18 +642,54 @@ export function PlannerChangesDetails({
                           >
                             Remove
                           </button>
+                        ) : pendingDeleteSessionId === session.id &&
+                          onDeleteSession ? (
+                          <>
+                            <button
+                              type="button"
+                              className="timeline-tonal-button timeline-danger-button"
+                              aria-label={`Confirm delete plan for ${session.target.name} on ${session.day}`}
+                              onClick={() => {
+                                onDeleteSession(session.id);
+                                setPendingDeleteSessionId(null);
+                              }}
+                            >
+                              Confirm delete
+                            </button>
+                            <button
+                              type="button"
+                              className="timeline-tonal-button"
+                              onClick={() => setPendingDeleteSessionId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </>
                         ) : (
-                          <button
-                            type="button"
-                            className="timeline-tonal-button"
-                            disabled={opening || outsideTimeline}
-                            aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
-                            onClick={() =>
-                              void open(() => onOpenSession(session))
-                            }
-                          >
-                            Edit plan
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="timeline-tonal-button"
+                              disabled={opening || outsideTimeline}
+                              aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
+                              onClick={() =>
+                                void open(() => onOpenSession(session))
+                              }
+                            >
+                              Edit plan
+                            </button>
+                            {onDeleteSession ? (
+                              <button
+                                type="button"
+                                className="timeline-tonal-button timeline-danger-button"
+                                aria-label={`Delete plan for ${session.target.name} on ${session.day}`}
+                                onClick={() =>
+                                  setPendingDeleteSessionId(session.id)
+                                }
+                              >
+                                Delete
+                              </button>
+                            ) : null}
+                          </>
                         )}
                       </div>
                     </div>
@@ -833,12 +875,35 @@ export function PlannerChangesDetails({
                         </button>
                       ) : null}
                       {onRemoveWishlistItem ? (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveWishlistItem(item.key)}
-                        >
-                          Remove
-                        </button>
+                        pendingRemoveWishlistKey === item.key ? (
+                          <>
+                            <button
+                              type="button"
+                              className="timeline-danger-button"
+                              onClick={() => {
+                                onRemoveWishlistItem(item.key);
+                                setPendingRemoveWishlistKey(null);
+                              }}
+                            >
+                              Confirm remove
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingRemoveWishlistKey(null)}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingRemoveWishlistKey(item.key)
+                            }
+                          >
+                            Remove
+                          </button>
+                        )
                       ) : null}
                     </div>
                   </li>

@@ -30,6 +30,7 @@ import {
 } from "~/shared/timeline-search";
 import { ServantIdentity, ServantThumbnail } from "./servant-thumbnail";
 import { ServantShareButton } from "./servant-share-button";
+import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
@@ -283,6 +284,8 @@ export function TimelineSearchResult({
   onExpandedChange,
   onSelect,
   onPlan,
+  wishlistTier,
+  onToggleWishlist,
   pullEstimate,
   rerunLabel,
   showServantShare = true,
@@ -300,6 +303,8 @@ export function TimelineSearchResult({
   onExpandedChange: (expanded: boolean) => void;
   onSelect: () => void;
   onPlan?: (servantId?: number) => void;
+  wishlistTier?: WishlistTier | null;
+  onToggleWishlist?: () => void;
   showServantShare?: boolean;
 }) {
   const matching = entry.servants.filter((servant) =>
@@ -413,7 +418,8 @@ export function TimelineSearchResult({
           <SearchServants servants={preview} matching={matching.length > 0} />
         ) : null}
       </button>
-      {(entry.kind === "BANNER" && (rerunLabel || onPlan || isPaid)) ||
+      {(entry.kind === "BANNER" &&
+        (rerunLabel || onPlan || isPaid || onToggleWishlist)) ||
       (showServantShare && matching.length > 0) ? (
         <div className="timeline-search-card-footer">
           {rerunLabel && !isPaid ? (
@@ -432,6 +438,21 @@ export function TimelineSearchResult({
                 servantName={matching[0].name}
                 variant="icon"
               />
+            ) : null}
+            {entry.kind === "BANNER" && onToggleWishlist ? (
+              <button
+                type="button"
+                className="timeline-tonal-button timeline-search-plan-button"
+                aria-pressed={Boolean(wishlistTier)}
+                aria-label={
+                  wishlistTier
+                    ? `Remove ${entry.name} from wishlist`
+                    : `Add ${entry.name} to wishlist`
+                }
+                onClick={onToggleWishlist}
+              >
+                {wishlistTier ? "★ Wishlisted" : "☆ Wishlist"}
+              </button>
             ) : null}
             {entry.kind === "BANNER" && isPaid ? (
               <button
@@ -492,6 +513,8 @@ export function TimelineSearchDetails({
   timeZone,
   onSelect,
   onPlan,
+  wishlist,
+  onSetWishlistTier,
   onBack,
   onClose,
   state,
@@ -503,6 +526,11 @@ export function TimelineSearchDetails({
   timeZone: string;
   onSelect: (entry: TimelineSearchEntry) => Promise<void>;
   onPlan?: (entry: TimelineSearchEntry, servantId?: number) => Promise<void>;
+  wishlist?: readonly WishlistItem[];
+  onSetWishlistTier?: (
+    item: Omit<WishlistItem, "tier">,
+    tier: WishlistTier | null,
+  ) => void;
   onBack?: () => void;
   onClose: () => void;
   state: TimelineSearchState;
@@ -563,6 +591,10 @@ export function TimelineSearchDetails({
   }, [current, debounced, enabled, scheduleStartDay, search.data, timeZone]);
   const showMatchedServantCard =
     matchedServants.length >= 1 && matchedServants.length <= 3;
+  const wishlistByKey = useMemo(
+    () => new Map((wishlist ?? []).map((item) => [item.key, item.tier])),
+    [wishlist],
+  );
   useLayoutEffect(() => {
     if (restoredScroll.current || !current || (enabled && !search.data)) return;
     if (panelRef.current) panelRef.current.scrollTop = scrollPosition.current;
@@ -741,6 +773,25 @@ export function TimelineSearchDetails({
                           onPlan={
                             kind === "BANNER" && onPlan && !ended
                               ? (servantId) => void plan(entry, servantId)
+                              : undefined
+                          }
+                          wishlistTier={wishlistByKey.get(entry.key) ?? null}
+                          onToggleWishlist={
+                            kind === "BANNER" && onSetWishlistTier
+                              ? () =>
+                                  onSetWishlistTier(
+                                    {
+                                      key: entry.key,
+                                      name: entry.name,
+                                      startsAtIso: entry.startsAt.toISOString(),
+                                      servantName:
+                                        matchedServant?.name ??
+                                        entry.servants[0]?.name,
+                                    },
+                                    wishlistByKey.has(entry.key)
+                                      ? null
+                                      : "MUST_PULL",
+                                  )
                               : undefined
                           }
                         />
