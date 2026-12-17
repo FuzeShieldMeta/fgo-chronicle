@@ -145,6 +145,14 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
         >
           Quick setup
         </button>
+        <button
+          id="timeline-start-mobile-help"
+          type="button"
+          className="timeline-tonal-button timeline-start-mobile-trigger"
+          onClick={onOpenHelp}
+        >
+          How it works
+        </button>
       </div>
     </section>
   );

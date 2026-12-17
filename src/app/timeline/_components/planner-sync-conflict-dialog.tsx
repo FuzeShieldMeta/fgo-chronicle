@@ -9,12 +9,20 @@ import type {
 } from "~/app/timeline/_lib/planner-state";
 
 function payloadSummary(payload: PlannerStatePayload) {
+  const balances = payload.profile?.snapshot.balances ?? null;
+  const gssrRatings = Object.keys(payload.gssrRatings ?? {}).length;
+  const destinyOrderPicks = Object.values(
+    payload.destinyOrderPicks ?? {},
+  ).reduce((sum, picks) => sum + Object.keys(picks).length, 0);
   return {
-    hasProfile: payload.profile !== null,
+    effectiveDate: payload.profile?.snapshot.effectiveDate ?? null,
+    balances,
     rewardChoices: Object.keys(payload.rewardPreferences.includedByRewardId)
       .length,
     sessions: payload.summonSessions.length,
     wishlist: payload.wishlist.length,
+    gssrRatings,
+    destinyOrderPicks,
   };
 }
 
@@ -41,12 +49,24 @@ function CopySummary({
         </p>
       ) : null}
       <ul>
-        <li>{summary.hasProfile ? "Balances entered" : "No balances"}</li>
+        <li>
+          {summary.balances
+            ? `${summary.balances.SAINT_QUARTZ.toLocaleString("en-NZ")} SQ · ${summary.balances.SUMMON_TICKET.toLocaleString("en-NZ")} tickets · ${summary.balances.SAINT_QUARTZ_FRAGMENT.toLocaleString("en-NZ")} fragments${summary.effectiveDate ? ` (as of ${summary.effectiveDate})` : ""}`
+            : "No balances"}
+        </li>
         <li>{summary.rewardChoices} reward overrides</li>
         <li>{summary.sessions} summon sessions</li>
         <li>
           {summary.wishlist} wishlist{" "}
           {summary.wishlist === 1 ? "item" : "items"}
+        </li>
+        <li>
+          {summary.gssrRatings} GSSR{" "}
+          {summary.gssrRatings === 1 ? "rating" : "ratings"}
+        </li>
+        <li>
+          {summary.destinyOrderPicks} Destiny Order{" "}
+          {summary.destinyOrderPicks === 1 ? "pick" : "picks"}
         </li>
       </ul>
     </section>

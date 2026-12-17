@@ -4754,6 +4754,7 @@ a.timeline-tonal-button {
 
 .timeline-start-mobile-setup {
   display: none;
+  gap: 8px;
   width: 100%;
   padding: 8px;
 }
