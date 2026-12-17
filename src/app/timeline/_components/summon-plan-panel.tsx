@@ -107,6 +107,7 @@ export function SummonPlanPanel({
   editingSession = null,
   availabilityError = null,
   loadingDetails = false,
+  autoConvertFragments = true,
   originalCostIncluded = true,
   onShowOdds,
 }: {
@@ -122,6 +123,7 @@ export function SummonPlanPanel({
   editingSession?: SummonSession | null;
   availabilityError?: string | null;
   loadingDetails?: boolean;
+  autoConvertFragments?: boolean;
   originalCostIncluded?: boolean;
   onShowOdds?: () => void;
 }) {
@@ -178,7 +180,10 @@ export function SummonPlanPanel({
   const { startingBonusCount } = spending;
   const availablePulls = useMemo(() => {
     try {
-      return pullBudgets.map(({ label, useFragments, useTickets }) => ({
+      const budgets = autoConvertFragments
+        ? pullBudgets
+        : pullBudgets.filter(({ useFragments }) => !useFragments);
+      return budgets.map(({ label, useFragments, useTickets }) => ({
         label,
         ...calculateAvailablePulls({
           quartz: previewBalances.SAINT_QUARTZ,
@@ -190,7 +195,7 @@ export function SummonPlanPanel({
     } catch {
       return null;
     }
-  }, [previewBalances, startingBonusCount]);
+  }, [autoConvertFragments, previewBalances, startingBonusCount]);
   const cost = useMemo(() => {
     try {
       return calculateSummonCost({

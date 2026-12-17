@@ -1,4 +1,5 @@
 "use client";
+import { DecimalRangeInput } from "./decimal-range-input";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import {
@@ -85,6 +86,7 @@ export function TimelineDayDetails({
   scheduleStartDay,
   scheduleEndDay,
   timeZone,
+  autoConvertFragments = true,
   onClose,
   onBack,
 }: {
@@ -110,6 +112,7 @@ export function TimelineDayDetails({
   scheduleStartDay?: string;
   scheduleEndDay?: string;
   timeZone: string;
+  autoConvertFragments?: boolean;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -639,16 +642,12 @@ export function TimelineDayDetails({
           {effectiveRateSelection === "ENTERED" ? (
             <label className="summon-field">
               Rate percentage
-              <input
-                type="number"
-                min="0.0001"
-                max="100"
-                step="0.0001"
+              <DecimalRangeInput
                 value={customRatePercent}
-                onChange={(event) => {
-                  setCustomRatePercent(
-                    Math.min(100, Math.max(0.0001, Number(event.target.value))),
-                  );
+                min={0.0001}
+                max={100}
+                onChange={(next) => {
+                  setCustomRatePercent(next);
                   setRateChanged(true);
                 }}
               />
@@ -741,6 +740,7 @@ export function TimelineDayDetails({
             editingSession={editingSession}
             availabilityError={availabilityError}
             loadingDetails={waitingForBanner}
+            autoConvertFragments={autoConvertFragments}
             originalCostIncluded={originalCostIncluded}
             onShowOdds={() => setTab("PROBABILITY")}
           />
