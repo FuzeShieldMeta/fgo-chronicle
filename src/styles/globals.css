@@ -335,10 +335,6 @@ button {
   white-space: nowrap;
 }
 
-.timeline-brand-short {
-  display: none;
-}
-
 .timeline-header-actions {
   display: inline-flex;
   align-items: center;
@@ -7253,12 +7249,10 @@ a.timeline-pickup-servant-link:hover {
     width: 100%;
   }
 
-  .timeline-brand-full,
   .timeline-resources-full {
     display: none;
   }
 
-  .timeline-brand-short,
   .timeline-resources-short {
     display: inline;
   }
@@ -7584,10 +7578,6 @@ a.timeline-pickup-servant-link:hover {
   .timeline-brand-mark {
     width: 28px;
     height: 28px;
-  }
-
-  .timeline-brand-short {
-    display: none;
   }
 
   .timeline-header-merged .timeline-month-jump {

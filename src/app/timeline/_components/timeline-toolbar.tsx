@@ -85,12 +85,7 @@ export const TimelineToolbar = memo(function TimelineToolbar({
     <header className="timeline-app-bar timeline-header-merged">
       <div className="timeline-header-brand">
         <span className="timeline-brand-mark" aria-hidden="true" />
-        <h1 className="timeline-app-title">
-          <span className="timeline-brand-full">FGO Chronicle</span>
-          <span className="timeline-brand-short" aria-hidden="true">
-            FGO
-          </span>
-        </h1>
+        <h1 className="timeline-app-title">FGO Chronicle</h1>
       </div>
 
       <nav
