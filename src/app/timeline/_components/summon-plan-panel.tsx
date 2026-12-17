@@ -106,6 +106,7 @@ export function SummonPlanPanel({
   earliestAffordableDay,
   editingSession = null,
   availabilityError = null,
+  loadingDetails = false,
   originalCostIncluded = true,
   onShowOdds,
 }: {
@@ -120,6 +121,7 @@ export function SummonPlanPanel({
   earliestAffordableDay?: string | null;
   editingSession?: SummonSession | null;
   availabilityError?: string | null;
+  loadingDetails?: boolean;
   originalCostIncluded?: boolean;
   onShowOdds?: () => void;
 }) {
@@ -228,7 +230,7 @@ export function SummonPlanPanel({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (availabilityError) return;
+    if (availabilityError || loadingDetails) return;
     if (!banner || !target) {
       setError("Select a summoning campaign and target Servant.");
       return;
@@ -701,7 +703,10 @@ export function SummonPlanPanel({
       ) : null}
 
       <div className="timeline-form-actions summon-plan-actions">
-        <button type="submit" disabled={Boolean(availabilityError)}>
+        <button
+          type="submit"
+          disabled={Boolean(availabilityError) || loadingDetails}
+        >
           {editingSession ? "Update plan" : "Save plan"}
         </button>
       </div>

@@ -439,6 +439,27 @@ describe("Changes sidebar", () => {
     expect(html).toContain("Remove");
     expect(html).not.toContain("Edit plan");
   });
+  it("labels muted plans clearly and groups card action buttons", () => {
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[{ ...session, muted: true }]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={new Map()}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-10-16"
+        throughDay="2026-12-31"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn()}
+        onOpenReward={vi.fn()}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Muted. Excluded from the forecast.");
+    expect(html).toContain('class="timeline-change-plan-buttons"');
+  });
 });
 
 describe("resource change markers", () => {

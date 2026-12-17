@@ -442,8 +442,8 @@ export function TimelineIncomeDetails({
                 {needsDecision ? (
                   <small className="timeline-reward-decision-status">
                     Needs your choice. This reward is currently{" "}
-                    {contribution.defaultIncluded ? "included" : "excluded"} by
-                    default.
+                    {contribution.included ? "included" : "excluded"} in your
+                    forecast.
                   </small>
                 ) : null}
                 {contribution.inclusionReason ? (

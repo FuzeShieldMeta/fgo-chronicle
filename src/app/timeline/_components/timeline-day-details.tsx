@@ -28,6 +28,10 @@ import {
   resolveAutomaticSummonRate,
   standardSummonRateEvidenceUrl,
 } from "~/app/timeline/_lib/summon-rate";
+import {
+  allocatePresetPulls,
+  calculateSummonCost,
+} from "~/app/timeline/_lib/summon-cost";
 import type { SummonSession } from "~/app/timeline/_lib/summon-session";
 import { pickupIncludesDay } from "../_lib/banner-campaign";
 import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
@@ -241,14 +245,15 @@ export function TimelineDayDetails({
   const availabilityError =
     !selectedBanner && selectedBannerId
       ? "This pickup is no longer available on this date."
-      : waitingForBanner ||
-          (!data && (hasSavedLineup || targetServantId !== null))
-        ? "The pickup details must load before this plan can be saved."
-        : (lineups.length || savedLineupMissing) && !selectedLineup
-          ? "Choose a lineup that is available on this date."
-          : targetServantId !== null && !selectedFeatured
-            ? "Choose a target available in this pickup."
-            : null;
+      : waitingForBanner
+        ? null
+        : !data && (hasSavedLineup || targetServantId !== null)
+          ? "The pickup details must load before this plan can be saved."
+          : (lineups.length || savedLineupMissing) && !selectedLineup
+            ? "Choose a lineup that is available on this date."
+            : targetServantId !== null && !selectedFeatured
+              ? "Choose a target available in this pickup."
+              : null;
   const originalCostIncluded =
     !editingSession ||
     (!unavailableSessionIds?.has(editingSession.id) &&
@@ -490,7 +495,22 @@ export function TimelineDayDetails({
             <select
               value={selectedLineup?.id ?? ""}
               onChange={(event) => {
-                setSelectedLineupId(event.target.value);
+                const nextLineupId = event.target.value;
+                setSelectedLineupId(nextLineupId);
+                const nextLineup = activeLineups.find(
+                  (lineup) => lineup.id === nextLineupId,
+                );
+                const stillFeatured =
+                  Boolean(selectedServantId) &&
+                  Boolean(
+                    nextLineup?.featured.some(
+                      ({ servant }) => String(servant.id) === selectedServantId,
+                    ),
+                  );
+                if (!stillFeatured) {
+                  setSelectedServantId("");
+                  setCustomTargetName("");
+                }
                 setRateSelection(null);
                 setRateChanged(true);
                 setSavedMessage(null);
@@ -612,7 +632,7 @@ export function TimelineDayDetails({
               ) : null}
               <option value="ENTERED">Enter another rate</option>
             </select>
-            {automaticRate ? null : (
+            {automaticRate || waitingForBanner ? null : (
               <small>Rarity is unavailable. Enter the target rate.</small>
             )}
           </label>
@@ -720,6 +740,7 @@ export function TimelineDayDetails({
             earliestAffordableDay={earliestAffordableDay}
             editingSession={editingSession}
             availabilityError={availabilityError}
+            loadingDetails={waitingForBanner}
             originalCostIncluded={originalCostIncluded}
             onShowOdds={() => setTab("PROBABILITY")}
           />
@@ -736,12 +757,34 @@ export function TimelineDayDetails({
             plannedSingles={spending.quartzSingles + spending.tickets}
             startingBonusCount={spending.startingBonusCount}
             onUsePlan={({ multis, singles }) => {
-              setSpending((current) => ({
-                ...current,
-                multis,
-                quartzSingles: singles,
-                tickets: 0,
-              }));
+              setSpending((current) => {
+                if (current.tickets <= 0) {
+                  return {
+                    ...current,
+                    multis,
+                    quartzSingles: singles,
+                    tickets: 0,
+                  };
+                }
+                const targetPulls = calculateSummonCost({
+                  multis,
+                  quartzSingles: singles,
+                  tickets: 0,
+                  fragmentsConverted: 0,
+                  startingBonusCount: current.startingBonusCount,
+                }).totalResults;
+                const allocation = allocatePresetPulls({
+                  targetPulls,
+                  availableTickets: current.tickets,
+                  startingBonusCount: current.startingBonusCount,
+                });
+                return {
+                  ...current,
+                  multis: allocation.multis,
+                  quartzSingles: allocation.quartzSingles,
+                  tickets: allocation.tickets,
+                };
+              });
               setTab("PLAN");
             }}
           />
@@ -791,6 +834,11 @@ export function TimelineDayDetails({
                         type="button"
                         className="summon-danger-button"
                         onClick={() => {
+                          if (editingSessionId === session.id) {
+                            setEditingSessionId(null);
+                            setSpending(initialSpending);
+                            setSavedMessage(null);
+                          }
                           onDelete(session.id);
                           setPendingDeleteId(null);
                         }}
@@ -820,9 +868,17 @@ export function TimelineDayDetails({
                     const data = new FormData(event.currentTarget);
                     const nextDay = data.get("day");
                     if (typeof nextDay === "string") {
-                      setSessionActionError(
-                        onMove(session.id, nextDay) ?? null,
-                      );
+                      const moveError = onMove(session.id, nextDay) ?? null;
+                      setSessionActionError(moveError);
+                      if (
+                        !moveError &&
+                        editingSessionId === session.id &&
+                        nextDay !== day
+                      ) {
+                        setEditingSessionId(null);
+                        setSpending(initialSpending);
+                        setSavedMessage(null);
+                      }
                     }
                   }}
                 >

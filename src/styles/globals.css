@@ -1970,16 +1970,24 @@ a.timeline-tonal-button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: 6px 12px;
 }
 
 .timeline-change-plan-actions>span {
   min-width: 0;
-  flex: 1 1 10rem;
+  flex: 1 1 8rem;
 }
 
-.timeline-change-plan-actions>button,
-.timeline-change-plan-actions>a {
+.timeline-change-plan-buttons {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-change-plan-buttons>button,
+.timeline-change-plan-buttons>a {
   flex: 0 0 auto;
   min-height: var(--timeline-control-height);
   padding-inline: 12px;
@@ -1987,9 +1995,10 @@ a.timeline-tonal-button {
   font-size: var(--timeline-type-dense);
   letter-spacing: normal;
   text-transform: none;
+  white-space: nowrap;
 }
 
-.timeline-change-plan-actions>.servant-share-button {
+.timeline-change-plan-buttons>.servant-share-button {
   min-width: var(--timeline-control-height);
   padding-inline: 0;
 }

@@ -188,7 +188,7 @@ export function PlannerChangesDetails({
       return filtered;
     }
 
-    const byGroupId = new Map(excludedGroups.map((group) => [group.id, group]));
+    const byGroupId = new Map(filtered.map((group) => [group.id, group]));
     const ordered: typeof excludedGroups = [];
     for (const groupId of snapshot.groupIds) {
       const liveGroup = byGroupId.get(
@@ -197,11 +197,23 @@ export function PlannerChangesDetails({
       if (!liveGroup) continue;
       const itemById = new Map(liveGroup.items.map((item) => [item.id, item]));
       const orderedIds = snapshot.itemIdsByGroup[groupId] ?? [];
+      const seen = new Set<string>();
       const items = orderedIds
-        .map((id) => itemById.get(id))
+        .map((id) => {
+          seen.add(id);
+          return itemById.get(id);
+        })
         .filter((item): item is NonNullable<typeof item> => item !== undefined);
+      for (const item of liveGroup.items) {
+        if (!seen.has(item.id)) items.push(item);
+      }
       if (items.length > 0) {
         ordered.push({ ...liveGroup, items });
+      }
+    }
+    for (const group of filtered) {
+      if (!snapshot.groupIds.includes(group.id)) {
+        ordered.push(group);
       }
     }
     return ordered;
@@ -284,7 +296,13 @@ export function PlannerChangesDetails({
                 setExportError(null);
                 void (async () => {
                   try {
-                    const sorted = [...sessions].sort(compareSummonSessions);
+                    const sorted = [...sessions]
+                      .filter(
+                        (session) =>
+                          !unavailableSessionIds?.has(session.id) &&
+                          (session.status !== "PLANNED" || !session.muted),
+                      )
+                      .sort(compareSummonSessions);
                     const activeTheme =
                       document.documentElement.dataset.theme === "dark"
                         ? "dark"
@@ -364,14 +382,14 @@ export function PlannerChangesDetails({
                               session,
                             )
                           : null;
-                      const status =
-                        session.target.guaranteedEligible &&
-                        cost.totalResults + session.startingGuaranteedCount >=
-                          summonPityThreshold
+                      const status = hasShortfall
+                        ? ("Shortfall" as const)
+                        : session.target.guaranteedEligible &&
+                            cost.totalResults +
+                              session.startingGuaranteedCount >=
+                              summonPityThreshold
                           ? ("Pity ready" as const)
-                          : hasShortfall
-                            ? ("Shortfall" as const)
-                            : ("Odds" as const);
+                          : ("Odds" as const);
                       const banner = events.get(`banner:${session.banner.id}`);
                       const servant =
                         (session.target.servantId === null
@@ -384,6 +402,9 @@ export function PlannerChangesDetails({
                         standardSsrOdds(
                           cost.totalResults,
                           session.target.rate,
+                          session.target.guaranteedEligible
+                            ? summonPityThreshold
+                            : Number.POSITIVE_INFINITY,
                         ) * 100;
                       return {
                         day: session.day,
@@ -587,46 +608,48 @@ export function PlannerChangesDetails({
                         · {cost.totalResults.toLocaleString("en-NZ")}{" "}
                         {cost.totalResults === 1 ? "pull" : "pulls"}
                       </span>
-                      {session.target.servantId !== null && servant ? (
-                        <ServantShareButton
-                          servantId={servant.id}
-                          servantName={servant.name}
-                          variant="icon"
-                        />
-                      ) : null}
-                      {onSearchServant && servantUrl ? (
-                        <a
-                          className="timeline-pickup-atlas-link"
-                          href={servantUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
-                        >
-                          Atlas ↗
-                        </a>
-                      ) : null}
-                      {outsideTimeline && onDeleteSession ? (
-                        <button
-                          type="button"
-                          className="timeline-tonal-button timeline-danger-button"
-                          aria-label={`Remove plan for ${session.target.name} on ${session.day}`}
-                          onClick={() => onDeleteSession(session.id)}
-                        >
-                          Remove
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="timeline-tonal-button"
-                          disabled={opening || outsideTimeline}
-                          aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
-                          onClick={() =>
-                            void open(() => onOpenSession(session))
-                          }
-                        >
-                          Edit plan
-                        </button>
-                      )}
+                      <div className="timeline-change-plan-buttons">
+                        {session.target.servantId !== null && servant ? (
+                          <ServantShareButton
+                            servantId={servant.id}
+                            servantName={servant.name}
+                            variant="icon"
+                          />
+                        ) : null}
+                        {onSearchServant && servantUrl ? (
+                          <a
+                            className="timeline-pickup-atlas-link"
+                            href={servantUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                          >
+                            Atlas ↗
+                          </a>
+                        ) : null}
+                        {outsideTimeline && onDeleteSession ? (
+                          <button
+                            type="button"
+                            className="timeline-tonal-button timeline-danger-button"
+                            aria-label={`Remove plan for ${session.target.name} on ${session.day}`}
+                            onClick={() => onDeleteSession(session.id)}
+                          >
+                            Remove
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="timeline-tonal-button"
+                            disabled={opening || outsideTimeline}
+                            aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
+                            onClick={() =>
+                              void open(() => onOpenSession(session))
+                            }
+                          >
+                            Edit plan
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {session.status === "PLANNED" && onToggleMuted ? (
                       <label className="summon-checkbox-field">
@@ -648,6 +671,10 @@ export function PlannerChangesDetails({
                     ) : null}
                     {outsideTimeline ? (
                       <small>Outside the current timeline</small>
+                    ) : session.status === "PLANNED" && session.muted ? (
+                      <p className="summon-helper-text">
+                        Muted. Excluded from the forecast.
+                      </p>
                     ) : unavailable ? (
                       <div className="timeline-change-unavailable-actions">
                         <small>
@@ -700,6 +727,10 @@ export function PlannerChangesDetails({
                           </p>
                         ) : null}
                       </>
+                    ) : session.status === "PLANNED" && session.muted ? (
+                      <p className="summon-helper-text">
+                        Muted. Excluded from the forecast.
+                      </p>
                     ) : unavailable ? (
                       <p className="summon-helper-text">
                         Pickup or target unavailable on this date. Excluded from
