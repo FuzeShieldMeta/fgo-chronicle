@@ -20,6 +20,7 @@ import {
   standardSoloSsrRate,
   standardSummonRates,
 } from "~/app/timeline/_lib/summon-rate";
+import { loadPlayerForecastProfile } from "~/app/timeline/_lib/player-forecast";
 
 const RATE_PRESETS = [
   {
@@ -74,11 +75,38 @@ export function PityCalculatorClient() {
   const [fragmentsInput, setFragmentsInput] = useState(() =>
     resolveInitialIntParam(searchParams.get("fragments"), "0"),
   );
+  const [pityInput, setPityInput] = useState(() => {
+    const raw = searchParams.get("pity");
+    if (raw === null || raw.trim() === "") return "0";
+    return String(Math.min(summonPityThreshold - 1, parseNonNegativeInt(raw)));
+  });
   const [presetId, setPresetId] = useState<RatePresetId>(() =>
     parsePresetParam(searchParams.get("preset")),
   );
+  const [savedBalances, setSavedBalances] = useState<{
+    sq: number;
+    tickets: number;
+    fragments: number;
+  } | null>(null);
+  const [loadedBalancesNotice, setLoadedBalancesNotice] = useState(false);
   const [copiedOdds, setCopiedOdds] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const profile = loadPlayerForecastProfile(window.localStorage);
+      if (profile) {
+        const balances = profile.snapshot.balances;
+        setSavedBalances({
+          sq: balances.SAINT_QUARTZ,
+          tickets: balances.SUMMON_TICKET,
+          fragments: balances.SAINT_QUARTZ_FRAGMENT,
+        });
+      }
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -91,6 +119,10 @@ export function PityCalculatorClient() {
   const sq = parseNonNegativeInt(sqInput);
   const tickets = parseNonNegativeInt(ticketsInput);
   const fragments = parseNonNegativeInt(fragmentsInput);
+  const currentPity = Math.min(
+    summonPityThreshold - 1,
+    parseNonNegativeInt(pityInput),
+  );
 
   const preset =
     RATE_PRESETS.find((item) => item.id === presetId) ?? RATE_PRESETS[0];
@@ -108,31 +140,37 @@ export function PityCalculatorClient() {
         rate: preset.rate,
         summonResults: Math.min(budget.total, 2000),
         startingCopies: 0,
-        startingGuaranteedCount: 0,
+        startingGuaranteedCount: preset.pity !== null ? currentPity : 0,
         guaranteedAfter: preset.pity,
       }),
-    [budget.total, preset.pity, preset.rate],
+    [budget.total, currentPity, preset.pity, preset.rate],
   );
 
+  const effectivePityTarget =
+    preset.pity !== null ? Math.max(0, preset.pity - currentPity) : 0;
   const remainingPullsForPity =
-    preset.pity !== null ? Math.max(0, summonPityThreshold - budget.total) : 0;
+    preset.pity !== null ? Math.max(0, effectivePityTarget - budget.total) : 0;
   const remainingSqForPity =
     preset.pity !== null
       ? remainingQuartzForTargetPulls({
           quartz: sq,
           tickets,
           fragments,
-          targetPulls: preset.pity,
+          targetPulls: effectivePityTarget,
         })
       : 0;
 
   async function handleShareOdds() {
-    const query = new URLSearchParams({
+    const params = new URLSearchParams({
       sq: String(sq),
       tickets: String(tickets),
       fragments: String(fragments),
       preset: presetId,
-    }).toString();
+    });
+    if (preset.pity !== null && currentPity > 0) {
+      params.set("pity", String(currentPity));
+    }
+    const query = params.toString();
     const shareUrl = `${window.location.origin}/pity-calculator?${query}`;
     let copied = false;
     try {
@@ -177,6 +215,20 @@ export function PityCalculatorClient() {
           <h1>FGO Pity &amp; Summon Odds Calculator</h1>
         </div>
         <div className="sheet-header-actions">
+          {savedBalances ? (
+            <button
+              type="button"
+              className="sheet-header-link"
+              onClick={() => {
+                setSqInput(String(savedBalances.sq));
+                setTicketsInput(String(savedBalances.tickets));
+                setFragmentsInput(String(savedBalances.fragments));
+                setLoadedBalancesNotice(true);
+              }}
+            >
+              {loadedBalancesNotice ? "Balances loaded" : "Load my balances"}
+            </button>
+          ) : null}
           <button
             type="button"
             className="sheet-header-link"
@@ -213,7 +265,10 @@ export function PityCalculatorClient() {
               min={0}
               max={100000}
               value={sqInput}
-              onChange={(e) => setSqInput(e.target.value)}
+              onChange={(e) => {
+                setSqInput(e.target.value);
+                setLoadedBalancesNotice(false);
+              }}
             />
           </label>
 
@@ -234,7 +289,10 @@ export function PityCalculatorClient() {
               min={0}
               max={100000}
               value={ticketsInput}
-              onChange={(e) => setTicketsInput(e.target.value)}
+              onChange={(e) => {
+                setTicketsInput(e.target.value);
+                setLoadedBalancesNotice(false);
+              }}
             />
           </label>
 
@@ -255,7 +313,10 @@ export function PityCalculatorClient() {
               min={0}
               max={100000}
               value={fragmentsInput}
-              onChange={(e) => setFragmentsInput(e.target.value)}
+              onChange={(e) => {
+                setFragmentsInput(e.target.value);
+                setLoadedBalancesNotice(false);
+              }}
             />
           </label>
 
@@ -273,6 +334,22 @@ export function PityCalculatorClient() {
               ))}
             </select>
           </label>
+
+          {preset.pity !== null ? (
+            <label className="sheet-field">
+              <span className="sheet-field-label">
+                Current pity progress (0–329)
+              </span>
+              <input
+                className="sheet-input"
+                type="number"
+                min={0}
+                max={summonPityThreshold - 1}
+                value={pityInput}
+                onChange={(e) => setPityInput(e.target.value)}
+              />
+            </label>
+          ) : null}
         </div>
 
         <div className="sheet-kpi-strip" data-cols="2">
