@@ -16,6 +16,7 @@ import {
   summonPityThreshold,
 } from "../_lib/summon-cost";
 import { standardSoloSsrRate, standardSummonRates } from "../_lib/summon-rate";
+import { DecimalRangeInput } from "./decimal-range-input";
 
 const multiPresets = [1, 3, 5, 10, 20, 30] as const;
 const probabilityPresets = [50, 80, 90, 95, 99] as const;
@@ -447,17 +448,11 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
           <label className="summon-field">
             Custom probability
             <span className="summon-input-suffix">
-              <input
-                type="number"
-                min="0.01"
-                max="100"
-                step="0.01"
+              <DecimalRangeInput
                 value={desiredPercent}
-                onChange={(event) =>
-                  setDesiredPercent(
-                    Math.min(100, Math.max(0.01, Number(event.target.value))),
-                  )
-                }
+                min={0.01}
+                max={100}
+                onChange={setDesiredPercent}
               />
               <span aria-hidden="true">%</span>
             </span>

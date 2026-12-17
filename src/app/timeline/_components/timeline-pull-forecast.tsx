@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
 import { personalChangeKind } from "./personal-change-markers";
 import {
@@ -239,12 +246,81 @@ function buildSavedPlanPinTooltip(
   return lines.join("\n");
 }
 
+type DailyResourceSnapshot = {
+  quartz: number;
+  tickets: number;
+  fragments: number;
+};
+
+function buildDailyClosingSnapshots(
+  days: readonly string[],
+  incomeCells?: ReadonlyMap<string, IncomeLedgerCell>,
+): Map<string, DailyResourceSnapshot> {
+  const snapshots = new Map<string, DailyResourceSnapshot>();
+  if (!incomeCells || incomeCells.size === 0 || days.length === 0) {
+    return snapshots;
+  }
+  let lastQuartz: number | null = null;
+  let lastTickets: number | null = null;
+  let lastFragments: number | null = null;
+
+  const firstDay = days[0]!;
+  let latestBeforeQuartzDay = "";
+  let latestBeforeTicketsDay = "";
+  let latestBeforeFragmentsDay = "";
+  for (const cell of incomeCells.values()) {
+    if (cell.closingBalance === null || cell.day >= firstDay) continue;
+    if (cell.itemType === "SAINT_QUARTZ" && cell.day >= latestBeforeQuartzDay) {
+      latestBeforeQuartzDay = cell.day;
+      lastQuartz = cell.closingBalance;
+    } else if (
+      cell.itemType === "SUMMON_TICKET" &&
+      cell.day >= latestBeforeTicketsDay
+    ) {
+      latestBeforeTicketsDay = cell.day;
+      lastTickets = cell.closingBalance;
+    } else if (
+      cell.itemType === "SAINT_QUARTZ_FRAGMENT" &&
+      cell.day >= latestBeforeFragmentsDay
+    ) {
+      latestBeforeFragmentsDay = cell.day;
+      lastFragments = cell.closingBalance;
+    }
+  }
+
+  for (const day of days) {
+    const sqCell = incomeCells.get(cellKey(day, "SAINT_QUARTZ"));
+    const ticketCell = incomeCells.get(cellKey(day, "SUMMON_TICKET"));
+    const fragmentCell = incomeCells.get(cellKey(day, "SAINT_QUARTZ_FRAGMENT"));
+    if (sqCell?.closingBalance !== null && sqCell?.closingBalance !== undefined)
+      lastQuartz = sqCell.closingBalance;
+    if (
+      ticketCell?.closingBalance !== null &&
+      ticketCell?.closingBalance !== undefined
+    )
+      lastTickets = ticketCell.closingBalance;
+    if (
+      fragmentCell?.closingBalance !== null &&
+      fragmentCell?.closingBalance !== undefined
+    )
+      lastFragments = fragmentCell.closingBalance;
+    if (lastQuartz !== null && lastTickets !== null) {
+      snapshots.set(day, {
+        quartz: lastQuartz,
+        tickets: lastTickets,
+        fragments: lastFragments ?? 0,
+      });
+    }
+  }
+  return snapshots;
+}
+
 function pullForecastTooltipLines(
   day: string,
   budget: PullBudget | undefined,
   fallbackLabel: string,
   belowReserve: boolean,
-  incomeCells?: ReadonlyMap<string, IncomeLedgerCell>,
+  dailySnapshot?: DailyResourceSnapshot,
   autoConvertFragments = true,
 ) {
   const lines = [formatCalendarDay(day)];
@@ -253,22 +329,14 @@ function pullForecastTooltipLines(
     return lines.join("\n");
   }
   lines.push(pullForecastTooltipLine(budget));
-  const sqCell = incomeCells?.get(cellKey(day, "SAINT_QUARTZ"));
-  const ticketCell = incomeCells?.get(cellKey(day, "SUMMON_TICKET"));
-  const fragmentCell = incomeCells?.get(cellKey(day, "SAINT_QUARTZ_FRAGMENT"));
-  if (
-    sqCell?.closingBalance !== null &&
-    sqCell?.closingBalance !== undefined &&
-    ticketCell?.closingBalance !== null &&
-    ticketCell?.closingBalance !== undefined
-  ) {
+  if (dailySnapshot) {
     lines.push(
       formatSummonResourceAmounts({
-        quartz: sqCell.closingBalance,
-        tickets: ticketCell.closingBalance,
+        quartz: dailySnapshot.quartz,
+        tickets: dailySnapshot.tickets,
         fragments:
-          autoConvertFragments && (fragmentCell?.closingBalance ?? 0) > 0
-            ? (fragmentCell?.closingBalance ?? 0)
+          autoConvertFragments && dailySnapshot.fragments > 0
+            ? dailySnapshot.fragments
             : 0,
         alwaysIncludeSqAndTickets: true,
       }),
@@ -319,6 +387,10 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   reserveWarningDays?: ReadonlySet<string>;
   onOpenPlan?: (session: SummonSession) => void;
 }) {
+  const dailySnapshots = useMemo(
+    () => buildDailyClosingSnapshots(days, incomeCells),
+    [days, incomeCells],
+  );
   return (
     <div className="timeline-pull-track">
       <div
@@ -358,7 +430,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
                 budget,
                 label,
                 belowReserve,
-                incomeCells,
+                dailySnapshots.get(day),
                 autoConvertFragments,
               )}
               data-personal-change={personalChangeKind(marker)}
@@ -466,13 +538,17 @@ export function ForecastCountInput({
   latest.current = onSave;
   const saving = useRef<string | null>(null);
 
-  function flush() {
+  function flush(commitEmptyAsZero = false) {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
     if (saving.current === null) return;
+    if (saving.current === "") {
+      if (commitEmptyAsZero) latest.current?.(0);
+      saving.current = null;
+      return;
+    }
     const next = Number(saving.current);
-    if (saving.current !== "" && Number.isSafeInteger(next) && next >= 0)
-      latest.current?.(next);
+    if (Number.isSafeInteger(next) && next >= 0) latest.current?.(next);
     saving.current = null;
   }
 
@@ -493,15 +569,15 @@ export function ForecastCountInput({
       value={editing ? (draft ?? amount) : amount}
       onFocus={() => setEditing(true)}
       onChange={(event) => {
-        const value = event.currentTarget.value;
+        const value = event.currentTarget.value.replace(/[\s,]+/g, "");
         if (!/^\d*$/.test(value)) return;
         if (timer.current !== null) clearTimeout(timer.current);
         setDraft(value);
         saving.current = value;
-        timer.current = setTimeout(flush, 275);
+        timer.current = setTimeout(() => flush(false), 275);
       }}
       onBlur={() => {
-        flush();
+        flush(true);
         setDraft(null);
         setEditing(false);
       }}
