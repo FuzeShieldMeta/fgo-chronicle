@@ -140,6 +140,26 @@ export function TimelineSettingsDetails({
         </section>
       ) : null}
       <section className="timeline-detail-section">
+        <h3>Tools &amp; pages</h3>
+        <div className="timeline-backup-button-row">
+          <Link href="/servants" className="timeline-tonal-button">
+            Servant directory
+          </Link>
+          <Link href="/pity-calculator" className="timeline-tonal-button">
+            Pity calculator
+          </Link>
+          <Link
+            href={`/schedule/${(lastCheckedAt ?? new Date()).getUTCFullYear()}`}
+            className="timeline-tonal-button"
+          >
+            Yearly schedule
+          </Link>
+          <Link href="/methodology" className="timeline-tonal-button">
+            Methodology
+          </Link>
+        </div>
+      </section>
+      <section className="timeline-detail-section">
         <h3>Help</h3>
         {lastCheckedAt ? (
           <p>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
   createMonthYearFormatter,
@@ -47,6 +47,38 @@ export function ServantDirectoryClient({
   const [includePaid, setIncludePaid] = useState(false);
   const [sort, setSort] = useState("date");
   const [limit, setLimit] = useState(pageSize);
+  const [hydratedFromUrl, setHydratedFromUrl] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    const cls = params.get("class");
+    const rar = params.get("rarity");
+    const up = params.get("upcoming");
+    const paid = params.get("paid");
+    const srt = params.get("sort");
+    if (q) setQuery(q);
+    if (cls) setClassName(cls);
+    if (rar) setRarity(rar);
+    if (up === "0") setUpcoming(false);
+    if (paid === "1") setIncludePaid(true);
+    if (srt === "rarity" || srt === "name") setSort(srt);
+    setHydratedFromUrl(true);
+  }, []);
+  useEffect(() => {
+    if (!hydratedFromUrl) return;
+    const url = new URL(window.location.href);
+    const setOrDelete = (key: string, value: string | null) => {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    };
+    setOrDelete("q", query.trim() || null);
+    setOrDelete("class", className || null);
+    setOrDelete("rarity", rarity || null);
+    setOrDelete("upcoming", upcoming ? null : "0");
+    setOrDelete("paid", includePaid ? "1" : null);
+    setOrDelete("sort", sort === "date" ? null : sort);
+    window.history.replaceState(null, "", url.toString());
+  }, [hydratedFromUrl, query, className, rarity, upcoming, includePaid, sort]);
   const timeZone = useBrowserTimeZone();
   const month = useMemo(
     () => createMonthYearFormatter(timeZone, "en-NZ"),

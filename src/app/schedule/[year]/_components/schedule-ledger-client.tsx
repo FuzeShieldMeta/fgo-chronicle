@@ -17,6 +17,7 @@ export type ScheduleRow = {
   end: SerialisedScheduleTime | null;
   kind: "Event" | "Banner" | "Paid";
   official: boolean;
+  status?: "OFFICIAL" | "CURATED" | "PROJECTED";
   ids: number[];
   pool?: { key: string; count: number };
 };
@@ -80,6 +81,22 @@ export function ScheduleLedgerClient({
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
   const [showPortraits, setShowPortraits] = useState(false);
   const timeZone = useBrowserTimeZone();
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("filter");
+    if (param === "Events" || param === "Banners") {
+      setFilter(param);
+    }
+  }, []);
+  function updateFilter(next: (typeof filters)[number]) {
+    setFilter(next);
+    const url = new URL(window.location.href);
+    if (next === "All") {
+      url.searchParams.delete("filter");
+    } else {
+      url.searchParams.set("filter", next);
+    }
+    window.history.replaceState(null, "", url.toString());
+  }
   const entries = useMemo(
     () => localSchedule(rows, year, timeZone),
     [rows, year, timeZone],
@@ -100,10 +117,15 @@ export function ScheduleLedgerClient({
     group.push(entry);
     groups.set(entry.month, group);
   }
-  const official = visible.filter(({ row }) => row.official).length;
+  const official = visible.filter(
+    ({ row }) => row.status === "OFFICIAL" || row.official,
+  ).length;
+  const curated = visible.filter(({ row }) => row.status === "CURATED").length;
+  const projected = visible.length - official - curated;
   useEffect(() => {
     setShowPortraits(true);
   }, []);
+  const yearFilterQuery = filter === "All" ? "" : `?filter=${filter}`;
   return (
     <>
       <div className="sheet-tabs-bar">
@@ -113,7 +135,7 @@ export function ScheduleLedgerClient({
               <li key={y}>
                 <Link
                   className="sheet-tab-link"
-                  href={`/schedule/${y}`}
+                  href={`/schedule/${y}${yearFilterQuery}`}
                   aria-current={y === year ? "page" : undefined}
                 >
                   {y}
@@ -133,7 +155,7 @@ export function ScheduleLedgerClient({
               type="button"
               className="sheet-filter-tab"
               aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
+              onClick={() => updateFilter(value)}
             >
               {value} ({counts[value]})
             </button>
@@ -142,7 +164,8 @@ export function ScheduleLedgerClient({
       </div>
       <div className="schedule-summary sheet-section-count">
         <span role="status">
-          Official: {official} · Projected: {visible.length - official}
+          Official: {official}
+          {curated > 0 ? ` · Curated: ${curated}` : ""} · Projected: {projected}
         </span>
         <span>
           {timeZone === "UTC"
@@ -239,10 +262,13 @@ export function ScheduleLedgerClient({
                     >
                       {kind === "Paid" ? "Banner" : kind}
                     </span>
-                    {official && (
+                    {(official || row.status === "OFFICIAL") && (
                       <span className="sheet-pill" data-tone="positive">
                         Official
                       </span>
+                    )}
+                    {!official && row.status === "CURATED" && (
+                      <span className="sheet-pill">Curated</span>
                     )}
                   </div>
                 </li>

@@ -42,6 +42,10 @@ import {
 
 export const revalidate = 3600;
 
+function bannerFocusHref(bannerId: string): string {
+  return `/?focus=${encodeURIComponent(`banner:${bannerId}`)}`;
+}
+
 function formatBannerRowStatus(
   live: boolean,
   status: "OFFICIAL" | "CURATED" | "PROJECTED",
@@ -49,6 +53,9 @@ function formatBannerRowStatus(
   if (live) return { statusLabel: "Live", statusTone: "live" };
   if (status === "OFFICIAL") {
     return { statusLabel: "Official", statusTone: "positive" };
+  }
+  if (status === "CURATED") {
+    return { statusLabel: "Curated" };
   }
   return { statusLabel: "Projected" };
 }
@@ -223,7 +230,10 @@ export default async function ServantBannerPage({
                 ).
               </p>
               {!nextFutureStandardBanner ? (
-                <Link className="sheet-btn-secondary" href="/">
+                <Link
+                  className="sheet-btn-secondary"
+                  href={bannerFocusHref(liveStandardBanner.id)}
+                >
                   Plan on timeline →
                 </Link>
               ) : null}
@@ -340,7 +350,10 @@ export default async function ServantBannerPage({
                       Check NP1–NP6 odds →
                     </Link>
                   )}
-                  <Link className="sheet-btn-secondary" href="/">
+                  <Link
+                    className="sheet-btn-secondary"
+                    href={bannerFocusHref(nextFutureStandardBanner.id)}
+                  >
                     Plan on timeline →
                   </Link>
                 </div>
@@ -352,7 +365,14 @@ export default async function ServantBannerPage({
                 Only Paid SQ banners (Lucky Bag / Destiny Order) are scheduled
                 for {data.servant.name} in the next two years.
               </p>
-              <Link className="sheet-btn-secondary" href="/">
+              <Link
+                className="sheet-btn-secondary"
+                href={
+                  data.servant.pickups[0]
+                    ? bannerFocusHref(data.servant.pickups[0].id)
+                    : "/"
+                }
+              >
                 Plan on timeline →
               </Link>
             </div>

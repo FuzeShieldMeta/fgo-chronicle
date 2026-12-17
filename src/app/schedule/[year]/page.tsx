@@ -68,6 +68,7 @@ export default async function YearlySchedulePage({
         : null,
       kind: paid ? "Paid" : banner ? "Banner" : "Event",
       official: entry.status === "OFFICIAL",
+      status: entry.status,
       ids: inline.map((servant) => servant.id),
     };
     if (paid || count > inline.length) {
