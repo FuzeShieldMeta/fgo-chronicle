@@ -55,6 +55,7 @@ export function usePlannerStateSync({
   const [hasPendingLocalEdits, setHasPendingLocalEdits] = useState(false);
   const reconciledUserRef = useRef<string | null>(null);
   const lastSyncedRef = useRef<PlannerSyncMarker | null>(null);
+  const lastFailedHashRef = useRef<string | null>(null);
   const payloadRef = useRef(payload);
   const replaceLocalRef = useRef(replaceLocal);
   payloadRef.current = payload;
@@ -83,11 +84,22 @@ export function usePlannerStateSync({
     setHasPendingLocalEdits(false);
   }
 
-  async function showLatestConflict() {
+  async function showLatestConflict(activeUserId: string) {
     try {
       const result = await cloudQuery.refetch();
       if (result.isError || !result.data) {
         setStatus("LOCAL_ONLY");
+        return;
+      }
+      const [localHash, cloudHash] = await Promise.all([
+        hashPlannerState(payloadRef.current),
+        hashPlannerState(result.data.payload),
+      ]);
+      if (localHash === cloudHash) {
+        await rememberSnapshot(activeUserId, result.data);
+        lastFailedHashRef.current = null;
+        setConflict(null);
+        setStatus("SAVED");
         return;
       }
       setConflict({ cloud: result.data, open: true });
@@ -109,12 +121,18 @@ export function usePlannerStateSync({
         expectedRevision,
       });
       await rememberSnapshot(activeUserId, saved);
+      lastFailedHashRef.current = null;
       setConflict(null);
       setStatus("SAVED");
     } catch (error) {
       if (isConflictError(error)) {
-        await showLatestConflict();
+        await showLatestConflict(activeUserId);
       } else {
+        try {
+          lastFailedHashRef.current = await hashPlannerState(localPayload);
+        } catch {
+          lastFailedHashRef.current = null;
+        }
         setStatus("LOCAL_ONLY");
       }
     }
@@ -211,7 +229,12 @@ export function usePlannerStateSync({
   ]);
 
   useEffect(() => {
-    if (!userId || !localReady || status !== "SAVED") return;
+    if (
+      !userId ||
+      !localReady ||
+      (status !== "SAVED" && status !== "LOCAL_ONLY")
+    )
+      return;
 
     let cancelled = false;
     void hashPlannerState(payloadRef.current)
@@ -231,6 +254,12 @@ export function usePlannerStateSync({
       void (async () => {
         const localPayload = payloadRef.current;
         const localHash = await hashPlannerState(localPayload);
+        if (
+          status === "LOCAL_ONLY" &&
+          lastFailedHashRef.current === localHash
+        ) {
+          return;
+        }
         const storedMarker = loadPlannerSyncMarker(window.localStorage, userId);
         if (
           storedMarker &&
@@ -242,10 +271,12 @@ export function usePlannerStateSync({
         const marker = lastSyncedRef.current;
         if (marker?.payloadHash === localHash) {
           setHasPendingLocalEdits(false);
+          if (status === "LOCAL_ONLY") setStatus("SAVED");
           return;
         }
         if (!marker && !hasMeaningfulPlannerData(localPayload)) {
           setHasPendingLocalEdits(false);
+          if (status === "LOCAL_ONLY") setStatus("SAVED");
           return;
         }
         await saveCloudRef.current(
@@ -262,6 +293,39 @@ export function usePlannerStateSync({
       window.clearTimeout(timer);
     };
   }, [localReady, payload, status, userId]);
+
+  async function retrySync() {
+    if (!userId || !localReady || status === "SAVING" || status === "LOADING") {
+      return;
+    }
+    lastFailedHashRef.current = null;
+    if (reconciledUserRef.current !== userId) {
+      setStatus("LOADING");
+      await cloudQuery.refetch();
+      return;
+    }
+    const localPayload = payloadRef.current;
+    const storedMarker = loadPlannerSyncMarker(window.localStorage, userId);
+    const marker = storedMarker ?? lastSyncedRef.current;
+    const localHash = await hashPlannerState(localPayload);
+    if (marker?.payloadHash === localHash) {
+      setHasPendingLocalEdits(false);
+      setStatus("SAVED");
+      return;
+    }
+    await saveCloud(userId, localPayload, marker?.revision ?? null);
+  }
+  const retrySyncRef = useRef(retrySync);
+  retrySyncRef.current = retrySync;
+
+  useEffect(() => {
+    if (!userId || status !== "LOCAL_ONLY") return;
+    const onOnline = () => {
+      void retrySyncRef.current();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [status, userId]);
 
   async function keepCloudCopy() {
     if (!userId || !conflict) return;
@@ -280,11 +344,38 @@ export function usePlannerStateSync({
     await saveCloud(userId, payloadRef.current, conflict.cloud.revision);
   }
 
+  async function resolveLatestRevision(): Promise<number | null> {
+    try {
+      const latest = await cloudQuery.refetch();
+      if (latest.isSuccess) {
+        return latest.data?.revision ?? null;
+      }
+    } catch {
+      // Fall back to known revision below.
+    }
+    const storedMarker = userId
+      ? loadPlannerSyncMarker(window.localStorage, userId)
+      : null;
+    return (
+      conflict?.cloud.revision ??
+      storedMarker?.revision ??
+      lastSyncedRef.current?.revision ??
+      null
+    );
+  }
+
   async function syncReset(emptyPayload: PlannerStatePayload) {
     if (!userId) return;
-    const expectedRevision =
-      conflict?.cloud.revision ?? lastSyncedRef.current?.revision ?? null;
+    lastFailedHashRef.current = null;
+    const expectedRevision = await resolveLatestRevision();
     await saveCloud(userId, emptyPayload, expectedRevision);
+  }
+
+  async function syncRestored(restoredPayload: PlannerStatePayload) {
+    if (!userId) return;
+    lastFailedHashRef.current = null;
+    const expectedRevision = await resolveLatestRevision();
+    await saveCloud(userId, restoredPayload, expectedRevision);
   }
 
   const hasUnsyncedChanges = Boolean(
@@ -305,6 +396,8 @@ export function usePlannerStateSync({
       setConflict((current) => (current ? { ...current, open: true } : null)),
     keepCloudCopy,
     keepDeviceCopy,
+    retrySync,
     syncReset,
+    syncRestored,
   };
 }

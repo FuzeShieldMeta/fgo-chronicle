@@ -955,10 +955,14 @@ function TimelineScheduleContent({
       const delta = horizontalWheelDelta({
         deltaX: event.deltaX,
         deltaY: event.deltaY,
+        deltaMode: event.deltaMode,
         isZoomGesture: event.ctrlKey,
         scrollLeft: scroll.scrollLeft,
         scrollWidth: scroll.scrollWidth,
         clientWidth: scroll.clientWidth,
+        scrollTop: scroll.scrollTop,
+        scrollHeight: scroll.scrollHeight,
+        clientHeight: scroll.clientHeight,
       });
 
       if (delta === 0) return;
@@ -1842,6 +1846,7 @@ function TimelineScheduleContent({
   }, [loadedTimeline.throughDay, loadedWindows, scrollToDay]);
 
   async function jumpToMonth(day: string) {
+    initialFocus.current = null;
     entryNavigationRef.current?.abort();
     if (day <= loadedTimeline.throughDay) {
       scrollToDay(day);
@@ -2049,7 +2054,12 @@ function TimelineScheduleContent({
       return;
     }
     const entry = pickups.find((pickup) => pickup.key === initialFocus.current);
-    if (!entry) return;
+    if (!entry) {
+      if (nextWindowIndex === null) {
+        initialFocus.current = null;
+      }
+      return;
+    }
     initialFocus.current = null;
     selectScheduleEntry(entry);
     const start = calendarDayKey(
@@ -2060,6 +2070,7 @@ function TimelineScheduleContent({
     scrollToDay(start < calendar.today ? calendar.today : start, true);
   }, [
     localPlannerReady,
+    nextWindowIndex,
     pickups,
     selectedKey,
     selectedDay,
@@ -2703,9 +2714,14 @@ function TimelineScheduleContent({
         </p>
       ) : null}
       {user && plannerSync.status === "LOCAL_ONLY" ? (
-        <p className="timeline-preference-notice" role="status">
-          Cloud sync is unavailable. Changes are still saved in this browser.
-        </p>
+        <div className="timeline-preference-notice" role="status">
+          <span>
+            Cloud sync is unavailable. Changes are still saved in this browser.
+          </span>
+          <button type="button" onClick={() => void plannerSync.retrySync()}>
+            Retry sync
+          </button>
+        </div>
       ) : null}
       {user &&
       plannerSync.status === "CONFLICT" &&
@@ -2898,7 +2914,12 @@ function TimelineScheduleContent({
           onReturnToSettings={returnToSettings}
           lastCheckedAt={lastCheckedAt}
           plannerPayload={plannerPayload}
-          onRestorePlannerState={replaceLocalPlannerState}
+          onRestorePlannerState={(payload) => {
+            replaceLocalPlannerState(payload);
+            if (user?.id) {
+              void plannerSync.syncRestored(payload);
+            }
+          }}
           onResetPlannerState={resetPlannerState}
           signedIn={Boolean(user)}
           authError={authError}
