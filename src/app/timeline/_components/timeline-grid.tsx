@@ -1549,6 +1549,7 @@ export function TimelineGrid({
         onScroll={onScroll}
         onPointerDown={(event) => {
           pan.current = null;
+          const rect = event.currentTarget.getBoundingClientRect();
           if (
             event.button !== 0 ||
             event.pointerType !== "mouse" ||
@@ -1557,9 +1558,8 @@ export function TimelineGrid({
             event.target.closest(
               "a, input, select, textarea, [contenteditable], summary, .timeline-start-cell",
             ) ||
-            event.clientY >=
-              event.currentTarget.getBoundingClientRect().top +
-                event.currentTarget.clientHeight
+            event.clientX >= rect.left + event.currentTarget.clientWidth ||
+            event.clientY >= rect.top + event.currentTarget.clientHeight
           )
             return;
           pan.current = {

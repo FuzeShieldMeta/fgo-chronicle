@@ -304,6 +304,38 @@ it("keeps the keyboard preview while focus moves within a pickup row and clears 
   await waitFor(() => expect(onPreview).toHaveBeenLastCalledWith(null));
 });
 
+it("lets Escape propagate to close the sheet when a preview is only focused, not pinned", async () => {
+  const only = pickup("only", "2026-11-25T04:00Z");
+  const entry = { ...only, pickups: [only] } as CampaignEntry & {
+    kind: "BANNER";
+  };
+  const onParentEscape = vi.fn();
+  render(
+    <div
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onParentEscape();
+      }}
+    >
+      <BannerCampaignDetails
+        entry={entry}
+        timeZone="UTC"
+        today="2026-11-11"
+        endDay="2028-11-11"
+        selectedKey={null}
+        onClose={vi.fn()}
+        onPlan={vi.fn()}
+        onPreview={vi.fn()}
+      />
+    </div>,
+  );
+  const button = screen.getByRole("button", {
+    name: "Show pickup dates for Campaign: only",
+  });
+  await act(async () => button.focus());
+  fireEvent.keyDown(button, { key: "Escape" });
+  expect(onParentEscape).toHaveBeenCalledOnce();
+});
+
 it("keeps status and date facts visible without changing sidebar content when hovering a pickup", async () => {
   const only = pickup("only", "2026-11-25T04:00Z");
   const entry = { ...only, pickups: [only] } as CampaignEntry & {

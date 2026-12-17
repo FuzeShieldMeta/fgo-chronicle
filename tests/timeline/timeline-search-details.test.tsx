@@ -302,4 +302,59 @@ describe("search servant previews", () => {
     expect(expanded).toContain("Archetype: Earth");
     expect(expanded).not.toContain("Other SSR 4");
   });
+
+  it("excludes Paid SQ banners from rerun counts and omits 'No known rerun in 2y' when results are truncated", () => {
+    const standardBanner: TimelineSearchEntry = {
+      ...banner,
+      key: "banner:std-1",
+      name: "Standard Pickup",
+      startsAt: new Date("2026-10-16T00:00:00Z"),
+      servants: [
+        {
+          id: 2,
+          name: "Altria Pendragon",
+          className: "saber",
+          rarity: 5,
+          atlasNaAvailable: true,
+        },
+      ],
+    };
+    const paidBanner: TimelineSearchEntry = {
+      ...standardBanner,
+      key: "banner:paid-1",
+      name: "New Year Lucky Bag",
+      format: "LUCKY_BAG",
+      paidSqCost: 15,
+      startsAt: new Date("2027-01-01T00:00:00Z"),
+    };
+
+    response.data = { results: [standardBanner, paidBanner], hasMore: false };
+    const fullHtml = renderToStaticMarkup(
+      <TimelineSearchDetails
+        state={{ query: "artoria", expanded: [] }}
+        onStateChange={vi.fn()}
+        scrollPosition={{ current: 0 }}
+        scheduleStartDay="2026-10-11"
+        timeZone="Pacific/Auckland"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(fullHtml).toContain("No known rerun in 2y");
+    expect(fullHtml).not.toContain("Rerun:");
+
+    response.data = { results: [standardBanner], hasMore: true };
+    const truncatedHtml = renderToStaticMarkup(
+      <TimelineSearchDetails
+        state={{ query: "artoria", expanded: [] }}
+        onStateChange={vi.fn()}
+        scrollPosition={{ current: 0 }}
+        scheduleStartDay="2026-10-11"
+        timeZone="Pacific/Auckland"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(truncatedHtml).not.toContain("No known rerun in 2y");
+  });
 });

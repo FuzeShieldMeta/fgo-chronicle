@@ -75,12 +75,15 @@ function computeRerunLabel(
   entry: TimelineSearchEntry,
   allBanners: readonly TimelineSearchEntry[],
   primaryServantId?: number,
+  hasMore = false,
 ): string | null {
   if (entry.kind !== "BANNER" || !primaryServantId) return null;
+  if (isPaidBannerFormat(entry.format)) return null;
   const entryStartMs = entry.startsAt.getTime();
   let earliestNextMs: number | null = null;
   for (const candidate of allBanners) {
     if (candidate.key === entry.key) continue;
+    if (isPaidBannerFormat(candidate.format)) continue;
     const candidateMs = candidate.startsAt.getTime();
     if (candidateMs <= entryStartMs + 24 * 60 * 60 * 1000) continue;
     if (!candidate.servants.some((s) => s.id === primaryServantId)) continue;
@@ -88,7 +91,9 @@ function computeRerunLabel(
       earliestNextMs = candidateMs;
     }
   }
-  if (earliestNextMs === null) return "No known rerun in 2y";
+  if (earliestNextMs === null) {
+    return hasMore ? null : "No known rerun in 2y";
+  }
   const months = Math.max(
     1,
     Math.round((earliestNextMs - entryStartMs) / (30 * 24 * 60 * 60 * 1000)),
@@ -576,6 +581,19 @@ export function TimelineSearchDetails({
       setSelecting(null);
     }
   }
+  async function plan(entry: TimelineSearchEntry, servantId?: number) {
+    if (!onPlan || selecting) return;
+    const resultKey = entry.resultKey ?? entry.key;
+    setSelecting(resultKey);
+    setSelectionError(null);
+    try {
+      await onPlan(entry, servantId);
+    } catch {
+      setSelectionError(resultKey);
+    } finally {
+      setSelecting(null);
+    }
+  }
   return (
     <TimelinePanel
       className="timeline-search-details"
@@ -603,6 +621,7 @@ export function TimelineSearchDetails({
             autoComplete="off"
             onChange={(event) => {
               scrollPosition.current = 0;
+              if (panelRef.current) panelRef.current.scrollTop = 0;
               setSelectionError(null);
               onStateChange({ query: event.target.value, expanded: [] });
             }}
@@ -675,7 +694,12 @@ export function TimelineSearchDetails({
                       );
                       const rerunLabel =
                         kind === "BANNER" && matchedServant
-                          ? computeRerunLabel(entry, entries, matchedServant.id)
+                          ? computeRerunLabel(
+                              entry,
+                              entries,
+                              matchedServant.id,
+                              search.data.hasMore,
+                            )
                           : null;
                       const ended = Boolean(
                         entry.endsAt &&
@@ -716,7 +740,7 @@ export function TimelineSearchDetails({
                           onSelect={() => void select(entry)}
                           onPlan={
                             kind === "BANNER" && onPlan && !ended
-                              ? (servantId) => void onPlan(entry, servantId)
+                              ? (servantId) => void plan(entry, servantId)
                               : undefined
                           }
                         />

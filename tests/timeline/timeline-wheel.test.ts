@@ -32,4 +32,51 @@ describe("horizontalWheelDelta", () => {
       }),
     ).toBe(0);
   });
+
+  it("normalises DOM_DELTA_LINE and DOM_DELTA_PAGE wheel units", () => {
+    expect(
+      horizontalWheelDelta({
+        ...baseState,
+        deltaY: 3,
+        deltaMode: 1,
+      }),
+    ).toBe(120);
+    expect(
+      horizontalWheelDelta({
+        ...baseState,
+        deltaY: 1,
+        deltaMode: 2,
+      }),
+    ).toBe(400);
+  });
+
+  it("preserves vertical scrolling when the container can scroll vertically in that direction", () => {
+    expect(
+      horizontalWheelDelta({
+        ...baseState,
+        deltaY: 60,
+        scrollTop: 0,
+        scrollHeight: 900,
+        clientHeight: 400,
+      }),
+    ).toBe(0);
+    expect(
+      horizontalWheelDelta({
+        ...baseState,
+        deltaY: -60,
+        scrollTop: 50,
+        scrollHeight: 900,
+        clientHeight: 400,
+      }),
+    ).toBe(0);
+    expect(
+      horizontalWheelDelta({
+        ...baseState,
+        deltaY: 60,
+        scrollTop: 500,
+        scrollHeight: 900,
+        clientHeight: 400,
+      }),
+    ).toBe(60);
+  });
 });

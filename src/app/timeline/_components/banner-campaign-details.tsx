@@ -264,10 +264,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     <TimelinePanel
       aria-labelledby="timeline-details-heading"
       onKeyDown={(event) => {
-        if (
-          event.key === "Escape" &&
-          (pinnedRef.current ?? focusedRef.current ?? hoveredRef.current)
-        ) {
+        if (event.key === "Escape" && pinnedRef.current) {
           event.preventDefault();
           event.stopPropagation();
           clearPreview();
