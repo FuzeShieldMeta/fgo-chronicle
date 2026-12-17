@@ -73,12 +73,17 @@ export function TimelineDetailsLayer({
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
+  const returnFocusIdRef = useRef(returnFocusId);
   const isMobile = useMediaQuery(mobileDetailsQuery);
   const isModal = active && isMobile;
 
   useEffect(() => {
     closeRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    returnFocusIdRef.current = returnFocusId;
+  }, [returnFocusId]);
 
   useEffect(() => {
     if (selectionKey === "search") return;
@@ -93,7 +98,6 @@ export function TimelineDetailsLayer({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    const focusId = returnFocusId;
     const page = document.querySelector<HTMLElement>(".timeline-page");
     const previousOverflow = document.body.style.overflow;
 
@@ -103,6 +107,7 @@ export function TimelineDetailsLayer({
     return () => {
       if (page) page.inert = false;
       document.body.style.overflow = previousOverflow;
+      const focusId = returnFocusIdRef.current;
       window.setTimeout(() => {
         const target = focusId
           ? (document.getElementById(focusId) ??
@@ -111,15 +116,19 @@ export function TimelineDetailsLayer({
         if (target?.isConnected) target.focus();
       }, 0);
     };
-  }, [isModal, returnFocusId]);
+  }, [isModal]);
 
   useEffect(() => {
     if (!isModal) return;
 
     const frame = window.requestAnimationFrame(() => {
-      layerRef.current
-        ?.querySelector<HTMLElement>(".timeline-close-button")
-        ?.focus();
+      const layer = layerRef.current;
+      if (!layer) return;
+      const target =
+        layer.querySelector<HTMLElement>(".timeline-close-button") ??
+        getDetailsFocusableElements(layer)[0] ??
+        layer;
+      target.focus();
     });
     return () => window.cancelAnimationFrame(frame);
   }, [isModal, selectionKey]);
@@ -142,10 +151,17 @@ export function TimelineDetailsLayer({
       return;
     }
 
-    if (event.shiftKey && document.activeElement === first) {
+    const activeIndex =
+      document.activeElement instanceof HTMLElement
+        ? focusable.indexOf(document.activeElement)
+        : -1;
+    if (event.shiftKey && activeIndex <= 0) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (
+      !event.shiftKey &&
+      (activeIndex === -1 || activeIndex === focusable.length - 1)
+    ) {
       event.preventDefault();
       first.focus();
     }

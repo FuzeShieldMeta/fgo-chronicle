@@ -478,7 +478,7 @@ export function ForecastCountInput({
 
   useEffect(
     () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
+      flush();
     },
     [],
   );
@@ -506,6 +506,10 @@ export function ForecastCountInput({
         setEditing(false);
       }}
       onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          flush();
+          return;
+        }
         if (event.key !== "Enter") return;
         event.preventDefault();
         event.currentTarget.blur();

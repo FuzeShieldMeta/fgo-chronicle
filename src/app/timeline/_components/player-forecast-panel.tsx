@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { incomeResourceLabels } from "~/app/timeline/_lib/income-ledger";
 import {
@@ -74,9 +74,19 @@ export function PlayerForecastPanel({
 }) {
   const catalogue = useStoryCatalogue();
   const optionalStoryChapters = catalogue.filter((chapter) => chapter.optional);
-  const [selectedOptionalStories, setSelectedOptionalStories] = useState(
-    profile?.storyProgress?.optionalWarIds ?? [],
+  const profileOptionalIds = profile?.storyProgress?.optionalWarIds;
+  const [localOptionalStories, setLocalOptionalStories] = useState(
+    profileOptionalIds ?? [],
   );
+  useEffect(() => {
+    setLocalOptionalStories(profileOptionalIds ?? []);
+  }, [profileOptionalIds]);
+  const selectedOptionalStories = onOptionalStoriesChange
+    ? (profileOptionalIds ?? [])
+    : localOptionalStories;
+  const setSelectedOptionalStories = (next: number[]) => {
+    setLocalOptionalStories(next);
+  };
   const allOptionalSelected = optionalStoryChapters.every((chapter) =>
     selectedOptionalStories.includes(chapter.warId),
   );
