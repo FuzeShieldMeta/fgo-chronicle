@@ -213,6 +213,48 @@ it("applies explicitly converted fragments to SQ and Fragment balances", () => {
   expect(html.replace(/<[^>]*>/gu, "")).toContain("Fragments−28 converted28→0");
 });
 
+it("keeps the pulls available header with tickets when fragments are excluded and labels pull contributions clearly", () => {
+  const html = renderToStaticMarkup(
+    <SummonPlanPanel
+      day="2026-10-01"
+      banner={{ id: "banner", name: "Pickup", lineupKey: "banner:lineup" }}
+      target={{
+        servantId: 1,
+        name: "Target",
+        startingNp: 0,
+        rate: 0.008,
+        rateKind: "STANDARD_PRESET",
+        rateEvidenceUrl: null,
+        guaranteedEligible: true,
+        startingGuaranteedCount: 0,
+      }}
+      balances={{
+        SAINT_QUARTZ: 300,
+        SUMMON_TICKET: 10,
+        SAINT_QUARTZ_FRAGMENT: 210,
+        HOLY_GRAIL: 0,
+        CRYSTALLIZED_LORE: 0,
+      }}
+      spending={{
+        multis: 1,
+        quartzSingles: 0,
+        tickets: 0,
+        fragmentsConverted: 0,
+        startingBonusCount: 0,
+      }}
+      autoConvertFragments={false}
+      onSpendingChange={vi.fn()}
+      onSave={vi.fn()}
+    />,
+  );
+
+  expect(html).toContain("121 pulls");
+  expect(html).toContain("110 from SQ");
+  expect(html).toContain("+11 from tickets");
+  expect(html).not.toContain("from fragments");
+  expect(html).not.toContain("110 SQ");
+});
+
 it("restores the original session before previewing an edit", () => {
   const editingSession = createSummonSession(
     {

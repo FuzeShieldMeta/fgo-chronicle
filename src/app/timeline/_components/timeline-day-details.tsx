@@ -360,6 +360,30 @@ export function TimelineDayDetails({
     setSavedMessage(null);
   }
 
+  function startNewPlan() {
+    const plannedBannerIds = new Set(sessions.map((s) => s.banner.id));
+    const nextBanner =
+      banners.find((b) => !plannedBannerIds.has(b.id)) ??
+      banners.find((b) => b.id !== selectedBannerId) ??
+      banners[0];
+    setEditingSessionId(null);
+    if (nextBanner) {
+      setSelectedBannerId(nextBanner.id);
+    }
+    setSelectedLineupId("");
+    setSelectedServantId("");
+    setCustomTargetName("");
+    setStartingNp(0);
+    setRateSelection(null);
+    setRateChanged(false);
+    setCustomRatePercent(0.8);
+    setCustomGuaranteedEligible(true);
+    setCurrentGuaranteedCount(0);
+    setSpending(initialSpending);
+    setTab("PLAN");
+    setSavedMessage(null);
+  }
+
   function handleTabKeyDown(
     event: KeyboardEvent<HTMLButtonElement>,
     currentTab: SummonTab,
@@ -738,6 +762,7 @@ export function TimelineDayDetails({
             }}
             earliestAffordableDay={earliestAffordableDay}
             editingSession={editingSession}
+            onNewPlan={startNewPlan}
             availabilityError={availabilityError}
             loadingDetails={waitingForBanner}
             autoConvertFragments={autoConvertFragments}

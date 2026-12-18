@@ -105,6 +105,7 @@ export function SummonPlanPanel({
   onSave,
   earliestAffordableDay,
   editingSession = null,
+  onNewPlan,
   availabilityError = null,
   loadingDetails = false,
   autoConvertFragments = true,
@@ -121,6 +122,7 @@ export function SummonPlanPanel({
   onSave: (session: SummonSession) => void;
   earliestAffordableDay?: string | null;
   editingSession?: SummonSession | null;
+  onNewPlan?: () => void;
   availabilityError?: string | null;
   loadingDetails?: boolean;
   autoConvertFragments?: boolean;
@@ -180,14 +182,14 @@ export function SummonPlanPanel({
   const { startingBonusCount } = spending;
   const availablePulls = useMemo(() => {
     try {
-      const budgets = autoConvertFragments
-        ? pullBudgets
-        : pullBudgets.filter(({ useFragments }) => !useFragments);
-      return budgets.map(({ label, useFragments, useTickets }) => ({
+      return pullBudgets.map(({ label, useFragments, useTickets }) => ({
         label,
         ...calculateAvailablePulls({
           quartz: previewBalances.SAINT_QUARTZ,
-          fragments: useFragments ? previewBalances.SAINT_QUARTZ_FRAGMENT : 0,
+          fragments:
+            useFragments && autoConvertFragments
+              ? previewBalances.SAINT_QUARTZ_FRAGMENT
+              : 0,
           tickets: useTickets ? previewBalances.SUMMON_TICKET : 0,
           startingBonusCount,
         }),
@@ -313,15 +315,13 @@ export function SummonPlanPanel({
             const ticketGain = withAll.total - withFragments.total;
             const parts = [
               `${withAll.multis.toLocaleString("en-NZ")}m + ${withAll.singles.toLocaleString("en-NZ")}s`,
-              `${quartzOnly.total.toLocaleString("en-NZ")} SQ`,
+              `${quartzOnly.total.toLocaleString("en-NZ")} from SQ`,
             ];
             if (fragGain > 0) {
-              parts.push(`+${fragGain.toLocaleString("en-NZ")} fragments`);
+              parts.push(`+${fragGain.toLocaleString("en-NZ")} from fragments`);
             }
             if (ticketGain > 0) {
-              parts.push(
-                `+${ticketGain.toLocaleString("en-NZ")} ${ticketGain === 1 ? "ticket" : "tickets"}`,
-              );
+              parts.push(`+${ticketGain.toLocaleString("en-NZ")} from tickets`);
             }
             return (
               <div className="summon-pull-budget-headline">
@@ -714,6 +714,15 @@ export function SummonPlanPanel({
         >
           {editingSession ? "Update plan" : "Save plan"}
         </button>
+        {editingSession && onNewPlan ? (
+          <button
+            type="button"
+            className="timeline-tonal-button"
+            onClick={onNewPlan}
+          >
+            New plan
+          </button>
+        ) : null}
       </div>
     </form>
   );
