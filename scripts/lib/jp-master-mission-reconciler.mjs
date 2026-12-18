@@ -4,6 +4,19 @@ import { countImportIssues } from "./event-schedule-monitoring.mjs";
 
 export const JP_MASTER_MISSION_SYNC_SOURCE = "ATLAS_JP_MASTER_MISSION_EXPORT";
 const ADVISORY_LOCK_ID = 734621907;
+const JAPANESE_PATTERN =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/** @param {unknown} existingText @param {unknown} incomingText */
+function shouldPreserveEnglish(existingText, incomingText) {
+  return (
+    typeof existingText === "string" &&
+    existingText.length > 0 &&
+    typeof incomingText === "string" &&
+    !JAPANESE_PATTERN.test(existingText) &&
+    JAPANESE_PATTERN.test(incomingText)
+  );
+}
 
 /** @param {string | null | undefined} value */
 function toDate(value) {
@@ -174,12 +187,29 @@ export async function reconcileProjectedMasterMissions(
           !desiredRewards.has(reward.sourceKey),
       );
       protectedRewardDifferences += retainedCuratorRewards.length;
+      const existingRewardsByKey = new Map(
+        existing.rewards.map((/** @type {Record<string, any>} */ reward) => [
+          reward.sourceKey,
+          reward,
+        ]),
+      );
       const effectiveSource = {
         ...source,
+        name: shouldPreserveEnglish(existing.name, source.name)
+          ? existing.name
+          : source.name,
         rewards: [
-          ...source.rewards.filter(
-            (reward) => !reviewedKeys.has(reward.sourceKey),
-          ),
+          ...source.rewards
+            .filter((reward) => !reviewedKeys.has(reward.sourceKey))
+            .map((reward) => {
+              const previous = existingRewardsByKey.get(reward.sourceKey);
+              return shouldPreserveEnglish(
+                previous?.eligibility,
+                reward.eligibility,
+              )
+                ? { ...reward, eligibility: previous.eligibility }
+                : reward;
+            }),
           ...reviewedRewards.map(
             (/** @type {Record<string, any>} */ reward) => ({
               ...reward,
@@ -300,16 +330,13 @@ export async function reconcileProjectedMasterMissions(
           );
         }
 
-        const japanesePattern =
-          /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
         for (const source of [...inserts, ...updates]) {
           const existing = existingByKey.get(source.sourceKey);
           const existingName = existing?.name;
-          const preserveEnglishName =
-            typeof existingName === "string" &&
-            existingName.length > 0 &&
-            !japanesePattern.test(existingName) &&
-            japanesePattern.test(source.name);
+          const preserveEnglishName = shouldPreserveEnglish(
+            existingName,
+            source.name,
+          );
           const targetSourceKey = associationBySourceKey.get(source.sourceKey);
           const targetEvent = targetSourceKey
             ? targetBySourceKey.get(targetSourceKey)
@@ -369,7 +396,13 @@ export async function reconcileProjectedMasterMissions(
               }
               continue;
             }
-            const data = rewardData(reward, savedSource.id);
+            const effectiveReward = shouldPreserveEnglish(
+              previous?.eligibility,
+              reward.eligibility,
+            )
+              ? { ...reward, eligibility: previous.eligibility }
+              : reward;
+            const data = rewardData(effectiveReward, savedSource.id);
             await transaction.rewardDefinition.upsert({
               where: { sourceKey: reward.sourceKey },
               create: { sourceKey: reward.sourceKey, ...data },
