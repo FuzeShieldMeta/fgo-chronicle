@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 
-const mobileDetailsQuery = `(max-width: ${timelineLayout.mobileDetailsBreakpointWidth}px)`;
+const mobileDetailsQuery = `(max-width: ${timelineLayout.mobileDetailsBreakpointWidth}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (max-width: ${timelineLayout.mobileLandscapeMaxWidth}px)`;
 const focusableSelector = [
   "a[href]",
   "button:not([disabled])",

@@ -1409,7 +1409,7 @@ a.timeline-tonal-button {
       var(--timeline-min-income-category-height));
 }
 
-@media (max-height: 760px) {
+@media (min-width: 901px) and (max-height: 760px), (max-height: 500px) {
   .timeline-shell {
     --timeline-min-income-row-height: 34px;
     --timeline-income-icon-size: 20px;
@@ -1646,9 +1646,9 @@ a.timeline-tonal-button {
   color: #fde68a;
 }
 
-@media (max-height: 760px) {
+@media (min-width: 901px) and (max-height: 760px), (max-height: 500px) {
   .timeline-income-cell[data-needs-decision="true"] {
-    grid-template-rows: 12px 11px 9px;
+    grid-template-rows: 12px 11px 10px;
     padding-block: 0;
   }
 
@@ -1658,7 +1658,7 @@ a.timeline-tonal-button {
   }
 
   .timeline-income-cell[data-needs-decision="true"] small {
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1;
   }
 }
@@ -7193,8 +7193,19 @@ a.timeline-pickup-servant-link:hover {
     overflow: hidden;
   }
 
+  .timeline-workspace {
+    min-height: 0;
+    height: 100%;
+  }
+
   .timeline-scroll-frame {
     min-height: 0;
+  }
+
+  .timeline-details,
+  .timeline-details.timeline-search-details {
+    min-height: 0;
+    height: 100%;
   }
 
   .timeline-scroll {
@@ -7248,6 +7259,7 @@ a.timeline-pickup-servant-link:hover {
     grid-column: 1 / -1;
     grid-row: 2;
     width: 100%;
+    padding-block: 2px;
   }
 
   .timeline-resources-full {
@@ -7259,7 +7271,7 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-month-jump button {
-    min-height: 44px;
+    min-height: 34px;
   }
 
   .timeline-shell {
@@ -7296,7 +7308,11 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-category[data-category="EVENT"],
-  .timeline-category[data-category="SUMMONING_CAMPAIGN"],
+  .timeline-category[data-category="SUMMONING_CAMPAIGN"] {
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .timeline-category-label {
     min-height: 0;
   }
@@ -7317,13 +7333,23 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-category-label[data-category="TOTAL_PULLS"] {
-    padding: 2px 6px;
+    padding: 1px 6px;
+    gap: 1px;
+  }
+
+  .timeline-pull-info {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
   }
 
   .timeline-rail-resources-toggle {
     max-width: 100%;
-    padding: 2px 5px 2px 4px;
+    min-height: 0;
+    padding: 1px 5px 1px 4px;
     gap: 3px;
+    font-size: 0.6875rem;
+    line-height: 1.1;
   }
 
   .timeline-income-labels span {
@@ -7356,9 +7382,15 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-details :is(button, summary),
-  .timeline-rail-plan,
   .timeline-toolbar button {
     min-height: 44px;
+  }
+
+  .timeline-rail-plan {
+    min-height: 0;
+    height: min(26px, calc(100% - 4px));
+    padding-block: 0;
+    line-height: 1;
   }
 
   .timeline-segmented-control button,
@@ -7577,18 +7609,28 @@ a.timeline-pickup-servant-link:hover {
   }
 
   .timeline-brand-mark {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .timeline-app-title {
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  .timeline-header-brand {
+    gap: 6px;
   }
 
   .timeline-header-merged .timeline-month-jump {
     grid-column: 2;
     grid-row: 1;
     width: auto;
+    padding-block: 0;
   }
 
   .timeline-month-jump button {
-    min-height: 32px;
+    min-height: 30px;
   }
 
   .timeline-header-actions {
@@ -7598,17 +7640,36 @@ a.timeline-pickup-servant-link:hover {
 
   .timeline-sidebar-tabs {
     height: calc(36px + env(safe-area-inset-bottom, 0px));
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 
   .timeline-sidebar-tabs button {
     min-height: 36px;
   }
 
+  .timeline-details[data-empty="false"] {
+    padding-inline: max(var(--timeline-details-padding), env(safe-area-inset-left, 0px)) max(var(--timeline-details-padding), env(safe-area-inset-right, 0px));
+  }
+
   .timeline-scroll-frame {
-    --timeline-min-income-row-height: 34px;
+    --timeline-date-axis-height: 44px;
+    --timeline-pull-track-height: 40px;
+    --timeline-min-income-row-height: 28px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .timeline-scroll {
+    overflow-y: auto;
+  }
+
+  .timeline-ledger,
+  .timeline-shell[data-stacking-mode="classic"] .timeline-ledger {
+    height: auto;
+    min-height: 100%;
+    grid-template-rows:
+      var(--timeline-date-axis-height) minmax(52px, 1fr) minmax(52px, 1fr) var(--timeline-pull-track-height) calc(var(--timeline-min-income-row-height) * var(--timeline-income-resource-count));
   }
 }
 

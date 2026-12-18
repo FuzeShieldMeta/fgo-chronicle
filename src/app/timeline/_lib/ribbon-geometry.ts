@@ -927,9 +927,42 @@ export function computeTrackRibbons({
   const ribbonsByKey = new Map<string, RibbonGeometry>();
 
   if (flatMode) {
+    const FLAT_COMPACT_THRESHOLD_HEIGHT = 18;
+    const FLAT_COMPACT_SPACING = 2;
+    const FLAT_MIN_SLOT_HEIGHT = 12;
+    const maxLane = positioned.reduce(
+      (highest, item) => Math.max(highest, item.lane),
+      0,
+    );
+    const laneCount = Math.max(1, maxLane + 1);
+    const preferredHeight = flatSlotHeight ?? MOBILE_FLAT_SLOT_HEIGHT;
+    const compactThreshold = laneCount * FLAT_COMPACT_THRESHOLD_HEIGHT;
+    const effectiveGap =
+      trackHeight > 0 &&
+      laneCount > 1 &&
+      trackHeight - padding * 2 - gap * (laneCount - 1) < compactThreshold
+        ? Math.min(gap, FLAT_COMPACT_SPACING)
+        : gap;
+    const effectivePadding =
+      trackHeight > 0 && trackHeight < padding * 2 + compactThreshold
+        ? Math.min(padding, FLAT_COMPACT_SPACING)
+        : padding;
+    const availableForLanes = Math.max(
+      0,
+      trackHeight - effectivePadding * 2 - effectiveGap * (laneCount - 1),
+    );
+    const h =
+      trackHeight > 0
+        ? Math.max(
+            FLAT_MIN_SLOT_HEIGHT,
+            Math.min(
+              preferredHeight,
+              Math.floor(availableForLanes / laneCount),
+            ),
+          )
+        : preferredHeight;
     for (const item of positioned) {
-      const h = flatSlotHeight ?? MOBILE_FLAT_SLOT_HEIGHT;
-      const top = laneTopAtHeight(item.lane, h, gap, padding);
+      const top = laneTopAtHeight(item.lane, h, effectiveGap, effectivePadding);
       const seg: RibbonBandSegment = {
         kind: "flat",
         x0: item.startX,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRibbonSubPath,
   computeTrackRibbons,
+  DEFAULT_TRACK_HEIGHT,
   evaluateRibbonBandAtX,
   MOBILE_FLAT_SLOT_HEIGHT,
   regimeSlotHeight,
@@ -164,8 +165,8 @@ describe("flat-first 2D corridor ribbon geometry invariants", () => {
     expect(sub.leftHeight).toBeGreaterThan(0);
   });
 
-  it("falls back to flat rectangular ribbons with zero S-curves on mobile", () => {
-    const items = [
+  it("falls back to flat rectangular ribbons with zero S-curves on mobile and fits dense lanes within the track height", () => {
+    const denseItems = [
       { key: "a", startRow: 0, endRow: 30, lane: 0 },
       ...Array.from({ length: 7 }, (_, idx) => ({
         key: `b-${idx}`,
@@ -174,20 +175,40 @@ describe("flat-first 2D corridor ribbon geometry invariants", () => {
         lane: idx + 1,
       })),
     ];
-    const track = computeTrackRibbons({
+    const denseTrack = computeTrackRibbons({
       category: "EVENT",
-      items,
+      items: denseItems,
       dayCount: 31,
       dayWidth: 64,
       flatMode: true,
     });
 
-    expect(track.necks).toHaveLength(0);
-    expect(track.ribbonsByKey.get("a")?.headHeight).toBe(
+    expect(denseTrack.necks).toHaveLength(0);
+    const maxBandBottom = Math.max(
+      ...[...denseTrack.ribbonsByKey.values()].map(
+        (ribbon) => ribbon.bboxTop + ribbon.headTop + ribbon.headHeight,
+      ),
+    );
+    expect(maxBandBottom).toBeLessThanOrEqual(DEFAULT_TRACK_HEIGHT);
+    expect(denseTrack.ribbonsByKey.get("a")?.headHeight).toBeLessThanOrEqual(
       MOBILE_FLAT_SLOT_HEIGHT,
     );
-    expect(track.ribbonsByKey.get("a")?.hasTransitions).toBe(false);
-    expect(track.ribbonsByKey.get("a")?.shapePath).not.toContain(" C ");
+    expect(denseTrack.ribbonsByKey.get("a")?.hasTransitions).toBe(false);
+    expect(denseTrack.ribbonsByKey.get("a")?.shapePath).not.toContain(" C ");
+
+    const sparseTrack = computeTrackRibbons({
+      category: "EVENT",
+      items: [
+        { key: "a", startRow: 0, endRow: 30, lane: 0 },
+        { key: "b", startRow: 10, endRow: 20, lane: 1 },
+      ],
+      dayCount: 31,
+      dayWidth: 64,
+      flatMode: true,
+    });
+    expect(sparseTrack.ribbonsByKey.get("a")?.headHeight).toBe(
+      MOBILE_FLAT_SLOT_HEIGHT,
+    );
   });
 
   it("keeps Grand Substitute Preparation Aid flat and aligned behind Tamamo Aria without routing to the bottom", () => {
