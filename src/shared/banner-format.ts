@@ -64,6 +64,16 @@ export function defaultPaidSqCost(format?: BannerFormat | null): number | null {
   return null;
 }
 
+export function formatPaidBannerCost(
+  paidSqCost: number,
+  maxSummons?: number | null,
+): string {
+  if (maxSummons && maxSummons > 1) {
+    return `${paidSqCost} Paid SQ × ${maxSummons}`;
+  }
+  return `${paidSqCost} Paid SQ`;
+}
+
 export function formatPoolOddsPercent(poolSize: number): string {
   if (poolSize <= 0 || !Number.isFinite(poolSize)) return "0.0%";
   return `${(100 / poolSize).toFixed(1)}%`;

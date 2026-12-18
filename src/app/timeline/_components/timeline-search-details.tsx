@@ -336,6 +336,10 @@ export function TimelineSearchResult({
   const paidSearchSummary = (() => {
     if (!isPaid) return null;
     const cost = entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15;
+    const costLabel =
+      entry.paidMaxSummons && entry.paidMaxSummons > 1
+        ? `Paid SQ (${cost} × ${entry.paidMaxSummons})`
+        : `Paid SQ (${cost})`;
     const pools = entry.paidPools ?? [];
     const matchedPool =
       primaryServantId !== undefined
@@ -345,19 +349,19 @@ export function TimelineSearchResult({
       const k = pools.length;
       const odds = k > 0 ? formatPoolOddsPercent(k) : null;
       if (matchedPool && k > 0) {
-        return `Paid SQ (${cost}) · ${matchedPool.label} slot (1 in ${k} · ${odds})`;
+        return `${costLabel} · ${matchedPool.label} slot (1 in ${k} · ${odds})`;
       }
       return k > 0
-        ? `Paid SQ (${cost}) · Pick ${k} SSRs (${odds} each)`
-        : `Paid SQ (${cost}) · Destiny Order`;
+        ? `${costLabel} · Pick ${k} SSRs (${odds} each)`
+        : `${costLabel} · Destiny Order`;
     }
     if (matchedPool) {
       const n = matchedPool.servantIds.length;
-      return `Paid SQ (${cost}) · ${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
+      return `${costLabel} · ${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
     }
     return pools.length > 0
-      ? `Paid SQ (${cost}) · ${pools.length} ${pools.length === 1 ? "pool" : "pools"}`
-      : `Paid SQ (${cost}) · Lucky Bag`;
+      ? `${costLabel} · ${pools.length} ${pools.length === 1 ? "pool" : "pools"}`
+      : `${costLabel} · Lucky Bag`;
   })();
   return (
     <li className="timeline-search-result-row">

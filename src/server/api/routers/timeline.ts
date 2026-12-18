@@ -268,6 +268,7 @@ const bannerSelect = {
   sourceRegion: true,
   format: true,
   paidSqCost: true,
+  paidMaxSummons: true,
   siblingGroupKey: true,
   updatedAt: true,
   family: { select: familySelect },
@@ -868,6 +869,7 @@ async function queryTimelineList(
           campaignKey,
           format,
           paidSqCost,
+          paidMaxSummons,
           siblingGroupKey,
           ...banner
         }) => {
@@ -903,6 +905,9 @@ async function queryTimelineList(
               ? { format: format as BannerFormat }
               : {}),
             ...(paidSqCost != null ? { paidSqCost } : {}),
+            ...(paidMaxSummons != null && paidMaxSummons > 1
+              ? { paidMaxSummons }
+              : {}),
             ...(siblingGroupKey ? { siblingGroupKey } : {}),
             ...(paidPools ? { paidPools } : {}),
             campaignName: banner.campaignName
@@ -1210,6 +1215,11 @@ const cachedSearchIndex = unstable_cache(
               ? {
                   format: entry.format,
                   paidSqCost: entry.paidSqCost ?? null,
+                  ...("paidMaxSummons" in entry &&
+                  entry.paidMaxSummons &&
+                  entry.paidMaxSummons > 1
+                    ? { paidMaxSummons: entry.paidMaxSummons }
+                    : {}),
                   paidPools:
                     "paidPools" in entry && entry.paidPools
                       ? entry.paidPools.map((pool) => ({

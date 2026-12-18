@@ -76,6 +76,7 @@ export interface PaidCampaignEntry {
   status: "OFFICIAL" | "CURATED" | "PROJECTED";
   format?: BannerFormat | null;
   paidSqCost?: number | null;
+  paidMaxSummons?: number | null;
   siblingGroupKey?: string | null;
   sourceUrl?: string | null;
   paidPools?: readonly PaidBannerPool[];
@@ -122,6 +123,8 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const format = entry.format ?? "LUCKY_BAG";
   const isDestinyOrder = format === "DESTINY_ORDER";
   const paidSqCost = entry.paidSqCost ?? defaultPaidSqCost(format) ?? 15;
+  const maxSummons =
+    entry.paidMaxSummons && entry.paidMaxSummons > 1 ? entry.paidMaxSummons : 1;
   const pools = useMemo(() => {
     const raw = entry.paidPools ?? [];
     return [...raw].sort(
@@ -499,7 +502,9 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         <span>
           {isDestinyOrder
             ? `${paidSqCost} Paid SQ · Pick ${slotCount} SSRs (excluded from Free SQ forecast)`
-            : `${paidSqCost} Paid SQ · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`}
+            : maxSummons > 1
+              ? `${paidSqCost} Paid SQ × ${maxSummons} rolls (${paidSqCost * maxSummons} Paid SQ max · ${maxSummons} different pools) · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`
+              : `${paidSqCost} Paid SQ · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`}
         </span>
       </p>
 
@@ -877,6 +882,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   Tap portraits to cycle <strong>Want</strong> →{" "}
                   <strong>Okay</strong> → <strong>Skip</strong>.
                 </p>
+                {maxSummons > 1 ? (
+                  <p>
+                    Up to <strong>{maxSummons} rolls</strong> on different pools
+                    ({paidSqCost} Paid SQ each).
+                  </p>
+                ) : null}
                 <div className="paid-evaluate-controls">
                   <div
                     className="paid-sort-toggle"

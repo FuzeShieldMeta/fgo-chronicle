@@ -372,4 +372,50 @@ describe("PaidCampaignDetails", () => {
       ),
     ).toEqual(["Pool Alpha", "Pool Beta"]);
   });
+
+  it("displays roll limit and total Paid SQ cap for multi-roll Lucky Bag campaigns", () => {
+    render(
+      <PaidCampaignDetails
+        entry={{
+          ...beastOrder,
+          paidSqCost: 15,
+          paidMaxSummons: 2,
+          paidPools: [
+            {
+              id: "pool-a",
+              sourceKey: "pool:a",
+              label: "RED · Pool 1",
+              groupTag: "RED",
+              slotIndex: null,
+              sortOrder: 0,
+              servants: beastOrder.paidPools![0]!.servants.slice(0, 1),
+            },
+            {
+              id: "pool-b",
+              sourceKey: "pool:b",
+              label: "WHITE · Pool 2",
+              groupTag: "WHITE",
+              slotIndex: null,
+              sortOrder: 1,
+              servants: beastOrder.paidPools![0]!.servants.slice(1, 2),
+            },
+          ],
+        }}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        /15 Paid SQ × 2 rolls \(30 Paid SQ max · 2 different pools\) · 2 pools \(excluded from Free SQ forecast\)/,
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
+    expect(
+      screen.getByText(/on different pools \(15 Paid SQ each\)\./),
+    ).toBeTruthy();
+  });
 });

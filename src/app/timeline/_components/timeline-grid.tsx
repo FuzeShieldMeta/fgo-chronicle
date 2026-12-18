@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   defaultPaidSqCost,
+  formatPaidBannerCost,
   formatPoolOddsPercent,
   isPaidBannerFormat,
   isStandardPlannableBanner,
@@ -321,11 +322,15 @@ const ClassicRail = memo(function ClassicRail({
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
       ? entry.paidPools.length
       : 0;
+  const paidMaxSummons =
+    entry.kind === "BANNER" && "paidMaxSummons" in entry
+      ? entry.paidMaxSummons
+      : null;
   const paidTooltipLine =
     paidBanner && entry.kind === "BANNER"
       ? entry.format === "DESTINY_ORDER"
-        ? `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30} Paid SQ${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
-        : `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15} Paid SQ${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
+        ? `${formatPaidBannerCost(entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30, paidMaxSummons)}${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
+        : `${formatPaidBannerCost(entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15, paidMaxSummons)}${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
       : null;
   const farmingKind =
     badges.includes("Lotto") && badges.includes("Raid")
@@ -610,11 +615,15 @@ const Rail = memo(function Rail({
     entry.kind === "BANNER" && "paidPools" in entry && entry.paidPools
       ? entry.paidPools.length
       : 0;
+  const paidMaxSummons =
+    entry.kind === "BANNER" && "paidMaxSummons" in entry
+      ? entry.paidMaxSummons
+      : null;
   const paidTooltipLine =
     paidBanner && entry.kind === "BANNER"
       ? entry.format === "DESTINY_ORDER"
-        ? `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30} Paid SQ${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
-        : `${entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15} Paid SQ${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
+        ? `${formatPaidBannerCost(entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 30, paidMaxSummons)}${paidPoolCount > 0 ? ` · Pick ${paidPoolCount} SSRs (${formatPoolOddsPercent(paidPoolCount)} each)` : ""}`
+        : `${formatPaidBannerCost(entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15, paidMaxSummons)}${paidPoolCount > 0 ? ` · ${paidPoolCount} ${paidPoolCount === 1 ? "pool" : "pools"}` : ""}`
       : null;
   const farmingKind =
     badges.includes("Lotto") && badges.includes("Raid")

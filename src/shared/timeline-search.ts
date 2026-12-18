@@ -23,6 +23,7 @@ export type TimelineSearchEntry = {
   status: "OFFICIAL" | "CURATED" | "PROJECTED";
   format?: BannerFormat;
   paidSqCost?: number | null;
+  paidMaxSummons?: number | null;
   paidPools?: readonly {
     id: string;
     label: string;
