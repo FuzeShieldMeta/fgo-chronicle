@@ -84,12 +84,25 @@ export async function runCompleteEventSchedule(
       }),
     );
   }
-  const report = await progress.stage("jp_fandom", () =>
-    (dependencies.runSync ?? runEventSchedulePipeline)(database, options, {
-      progress,
-      onFandomPublisherReferences: dependencies.onFandomPublisherReferences,
-    }),
-  );
+  let report: Awaited<ReturnType<typeof runEventSchedulePipeline>> | null =
+    null;
+  let jpPipelineFailed = false;
+  try {
+    report = await progress.stage("jp_fandom", () =>
+      (dependencies.runSync ?? runEventSchedulePipeline)(database, options, {
+        progress,
+        onFandomPublisherReferences: dependencies.onFandomPublisherReferences,
+      }),
+    );
+  } catch (error) {
+    jpPipelineFailed = true;
+    console.warn(
+      JSON.stringify({
+        event: "event_schedule_jp_pipeline_failed",
+        error: safeSyncFailure(error),
+      }),
+    );
+  }
   let servantImages: ServantImageReport;
   try {
     // Run after event/banner work so newly created servant records are included.
@@ -200,6 +213,7 @@ export async function runCompleteEventSchedule(
     );
   }
   const failed =
+    jpPipelineFailed ||
     bannerFamilyTiming.status === "failed" ||
     maintenance.status === "failed" ||
     servants.status === "failed" ||
@@ -208,7 +222,13 @@ export async function runCompleteEventSchedule(
     globalSources.publisher.status === "failed" ||
     globalSources.publisher.publicationFailures > 0;
   return {
-    ...report,
+    ...(report ?? {
+      stories: undefined,
+      atlas: undefined,
+      masterMissions: undefined,
+      fandom: undefined,
+      coverageWritten: false,
+    }),
     servants,
     servantImages,
     globalSources,

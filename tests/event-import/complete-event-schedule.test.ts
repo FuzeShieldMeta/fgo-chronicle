@@ -299,15 +299,25 @@ describe("shared complete event importer", () => {
     expect(runSync).not.toHaveBeenCalled();
     expect(collectGlobalSources).not.toHaveBeenCalled();
   });
-  it("does not collect Global sources after a failed JP import", async () => {
-    const collectGlobalSources = vi.fn();
-    await expect(
-      runCompleteEventSchedule({} as PrismaClient, options, authority, {
-        runSync: vi.fn().mockRejectedValue(new Error("JP failed")),
-        collectGlobalSources,
-      }),
-    ).rejects.toThrow("JP failed");
-    expect(collectGlobalSources).not.toHaveBeenCalled();
+  it("continues Global collection and reports partial failure after a failed JP import", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const collectGlobalSources = vi.fn().mockResolvedValue(collected);
+      const result = await runCompleteEventSchedule(
+        {} as PrismaClient,
+        options,
+        authority,
+        {
+          runSync: vi.fn().mockRejectedValue(new Error("JP failed")),
+          collectGlobalSources,
+        },
+      );
+      expect(collectGlobalSources).toHaveBeenCalledOnce();
+      expect(result.importStatus).toBe("partial_failure");
+      expect(result.globalSources).toEqual(collected);
+    } finally {
+      log.mockRestore();
+    }
   });
   it("retains an already completed import when Global collection fails", async () => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
