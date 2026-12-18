@@ -69,7 +69,7 @@ export function formatPaidBannerCost(
   maxSummons?: number | null,
 ): string {
   if (maxSummons && maxSummons > 1) {
-    return `${paidSqCost} Paid SQ × ${maxSummons}`;
+    return `${paidSqCost} Paid SQ × ${maxSummons} rolls`;
   }
   return `${paidSqCost} Paid SQ`;
 }

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   defaultPaidSqCost,
+  formatPaidBannerCost,
   formatPoolOddsPercent,
   nextGssrRating,
   rankLuckyBagPools,
@@ -500,11 +501,23 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           aria-hidden="true"
         />
         <span>
-          {isDestinyOrder
-            ? `${paidSqCost} Paid SQ · Pick ${slotCount} SSRs (excluded from Free SQ forecast)`
-            : maxSummons > 1
-              ? `${paidSqCost} Paid SQ × ${maxSummons} rolls (${paidSqCost * maxSummons} Paid SQ max · ${maxSummons} different pools) · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`
-              : `${paidSqCost} Paid SQ · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`}
+          {(() => {
+            const costText = formatPaidBannerCost(paidSqCost, maxSummons);
+            const hasPerGroupRule =
+              !isDestinyOrder &&
+              maxSummons > 1 &&
+              groupTags.length === maxSummons;
+            const rollLimitDetail =
+              maxSummons > 1
+                ? hasPerGroupRule
+                  ? ` (${paidSqCost * maxSummons} Paid SQ max · 1 roll per group)`
+                  : ` (${paidSqCost * maxSummons} Paid SQ max)`
+                : "";
+            if (isDestinyOrder) {
+              return `${costText}${rollLimitDetail} · Pick ${slotCount} SSRs (excluded from Free SQ forecast)`;
+            }
+            return `${costText}${rollLimitDetail} · ${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from Free SQ forecast)`;
+          })()}
         </span>
       </p>
 
@@ -884,8 +897,17 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 </p>
                 {maxSummons > 1 ? (
                   <p>
-                    Up to <strong>{maxSummons} rolls</strong> on different pools
-                    ({paidSqCost} Paid SQ each).
+                    {groupTags.length === maxSummons ? (
+                      <>
+                        Up to <strong>{maxSummons} rolls</strong> (1 per group,{" "}
+                        {paidSqCost} Paid SQ each).
+                      </>
+                    ) : (
+                      <>
+                        Up to <strong>{maxSummons} rolls</strong> ({paidSqCost}{" "}
+                        Paid SQ each).
+                      </>
+                    )}
                   </p>
                 ) : null}
                 <div className="paid-evaluate-controls">
@@ -939,7 +961,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                     <div className="paid-evaluate-controls">
                       <button
                         type="button"
-                        className="timeline-primary-button timeline-pickup-action-btn"
+                        className="timeline-tonal-button timeline-pickup-action-btn timeline-danger-button"
                         onClick={confirmResetRatings}
                       >
                         Confirm reset

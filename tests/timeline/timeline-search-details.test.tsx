@@ -292,7 +292,7 @@ describe("search servant previews", () => {
 
     const collapsed = result("aoko", false, luckyBag);
     expect(collapsed).toContain(
-      "Paid SQ (15) · RED · Arts Damage #18 (1 in 3 · 33.3%)",
+      "15 Paid SQ · RED · Arts Damage #18 (1 in 3 · 33.3%)",
     );
     expect(collapsed).toContain("Show 2 other servants");
     expect(collapsed).not.toContain("Show 121 other servants");

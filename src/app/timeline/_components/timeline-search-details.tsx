@@ -14,6 +14,7 @@ import Link from "next/link";
 import { api } from "~/trpc/react";
 import {
   defaultPaidSqCost,
+  formatPaidBannerCost,
   formatPoolOddsPercent,
   isPaidBannerFormat,
 } from "~/shared/banner-format";
@@ -336,10 +337,7 @@ export function TimelineSearchResult({
   const paidSearchSummary = (() => {
     if (!isPaid) return null;
     const cost = entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15;
-    const costLabel =
-      entry.paidMaxSummons && entry.paidMaxSummons > 1
-        ? `Paid SQ (${cost} × ${entry.paidMaxSummons})`
-        : `Paid SQ (${cost})`;
+    const costLabel = formatPaidBannerCost(cost, entry.paidMaxSummons);
     const pools = entry.paidPools ?? [];
     const matchedPool =
       primaryServantId !== undefined

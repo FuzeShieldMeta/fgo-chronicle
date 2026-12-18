@@ -409,13 +409,11 @@ describe("PaidCampaignDetails", () => {
 
     expect(
       screen.getByText(
-        /15 Paid SQ × 2 rolls \(30 Paid SQ max · 2 different pools\) · 2 pools \(excluded from Free SQ forecast\)/,
+        /15 Paid SQ × 2 rolls \(30 Paid SQ max · 1 roll per group\) · 2 pools \(excluded from Free SQ forecast\)/,
       ),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
-    expect(
-      screen.getByText(/on different pools \(15 Paid SQ each\)\./),
-    ).toBeTruthy();
+    expect(screen.getByText(/\(1 per group, 15 Paid SQ each\)\./)).toBeTruthy();
   });
 });

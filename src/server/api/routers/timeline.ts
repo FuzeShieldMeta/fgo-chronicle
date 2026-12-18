@@ -1069,7 +1069,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     encodeCachePayload(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v13-compressed"],
+  ["timeline-list-v14-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -1083,7 +1083,7 @@ const cachedIncomePayload = unstable_cache(
 const cachedTimelineWindowPayload = unstable_cache(
   async (input: TimelineWindowInput, _curatorRevision: number) =>
     encodeCachePayload(await queryTimelineWindow(db, input)),
-  ["timeline-window-v15-compressed"],
+  ["timeline-window-v16-compressed"],
   publicTimelineCacheOptions,
 );
 
