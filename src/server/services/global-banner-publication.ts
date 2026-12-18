@@ -156,11 +156,11 @@ export const globalBannerReviewSchema = z
   })
   .strict()
   .superRefine((input, ctx) => {
-    if ((input.eventId === null) !== (input.campaignCandidateId === null))
+    if (input.eventId === null && input.campaignCandidateId !== null)
       ctx.addIssue({
         code: "custom",
         message:
-          "Select both the event and its accepted candidate, or neither for a standalone notice.",
+          "A campaign candidate cannot be selected for a standalone notice.",
       });
     const reviewed = input.reviewedPickups ?? [];
     const total = input.bindings.length + reviewed.length;
@@ -377,6 +377,12 @@ async function publicationPlan(
               },
             },
           },
+          {
+            status: "OFFICIAL",
+            sourceUrl: {
+              in: checkedEventUrls,
+            },
+          },
         ],
       },
       select: { id: true },
@@ -428,6 +434,21 @@ async function publicationPlan(
         baseline.startsAt.toISOString() === campaignPeriod.data.startsAt &&
         (baseline.endsAt?.toISOString() ?? null) ===
           campaignPeriod.data.endsAt));
+  const directOfficialEventAnchor = Boolean(
+    event &&
+    review.campaignCandidateId === null &&
+    event.status === "OFFICIAL" &&
+    event.sourceUrl !== null &&
+    (event.sourceUrl === article.sourceUrl ||
+      article.relatedArticleUrls?.includes(event.sourceUrl)) &&
+    (() => {
+      try {
+        return publisherArticleUrl(event.sourceUrl) === event.sourceUrl;
+      } catch {
+        return false;
+      }
+    })(),
+  );
   const acceptedCampaignTitle = acceptedCampaignTitleSchema.safeParse(
     candidate?.snapshot,
   );
@@ -442,16 +463,21 @@ async function publicationPlan(
         ? acceptedCampaignTitle.data.articleName
             .replace(/^(?:\[[^\]]+\]\s*)+/u, "")
             .trim()
-        : undefined;
+        : directOfficialEventAnchor && event
+          ? (event.bannerCampaign?.name.trim() ??
+            event.curation?.name.trim() ??
+            event.name.trim())
+          : undefined;
   if (
     !standalone &&
-    (!officialAnchor ||
+    ((!officialAnchor && !directOfficialEventAnchor) ||
       !event?.familyId ||
       eventIsHidden(event) ||
       (names.length !== 1 && !(names.length === 0 && acceptedName)) ||
-      !candidate ||
-      (candidate.sourceUrl !== article.sourceUrl &&
-        !article.relatedArticleUrls?.includes(candidate.sourceUrl)))
+      (!directOfficialEventAnchor &&
+        (!candidate ||
+          (candidate.sourceUrl !== article.sourceUrl &&
+            !article.relatedArticleUrls?.includes(candidate.sourceUrl)))))
   )
     commonIssues.push("VERIFIED_GLOBAL_FAMILY_REQUIRED");
   const existingKeys = [

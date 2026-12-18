@@ -166,5 +166,20 @@ describe("Global banner review source boundaries", () => {
     expect(
       globalBannerReviewSchema.safeParse({ ...review, bindings: [] }).success,
     ).toBe(false);
+    // Allows eventId with campaignCandidateId: null (directly promoted OFFICIAL event)
+    expect(
+      globalBannerReviewSchema.safeParse({
+        ...review,
+        campaignCandidateId: null,
+      }).success,
+    ).toBe(true);
+    // Rejects campaignCandidateId without eventId
+    expect(
+      globalBannerReviewSchema.safeParse({
+        ...review,
+        eventId: null,
+        campaignCandidateId: "candidate",
+      }).success,
+    ).toBe(false);
   });
 });

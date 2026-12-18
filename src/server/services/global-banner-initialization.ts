@@ -28,13 +28,29 @@ import {
   type parsePublisherAnnouncement,
 } from "./global-announcement-parser";
 
-function matchesCampaignSlugPrefix(articleUrl: string, candidateUrl: string) {
+function publisherUrlSlug(pathname: string) {
+  const match = /^\/(\d{4})\/(?:\d{4}_)?([A-Za-z0-9_-]+)\/$/u.exec(pathname);
+  return match ? { year: match[1]!, slug: match[2]! } : null;
+}
+
+export function matchesCampaignSlugPrefix(
+  articleUrl: string,
+  candidateUrl: string,
+) {
   if (articleUrl === candidateUrl) return true;
   const articlePath = new URL(articleUrl).pathname;
   const candidatePath = new URL(candidateUrl).pathname;
-  return (
+  if (
     candidatePath.endsWith("/") &&
     articlePath.startsWith(`${candidatePath.slice(0, -1)}_`)
+  )
+    return true;
+  const articleSlug = publisherUrlSlug(articlePath);
+  const candidateSlug = publisherUrlSlug(candidatePath);
+  return Boolean(
+    candidateSlug &&
+    articleSlug?.year === candidateSlug.year &&
+    articleSlug.slug.startsWith(`${candidateSlug.slug}_`),
   );
 }
 
@@ -102,11 +118,12 @@ export async function initializeGlobalBannerSources(
             const relatedCampaignUrls = (
               article.relatedArticleUrls ?? []
             ).filter((url) => !isGlobalUtilityArticleUrl(url));
+            const candidateUrls = [article.sourceUrl, ...relatedCampaignUrls];
             const candidates = await tx.globalEventCandidate.findMany({
               where: {
                 sourceKind: "PUBLISHER_ANNOUNCEMENT",
                 sourceUrl: {
-                  in: [article.sourceUrl, ...relatedCampaignUrls],
+                  in: candidateUrls,
                 },
               },
               select: { id: true, sourceUrl: true },
@@ -121,12 +138,27 @@ export async function initializeGlobalBannerSources(
             const events = await tx.event.findMany({
               where: {
                 OR: [
-                  { dateOverlay: { is: { candidateId: { in: ids } } } },
-                  { globalBaseline: { is: { candidateId: { in: ids } } } },
+                  ...(ids.length
+                    ? [
+                        { dateOverlay: { is: { candidateId: { in: ids } } } },
+                        {
+                          globalBaseline: { is: { candidateId: { in: ids } } },
+                        },
+                      ]
+                    : []),
+                  {
+                    status: "OFFICIAL",
+                    familyId: { not: null },
+                    sourceUrl: { in: candidateUrls },
+                  },
                 ],
               },
               select: {
                 id: true,
+                status: true,
+                familyId: true,
+                sourceUrl: true,
+                curation: { select: { active: true, hidden: true } },
                 dateOverlay: { select: { candidateId: true } },
                 globalBaseline: { select: { candidateId: true } },
               },
@@ -134,8 +166,12 @@ export async function initializeGlobalBannerSources(
             });
             if (events.length > GLOBAL_SOURCE_LIMITS.maxBatchRecords)
               throw new Error("Global family target limit exceeded.");
-            const anchors = events.flatMap((event) =>
-              [
+            const anchors = events.flatMap<{
+              eventId: string;
+              candidateId: string | null;
+              sourceUrl: string;
+            }>((event) => {
+              const matchedCandidateIds = [
                 ...new Set(
                   [
                     event.dateOverlay?.candidateId,
@@ -144,12 +180,31 @@ export async function initializeGlobalBannerSources(
                     (id): id is string => Boolean(id) && ids.includes(id!),
                   ),
                 ),
-              ].map((candidateId) => ({
-                eventId: event.id,
-                candidateId,
-                sourceUrl: candidateUrlById.get(candidateId)!,
-              })),
-            );
+              ];
+              if (matchedCandidateIds.length) {
+                return matchedCandidateIds.map((candidateId) => ({
+                  eventId: event.id,
+                  candidateId,
+                  sourceUrl: candidateUrlById.get(candidateId)!,
+                }));
+              }
+              if (
+                event.status === "OFFICIAL" &&
+                !(event.curation?.active && event.curation.hidden) &&
+                event.familyId &&
+                event.sourceUrl &&
+                candidateUrls.includes(event.sourceUrl)
+              ) {
+                return [
+                  {
+                    eventId: event.id,
+                    candidateId: null,
+                    sourceUrl: event.sourceUrl,
+                  },
+                ];
+              }
+              return [];
+            });
             let anchor = anchors[0] ?? null;
             if (anchors.length > 1) {
               const slugMatched = anchors.filter((candidate) =>
