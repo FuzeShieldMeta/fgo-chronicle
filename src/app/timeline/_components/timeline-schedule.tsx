@@ -436,6 +436,21 @@ function TimelineScheduleContent({
     day: string;
     controller: AbortController;
   } | null>(null);
+  const initialFocus = useRef<string | null>(null);
+  const clearInitialFocus = useCallback(() => {
+    if (initialFocus.current === null) return;
+    initialFocus.current = null;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("focus")) {
+        url.searchParams.delete("focus");
+        const nextPath = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState(window.history.state, "", nextPath);
+      }
+    } catch {
+      // Ignore history API errors in restricted environments.
+    }
+  }, []);
   const planButtonRef = useRef<HTMLButtonElement>(null);
   const plannerPayload = useMemo(
     () =>
@@ -1014,16 +1029,29 @@ function TimelineScheduleContent({
 
       if (delta === 0) return;
 
+      clearInitialFocus();
       event.preventDefault();
       scroll.scrollLeft += delta;
     };
 
+    const handleUserPanStart = () => {
+      clearInitialFocus();
+    };
+
     scroll.addEventListener("wheel", handleWheel, { passive: false });
+    scroll.addEventListener("pointerdown", handleUserPanStart, {
+      passive: true,
+    });
+    scroll.addEventListener("touchstart", handleUserPanStart, {
+      passive: true,
+    });
 
     return () => {
       scroll.removeEventListener("wheel", handleWheel);
+      scroll.removeEventListener("pointerdown", handleUserPanStart);
+      scroll.removeEventListener("touchstart", handleUserPanStart);
     };
-  }, []);
+  }, [clearInitialFocus]);
 
   const displayEntries = useMemo(
     () => groupTimelineCampaigns(entries, calendar.timeZone),
@@ -1909,7 +1937,7 @@ function TimelineScheduleContent({
   }, [loadedTimeline.throughDay, loadedWindows, scrollToDay]);
 
   async function jumpToMonth(day: string) {
-    initialFocus.current = null;
+    clearInitialFocus();
     entryNavigationRef.current?.abort();
     if (day <= loadedTimeline.throughDay) {
       scrollToDay(day);
@@ -2099,7 +2127,6 @@ function TimelineScheduleContent({
     setSelectedKey(entry.key);
   }, []);
 
-  const initialFocus = useRef<string | null>(null);
   useEffect(() => {
     initialFocus.current = new URLSearchParams(window.location.search).get(
       "focus",
@@ -2113,17 +2140,29 @@ function TimelineScheduleContent({
       selectedIncomeKey ||
       activeSidebar !== "details"
     ) {
-      initialFocus.current = null;
+      clearInitialFocus();
       return;
     }
-    const entry = pickups.find((pickup) => pickup.key === initialFocus.current);
+    const rawFocus = initialFocus.current;
+    // Normalise legacy double-prefixed banner keys and optional lineup suffixes.
+    const normalizedFocus = rawFocus.startsWith("banner:banner:")
+      ? rawFocus.slice("banner:".length)
+      : rawFocus;
+    const baseBannerKey = normalizedFocus.startsWith("banner:")
+      ? `banner:${normalizedFocus.slice("banner:".length).split(":")[0]}`
+      : null;
+    const entry = entries.find(
+      (candidate) =>
+        candidate.key === normalizedFocus ||
+        (baseBannerKey !== null && candidate.key === baseBannerKey),
+    );
     if (!entry) {
       if (nextWindowIndex === null) {
-        initialFocus.current = null;
+        clearInitialFocus();
       }
       return;
     }
-    initialFocus.current = null;
+    clearInitialFocus();
     selectScheduleEntry(entry);
     const start = calendarDayKey(
       entry.startsAt,
@@ -2134,12 +2173,13 @@ function TimelineScheduleContent({
   }, [
     localPlannerReady,
     nextWindowIndex,
-    pickups,
+    entries,
     selectedKey,
     selectedDay,
     selectedIncomeKey,
     activeSidebar,
     calendar,
+    clearInitialFocus,
     selectScheduleEntry,
     scrollToDay,
   ]);
@@ -2719,8 +2759,10 @@ function TimelineScheduleContent({
         keyboardActions.current.search("search");
       } else if (event.key.toLowerCase() === "t") {
         event.preventDefault();
+        clearInitialFocus();
         keyboardActions.current.today();
       } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        clearInitialFocus();
         const direction = event.key === "ArrowLeft" ? -1 : 1;
         scrollRef.current?.scrollBy({
           left: direction * timelineLayout.dayWidth * (event.shiftKey ? 1 : 7),
@@ -2730,7 +2772,7 @@ function TimelineScheduleContent({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [clearInitialFocus]);
 
   return (
     <section
@@ -2749,6 +2791,7 @@ function TimelineScheduleContent({
         monthJumps={monthJumps}
         visibleMonth={visibleMonth}
         onToday={() => {
+          clearInitialFocus();
           setIsChoosingSummonDate(false);
           setSearchPanelOpen(false);
           returnToToday();

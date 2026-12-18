@@ -43,7 +43,11 @@ import {
 export const revalidate = 3600;
 
 function bannerFocusHref(bannerId: string): string {
-  return `/?focus=${encodeURIComponent(`banner:${bannerId}`)}`;
+  const withoutPrefix = bannerId.startsWith("banner:")
+    ? bannerId.slice("banner:".length)
+    : bannerId;
+  const baseId = withoutPrefix.split(":")[0] ?? withoutPrefix;
+  return `/?focus=${encodeURIComponent(`banner:${baseId}`)}`;
 }
 
 function formatBannerRowStatus(
