@@ -13,6 +13,7 @@ import {
   plannerMirrorRecordKey,
   plannerMirrorStoreName,
   readPlannerMirror,
+  readPlannerMirrorRecord,
   requestPersistentPlannerStorage,
   writePlannerMirror,
 } from "~/app/timeline/_lib/planner-storage-mirror";
@@ -165,14 +166,20 @@ function samplePayload(): PlannerStatePayload {
 }
 
 describe("planner IndexedDB mirror", () => {
-  it("writes, reads, and clears a valid planner snapshot", async () => {
+  it("writes, reads, and clears a valid planner snapshot with owner isolation", async () => {
     const { idb } = createFakeIndexedDb();
     const payload = samplePayload();
 
     expect(isIndexedDbAvailable(idb)).toBe(true);
     await expect(readPlannerMirror(idb)).resolves.toBeNull();
-    await expect(writePlannerMirror(payload, idb)).resolves.toBe(true);
+    await expect(writePlannerMirror(payload, idb, "user-a")).resolves.toBe(
+      true,
+    );
     await expect(readPlannerMirror(idb)).resolves.toEqual(payload);
+    await expect(readPlannerMirrorRecord(idb)).resolves.toEqual({
+      payload,
+      ownerUserId: "user-a",
+    });
     await expect(clearPlannerMirror(idb)).resolves.toBe(true);
     await expect(readPlannerMirror(idb)).resolves.toBeNull();
   });

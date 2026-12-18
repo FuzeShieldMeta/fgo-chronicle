@@ -56,6 +56,8 @@ export function usePlannerStateSync({
   const reconciledUserRef = useRef<string | null>(null);
   const lastSyncedRef = useRef<PlannerSyncMarker | null>(null);
   const lastFailedHashRef = useRef<string | null>(null);
+  const suspendedRef = useRef(false);
+  const autosaveTimerRef = useRef<number | null>(null);
   const payloadRef = useRef(payload);
   const replaceLocalRef = useRef(replaceLocal);
   payloadRef.current = payload;
@@ -232,6 +234,8 @@ export function usePlannerStateSync({
     if (
       !userId ||
       !localReady ||
+      suspendedRef.current ||
+      reconciledUserRef.current !== userId ||
       (status !== "SAVED" && status !== "LOCAL_ONLY")
     )
       return;
@@ -239,7 +243,7 @@ export function usePlannerStateSync({
     let cancelled = false;
     void hashPlannerState(payloadRef.current)
       .then((localHash) => {
-        if (cancelled) return;
+        if (cancelled || suspendedRef.current) return;
         const marker =
           lastSyncedRef.current ??
           loadPlannerSyncMarker(window.localStorage, userId);
@@ -251,9 +255,24 @@ export function usePlannerStateSync({
       .catch(() => undefined);
 
     const timer = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
       void (async () => {
+        if (
+          cancelled ||
+          suspendedRef.current ||
+          reconciledUserRef.current !== userId
+        ) {
+          return;
+        }
         const localPayload = payloadRef.current;
         const localHash = await hashPlannerState(localPayload);
+        if (
+          cancelled ||
+          suspendedRef.current ||
+          reconciledUserRef.current !== userId
+        ) {
+          return;
+        }
         if (
           status === "LOCAL_ONLY" &&
           lastFailedHashRef.current === localHash
@@ -269,16 +288,22 @@ export function usePlannerStateSync({
           lastSyncedRef.current = storedMarker;
         }
         const marker = lastSyncedRef.current;
+        if (!hasMeaningfulPlannerData(localPayload)) {
+          // Never auto-upload an empty payload (e.g. after sign-out in this or another tab).
+          // Explicit resets use syncReset() directly.
+          if (!storedMarker) {
+            lastSyncedRef.current = null;
+          }
+          setHasPendingLocalEdits(false);
+          if (!marker && status === "LOCAL_ONLY") setStatus("SAVED");
+          return;
+        }
         if (marker?.payloadHash === localHash) {
           setHasPendingLocalEdits(false);
           if (status === "LOCAL_ONLY") setStatus("SAVED");
           return;
         }
-        if (!marker && !hasMeaningfulPlannerData(localPayload)) {
-          setHasPendingLocalEdits(false);
-          if (status === "LOCAL_ONLY") setStatus("SAVED");
-          return;
-        }
+        savePlannerLocalOwner(window.localStorage, userId);
         await saveCloudRef.current(
           userId,
           localPayload,
@@ -288,20 +313,37 @@ export function usePlannerStateSync({
         if (!cancelled) setStatus("LOCAL_ONLY");
       });
     }, 700);
+    autosaveTimerRef.current = timer;
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (autosaveTimerRef.current === timer) {
+        autosaveTimerRef.current = null;
+      }
     };
   }, [localReady, payload, status, userId]);
 
   async function retrySync() {
-    if (!userId || !localReady || status === "SAVING" || status === "LOADING") {
+    if (
+      !userId ||
+      !localReady ||
+      suspendedRef.current ||
+      status === "SAVING" ||
+      status === "LOADING"
+    ) {
       return;
     }
     lastFailedHashRef.current = null;
     if (reconciledUserRef.current !== userId) {
       setStatus("LOADING");
-      await cloudQuery.refetch();
+      try {
+        const result = await cloudQuery.refetch();
+        if (result.isError || !result.isSuccess) {
+          setStatus("LOCAL_ONLY");
+        }
+      } catch {
+        setStatus("LOCAL_ONLY");
+      }
       return;
     }
     const localPayload = payloadRef.current;
@@ -311,6 +353,10 @@ export function usePlannerStateSync({
     if (marker?.payloadHash === localHash) {
       setHasPendingLocalEdits(false);
       setStatus("SAVED");
+      return;
+    }
+    if (!hasMeaningfulPlannerData(localPayload) && !storedMarker) {
+      setHasPendingLocalEdits(false);
       return;
     }
     await saveCloud(userId, localPayload, marker?.revision ?? null);
@@ -386,6 +432,18 @@ export function usePlannerStateSync({
       hasPendingLocalEdits),
   );
 
+  function suspendSync() {
+    suspendedRef.current = true;
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  }
+
+  function resumeSync() {
+    suspendedRef.current = false;
+  }
+
   return {
     status,
     conflict,
@@ -399,5 +457,7 @@ export function usePlannerStateSync({
     retrySync,
     syncReset,
     syncRestored,
+    suspendSync,
+    resumeSync,
   };
 }

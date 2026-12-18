@@ -109,12 +109,15 @@ import {
   createEmptyPlannerStatePayload,
   createPlannerStatePayload,
   hasMeaningfulPlannerData,
+  loadAnyPlannerSyncMarker,
+  loadPlannerLocalOwner,
+  savePlannerLocalOwner,
 } from "~/app/timeline/_lib/planner-state";
 import {
   clearPlannerMirror,
   isIndexedDbAvailable,
   isPlannerStorageKey,
-  readPlannerMirror,
+  readPlannerMirrorRecord,
   writePlannerMirror,
 } from "~/app/timeline/_lib/planner-storage-mirror";
 import {
@@ -654,6 +657,8 @@ function TimelineScheduleContent({
 
   const lastMirroredJsonRef = useRef<string | null>(null);
   const wasMeaningfulRef = useRef(false);
+  const userIdRef = useRef(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
   const replaceLocalPlannerStateRef = useRef<
     ((payload: typeof plannerPayload) => void) | null
   >(null);
@@ -731,11 +736,27 @@ function TimelineScheduleContent({
       setRewardStorageError(true);
     }
 
+    const resolveMirrorOwner = () => {
+      try {
+        return (
+          loadPlannerLocalOwner(window.localStorage) ??
+          loadAnyPlannerSyncMarker(window.localStorage)?.userId ??
+          userIdRef.current
+        );
+      } catch {
+        return userIdRef.current;
+      }
+    };
+
     if (hydrated?.hasData && !hydrated.hadParseIssue) {
       lastMirroredJsonRef.current = canonicalPlannerStateJson(hydrated.payload);
       wasMeaningfulRef.current = true;
       setLocalPlannerReady(true);
-      void writePlannerMirror(hydrated.payload);
+      void writePlannerMirror(
+        hydrated.payload,
+        undefined,
+        resolveMirrorOwner(),
+      );
       return () => {
         cancelled = true;
       };
@@ -754,9 +775,10 @@ function TimelineScheduleContent({
       };
     }
 
-    void readPlannerMirror()
-      .then((mirrored) => {
+    void readPlannerMirrorRecord()
+      .then((mirroredSnapshot) => {
         if (cancelled) return;
+        const mirrored = mirroredSnapshot?.payload ?? null;
         if (!mirrored || !hasMeaningfulPlannerData(mirrored)) {
           if (hydrated?.hasData) {
             lastMirroredJsonRef.current = canonicalPlannerStateJson(
@@ -765,6 +787,18 @@ function TimelineScheduleContent({
             wasMeaningfulRef.current = true;
           }
           return;
+        }
+        if (mirroredSnapshot?.ownerUserId) {
+          try {
+            if (!loadPlannerLocalOwner(window.localStorage)) {
+              savePlannerLocalOwner(
+                window.localStorage,
+                mirroredSnapshot.ownerUserId,
+              );
+            }
+          } catch {
+            // Ignore storage access errors during recovery.
+          }
         }
         const recovered = !hydrated?.hasData
           ? mirrored
@@ -808,13 +842,26 @@ function TimelineScheduleContent({
     if (hasMeaningfulPlannerData(plannerPayload)) {
       lastMirroredJsonRef.current = serialized;
       wasMeaningfulRef.current = true;
-      void writePlannerMirror(plannerPayload);
+      let ownerUserId: string | null = null;
+      try {
+        ownerUserId =
+          loadPlannerLocalOwner(window.localStorage) ??
+          loadAnyPlannerSyncMarker(window.localStorage)?.userId ??
+          null;
+        if (!ownerUserId && user?.id) {
+          savePlannerLocalOwner(window.localStorage, user.id);
+          ownerUserId = user.id;
+        }
+      } catch {
+        ownerUserId = user?.id ?? null;
+      }
+      void writePlannerMirror(plannerPayload, undefined, ownerUserId);
     } else if (wasMeaningfulRef.current) {
       lastMirroredJsonRef.current = serialized;
       wasMeaningfulRef.current = false;
       void clearPlannerMirror();
     }
-  }, [localPlannerReady, plannerPayload]);
+  }, [localPlannerReady, plannerPayload, user?.id]);
 
   useEffect(() => {
     function handleStorage(event: StorageEvent) {
@@ -1579,7 +1626,23 @@ function TimelineScheduleContent({
     reanchorStartingBalancesToTodayRef.current?.();
   }, []);
 
+  function prepareAccountAction() {
+    plannerSync.suspendSync();
+    if (user?.id && hasMeaningfulPlannerData(plannerPayload)) {
+      try {
+        savePlannerLocalOwner(window.localStorage, user.id);
+      } catch {
+        // Ignore storage access errors while preparing account transition.
+      }
+    }
+  }
+
+  function cancelAccountAction() {
+    plannerSync.resumeSync();
+  }
+
   async function clearLocalAccountState() {
+    plannerSync.suspendSync();
     const emptyPayload = createEmptyPlannerStatePayload();
     lastMirroredJsonRef.current = canonicalPlannerStateJson(emptyPayload);
     wasMeaningfulRef.current = false;
@@ -2924,6 +2987,8 @@ function TimelineScheduleContent({
           signedIn={Boolean(user)}
           authError={authError}
           hasUnsyncedChanges={plannerSync.hasUnsyncedChanges}
+          onPrepareAccountAction={prepareAccountAction}
+          onCancelAccountAction={cancelAccountAction}
           onBeforeSignOut={clearLocalAccountState}
           settingsReturnFocusRef={settingsReturnFocusRef}
           pullDisplay={pullDisplay}

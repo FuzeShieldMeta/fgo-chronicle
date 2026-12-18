@@ -20,8 +20,14 @@ export const plannerMirrorDbVersion = 1;
 export const plannerMirrorStoreName = "snapshots";
 export const plannerMirrorRecordKey = "planner-state:v1";
 
+export type MirroredPlannerSnapshot = {
+  payload: PlannerStatePayload;
+  ownerUserId: string | null;
+};
+
 type MirroredPlannerRecord = {
   payload: PlannerStatePayload;
+  ownerUserId?: string | null;
   updatedAt: number;
 };
 
@@ -81,17 +87,22 @@ function openMirrorDatabase(idb: IDBFactory): Promise<IDBDatabase> {
   });
 }
 
-function extractMirroredPayload(raw: unknown): PlannerStatePayload | null {
+function extractMirroredSnapshot(raw: unknown): MirroredPlannerSnapshot | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const candidate =
-    "payload" in raw ? (raw as { payload?: unknown }).payload : raw;
+  const record = raw as { payload?: unknown; ownerUserId?: unknown };
+  const candidate = "payload" in record ? record.payload : raw;
   const parsed = plannerStatePayloadSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const ownerUserId =
+    typeof record.ownerUserId === "string" && record.ownerUserId.length > 0
+      ? record.ownerUserId
+      : null;
+  return { payload: parsed.data, ownerUserId };
 }
 
-export async function readPlannerMirror(
+export async function readPlannerMirrorRecord(
   idbFactory?: IDBFactory,
-): Promise<PlannerStatePayload | null> {
+): Promise<MirroredPlannerSnapshot | null> {
   const idb = resolveIndexedDb(idbFactory);
   if (!idb) return null;
 
@@ -107,7 +118,7 @@ export async function readPlannerMirror(
       request.onerror = () =>
         reject(request.error ?? new Error("IndexedDB read failed."));
     });
-    return extractMirroredPayload(raw);
+    return extractMirroredSnapshot(raw);
   } catch {
     return null;
   } finally {
@@ -115,9 +126,17 @@ export async function readPlannerMirror(
   }
 }
 
+export async function readPlannerMirror(
+  idbFactory?: IDBFactory,
+): Promise<PlannerStatePayload | null> {
+  const snapshot = await readPlannerMirrorRecord(idbFactory);
+  return snapshot?.payload ?? null;
+}
+
 export async function writePlannerMirror(
   payload: PlannerStatePayload,
   idbFactory?: IDBFactory,
+  ownerUserId: string | null = null,
 ): Promise<boolean> {
   const idb = resolveIndexedDb(idbFactory);
   if (!idb) return false;
@@ -131,6 +150,7 @@ export async function writePlannerMirror(
     const openDb = db;
     const record: MirroredPlannerRecord = {
       payload: validated.data,
+      ownerUserId: ownerUserId && ownerUserId.length > 0 ? ownerUserId : null,
       updatedAt: Date.now(),
     };
     await new Promise<void>((resolve, reject) => {

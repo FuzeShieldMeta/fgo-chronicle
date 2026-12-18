@@ -36,13 +36,15 @@ afterEach(() => {
 });
 
 describe("TimelineAccountDetails", () => {
-  it("warns before switching accounts when unsynced changes exist and avoids premature signOut", async () => {
+  it("warns before switching accounts when unsynced changes exist and signs out cleanly before Google OAuth", async () => {
+    const onPrepareAccountAction = vi.fn();
     const onBeforeSignOut = vi.fn();
     render(
       <TimelineAccountDetails
         signedIn
         authError={false}
         hasUnsyncedChanges
+        onPrepareAccountAction={onPrepareAccountAction}
         onBeforeSignOut={onBeforeSignOut}
         onClose={vi.fn()}
       />,
@@ -59,31 +61,49 @@ describe("TimelineAccountDetails", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Continue switching" }));
     await waitFor(() => {
+      expect(onPrepareAccountAction).toHaveBeenCalledTimes(1);
+      expect(signOutMock).toHaveBeenCalledWith({ redirect: false });
       expect(signInMock).toHaveBeenCalledWith(
         "google",
         { redirectTo: "/timeline" },
         { prompt: "select_account" },
       );
     });
-    expect(signOutMock).not.toHaveBeenCalled();
+    expect(onBeforeSignOut).not.toHaveBeenCalled();
   });
 
-  it("clears local account state before signing out", async () => {
-    const onBeforeSignOut = vi.fn();
+  it("suspends sync, signs out, then clears local account state", async () => {
+    const order: string[] = [];
+    const onPrepareAccountAction = vi.fn(() => {
+      order.push("prepare");
+    });
+    signOutMock.mockImplementationOnce(async () => {
+      order.push("signOut");
+      return { url: "/timeline" };
+    });
+    const onBeforeSignOut = vi.fn(() => {
+      order.push("clearLocal");
+    });
+    const onNavigate = vi.fn(() => {
+      order.push("navigate");
+    });
     render(
       <TimelineAccountDetails
         signedIn
         authError={false}
         hasUnsyncedChanges={false}
+        onPrepareAccountAction={onPrepareAccountAction}
         onBeforeSignOut={onBeforeSignOut}
+        onNavigate={onNavigate}
         onClose={vi.fn()}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
-      expect(onBeforeSignOut).toHaveBeenCalledTimes(1);
-      expect(signOutMock).toHaveBeenCalledWith({ redirectTo: "/timeline" });
+      expect(order).toEqual(["prepare", "signOut", "clearLocal", "navigate"]);
+      expect(signOutMock).toHaveBeenCalledWith({ redirect: false });
+      expect(onNavigate).toHaveBeenCalledWith("/timeline");
     });
   });
 });

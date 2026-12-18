@@ -14,14 +14,20 @@ export function TimelineAccountDetails({
   signedIn,
   authError,
   hasUnsyncedChanges = false,
+  onPrepareAccountAction,
+  onCancelAccountAction,
   onBeforeSignOut,
+  onNavigate,
   onClose,
   onBack,
 }: {
   signedIn: boolean;
   authError: boolean;
   hasUnsyncedChanges?: boolean;
+  onPrepareAccountAction?: () => Promise<void> | void;
+  onCancelAccountAction?: () => void;
   onBeforeSignOut?: () => Promise<void> | void;
+  onNavigate?: (url: string) => void;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -43,11 +49,19 @@ export function TimelineAccountDetails({
     setPendingConfirmation(null);
     setAction("SWITCH");
     try {
+      await onPrepareAccountAction?.();
+      // Terminate the current database session before launching OAuth so Auth.js
+      // does not link the next Google account onto the previous User record or
+      // fail with OAuthAccountNotLinked. Local state stays intact and stamped with
+      // the previous account's owner ID for clean isolation on return.
+      await signOut({ redirect: false });
       await signIn(
         "google",
         { redirectTo: "/timeline" },
         { prompt: "select_account" },
       );
+    } catch {
+      onCancelAccountAction?.();
     } finally {
       setAction(null);
     }
@@ -57,8 +71,16 @@ export function TimelineAccountDetails({
     setPendingConfirmation(null);
     setAction("SIGN_OUT");
     try {
+      await onPrepareAccountAction?.();
+      await signOut({ redirect: false });
       await onBeforeSignOut?.();
-      await signOut({ redirectTo: "/timeline" });
+      if (onNavigate) {
+        onNavigate("/timeline");
+      } else {
+        window.location.assign("/timeline");
+      }
+    } catch {
+      onCancelAccountAction?.();
     } finally {
       setAction(null);
     }
