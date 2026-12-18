@@ -517,6 +517,7 @@ model Banner {
   sourceRegion      String
   format            BannerFormat           @default(STANDARD)
   paidSqCost        Int?
+  paidMaxSummons    Int?
   siblingGroupKey   String?
   hidden            Boolean                @default(false)
   family            EventFamily?           @relation(fields: [familyId], references: [id], onDelete: SetNull)

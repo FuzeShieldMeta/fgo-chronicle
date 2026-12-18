@@ -50,6 +50,7 @@ async function main() {
               sourceRegion: campaign.sourceRegion,
               format: campaign.format,
               paidSqCost: campaign.paidSqCost,
+              paidMaxSummons: campaign.maxSummons,
               siblingGroupKey: campaign.siblingGroupKey ?? null,
               hidden: false,
             },
@@ -64,6 +65,7 @@ async function main() {
               sourceRegion: campaign.sourceRegion,
               format: campaign.format,
               paidSqCost: campaign.paidSqCost,
+              paidMaxSummons: campaign.maxSummons,
               siblingGroupKey: campaign.siblingGroupKey ?? null,
               hidden: false,
             },
@@ -139,6 +141,7 @@ async function main() {
         campaignKey: campaign.campaignKey,
         format: campaign.format,
         paidSqCost: campaign.paidSqCost,
+        paidMaxSummons: campaign.maxSummons,
         pools: campaign.pools.length,
         servants: allServantIds.length,
       });
