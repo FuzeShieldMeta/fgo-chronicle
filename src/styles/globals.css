@@ -7185,6 +7185,24 @@ a.timeline-pickup-servant-link:hover {
   color: var(--md-summon);
 }
 
+.timeline-reset-confirm {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--md-error) 35%, var(--md-outline-variant));
+  border-left: 3px solid var(--md-error);
+  border-radius: var(--md-control-radius);
+  background: color-mix(in srgb, var(--md-error) 7%, var(--md-surface-high));
+  color: var(--md-on-surface);
+  font-size: var(--timeline-type-body);
+  line-height: 1.45;
+}
+
+.timeline-reset-confirm p {
+  margin: 0;
+}
+
 /* Consolidated mobile & short-viewport responsive cascade (strict descending order) */
 
 @media (min-width: 901px) and (max-height: 680px) {

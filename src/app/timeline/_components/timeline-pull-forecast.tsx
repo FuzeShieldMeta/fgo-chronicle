@@ -255,43 +255,52 @@ type DailyResourceSnapshot = {
 function buildDailyClosingSnapshots(
   days: readonly string[],
   incomeCells?: ReadonlyMap<string, IncomeLedgerCell>,
+  startingBalances?: Readonly<Record<string, number>>,
 ): Map<string, DailyResourceSnapshot> {
   const snapshots = new Map<string, DailyResourceSnapshot>();
-  if (!incomeCells || incomeCells.size === 0 || days.length === 0) {
+  if (days.length === 0) {
     return snapshots;
   }
-  let lastQuartz: number | null = null;
-  let lastTickets: number | null = null;
-  let lastFragments: number | null = null;
+  let lastQuartz: number | null = startingBalances?.SAINT_QUARTZ ?? null;
+  let lastTickets: number | null = startingBalances?.SUMMON_TICKET ?? null;
+  let lastFragments: number | null =
+    startingBalances?.SAINT_QUARTZ_FRAGMENT ?? null;
 
-  const firstDay = days[0]!;
-  let latestBeforeQuartzDay = "";
-  let latestBeforeTicketsDay = "";
-  let latestBeforeFragmentsDay = "";
-  for (const cell of incomeCells.values()) {
-    if (cell.closingBalance === null || cell.day >= firstDay) continue;
-    if (cell.itemType === "SAINT_QUARTZ" && cell.day >= latestBeforeQuartzDay) {
-      latestBeforeQuartzDay = cell.day;
-      lastQuartz = cell.closingBalance;
-    } else if (
-      cell.itemType === "SUMMON_TICKET" &&
-      cell.day >= latestBeforeTicketsDay
-    ) {
-      latestBeforeTicketsDay = cell.day;
-      lastTickets = cell.closingBalance;
-    } else if (
-      cell.itemType === "SAINT_QUARTZ_FRAGMENT" &&
-      cell.day >= latestBeforeFragmentsDay
-    ) {
-      latestBeforeFragmentsDay = cell.day;
-      lastFragments = cell.closingBalance;
+  if (incomeCells && incomeCells.size > 0) {
+    const firstDay = days[0]!;
+    let latestBeforeQuartzDay = "";
+    let latestBeforeTicketsDay = "";
+    let latestBeforeFragmentsDay = "";
+    for (const cell of incomeCells.values()) {
+      if (cell.closingBalance === null || cell.day >= firstDay) continue;
+      if (
+        cell.itemType === "SAINT_QUARTZ" &&
+        cell.day >= latestBeforeQuartzDay
+      ) {
+        latestBeforeQuartzDay = cell.day;
+        lastQuartz = cell.closingBalance;
+      } else if (
+        cell.itemType === "SUMMON_TICKET" &&
+        cell.day >= latestBeforeTicketsDay
+      ) {
+        latestBeforeTicketsDay = cell.day;
+        lastTickets = cell.closingBalance;
+      } else if (
+        cell.itemType === "SAINT_QUARTZ_FRAGMENT" &&
+        cell.day >= latestBeforeFragmentsDay
+      ) {
+        latestBeforeFragmentsDay = cell.day;
+        lastFragments = cell.closingBalance;
+      }
     }
   }
 
   for (const day of days) {
-    const sqCell = incomeCells.get(cellKey(day, "SAINT_QUARTZ"));
-    const ticketCell = incomeCells.get(cellKey(day, "SUMMON_TICKET"));
-    const fragmentCell = incomeCells.get(cellKey(day, "SAINT_QUARTZ_FRAGMENT"));
+    const sqCell = incomeCells?.get(cellKey(day, "SAINT_QUARTZ"));
+    const ticketCell = incomeCells?.get(cellKey(day, "SUMMON_TICKET"));
+    const fragmentCell = incomeCells?.get(
+      cellKey(day, "SAINT_QUARTZ_FRAGMENT"),
+    );
     if (sqCell?.closingBalance !== null && sqCell?.closingBalance !== undefined)
       lastQuartz = sqCell.closingBalance;
     if (
@@ -365,6 +374,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   sessionsByDay,
   sessionBalances,
   incomeCells,
+  startingBalances,
   autoConvertFragments = true,
   dayMarkers,
   shortfallIds,
@@ -381,6 +391,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   sessionsByDay?: ReadonlyMap<string, SummonSession[]>;
   sessionBalances?: ReadonlyMap<string, SummonSessionBalance>;
   incomeCells?: ReadonlyMap<string, IncomeLedgerCell>;
+  startingBalances?: Readonly<Record<string, number>>;
   autoConvertFragments?: boolean;
   dayMarkers?: ReadonlyMap<string, PersonalChangeMarker>;
   shortfallIds?: ReadonlySet<string>;
@@ -388,8 +399,8 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   onOpenPlan?: (session: SummonSession) => void;
 }) {
   const dailySnapshots = useMemo(
-    () => buildDailyClosingSnapshots(days, incomeCells),
-    [days, incomeCells],
+    () => buildDailyClosingSnapshots(days, incomeCells, startingBalances),
+    [days, incomeCells, startingBalances],
   );
   return (
     <div className="timeline-pull-track">
@@ -543,7 +554,8 @@ export function ForecastCountInput({
     timer.current = null;
     if (saving.current === null) return;
     if (saving.current === "") {
-      if (commitEmptyAsZero) latest.current?.(0);
+      if (!commitEmptyAsZero) return;
+      latest.current?.(0);
       saving.current = null;
       return;
     }

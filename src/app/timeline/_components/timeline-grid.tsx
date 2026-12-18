@@ -1749,6 +1749,7 @@ export function TimelineGrid({
             sessionsByDay={forecastSessionsByDay}
             sessionBalances={sessionBalances}
             incomeCells={incomeCells}
+            startingBalances={startingBalances}
             autoConvertFragments={autoConvertFragments}
             dayMarkers={changeMarkers.days}
             shortfallIds={planShortfalls}

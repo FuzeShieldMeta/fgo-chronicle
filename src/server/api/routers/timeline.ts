@@ -1206,8 +1206,26 @@ const cachedSearchIndex = unstable_cache(
         },
       ]),
     );
+    const campaignCounts = new Map<string, number>();
+    for (const entry of entries) {
+      if (
+        entry.kind === "BANNER" &&
+        entry.campaignKey &&
+        !entry.campaignAggregate
+      ) {
+        campaignCounts.set(
+          entry.campaignKey,
+          (campaignCounts.get(entry.campaignKey) ?? 0) + 1,
+        );
+      }
+    }
     const index: TimelineSearchIndexedEntry[] = entries.map((entry) => ({
       key: entry.key,
+      ...(entry.kind === "BANNER" &&
+      entry.campaignKey &&
+      (campaignCounts.get(entry.campaignKey) ?? 0) >= 2
+        ? { wishlistKey: `campaign:${entry.campaignKey}` }
+        : {}),
       name: entry.name,
       ...(entry.kind === "BANNER"
         ? {
@@ -1263,7 +1281,7 @@ const cachedSearchIndex = unstable_cache(
     }));
     return encodeCachePayload(index);
   },
-  ["timeline-search-v10-compressed"],
+  ["timeline-search-v11-compressed"],
   publicTimelineCacheOptions,
 );
 

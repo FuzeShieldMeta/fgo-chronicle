@@ -12,6 +12,7 @@ export const timelineSearchLimits = {
 
 export type TimelineSearchEntry = {
   key: string;
+  wishlistKey?: string;
   resultKey?: string;
   name: string;
   alternativeNames?: readonly string[];

@@ -404,14 +404,20 @@ export function PlannerChangesDetails({
                         banner?.featuredServants?.find(
                           (s) => s.id === session.target.servantId,
                         );
-                      const rawOddsPercent =
-                        standardSsrOdds(
-                          cost.totalResults,
-                          session.target.rate,
-                          session.target.guaranteedEligible
-                            ? summonPityThreshold
-                            : Number.POSITIVE_INFINITY,
-                        ) * 100;
+                      const reachesPity =
+                        session.target.guaranteedEligible &&
+                        cost.totalResults + session.startingGuaranteedCount >=
+                          summonPityThreshold;
+                      const rawOddsPercent = reachesPity
+                        ? 100
+                        : standardSsrOdds(
+                            cost.totalResults,
+                            session.target.rate,
+                            Number.POSITIVE_INFINITY,
+                          ) * 100;
+                      const np1OddsPercent = reachesPity
+                        ? 100
+                        : Math.min(99.9, Number(rawOddsPercent.toFixed(1)));
                       return {
                         day: session.day,
                         targetName: session.target.name,
@@ -426,7 +432,7 @@ export function PlannerChangesDetails({
                         totalPulls: cost.totalResults,
                         multis: session.spending.multis,
                         singles: sessionSingles,
-                        np1OddsPercent: Number(rawOddsPercent.toFixed(1)),
+                        np1OddsPercent,
                         quartzSpent: cost.quartzSpent,
                         ticketsSpent: cost.ticketsSpent,
                         fragmentsConverted: cost.fragmentsConverted,

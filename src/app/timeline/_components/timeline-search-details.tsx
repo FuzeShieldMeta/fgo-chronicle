@@ -779,23 +779,29 @@ export function TimelineSearchDetails({
                               ? (servantId) => void plan(entry, servantId)
                               : undefined
                           }
-                          wishlistTier={wishlistByKey.get(entry.key) ?? null}
+                          wishlistTier={
+                            wishlistByKey.get(entry.wishlistKey ?? entry.key) ??
+                            null
+                          }
                           onToggleWishlist={
                             kind === "BANNER" && onSetWishlistTier
-                              ? () =>
+                              ? () => {
+                                  const wishlistKey =
+                                    entry.wishlistKey ?? entry.key;
                                   onSetWishlistTier(
                                     {
-                                      key: entry.key,
+                                      key: wishlistKey,
                                       name: entry.name,
                                       startsAtIso: entry.startsAt.toISOString(),
                                       servantName:
                                         matchedServant?.name ??
                                         entry.servants[0]?.name,
                                     },
-                                    wishlistByKey.has(entry.key)
+                                    wishlistByKey.has(wishlistKey)
                                       ? null
                                       : "MUST_PULL",
-                                  )
+                                  );
+                                }
                               : undefined
                           }
                         />
