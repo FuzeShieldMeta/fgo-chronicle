@@ -3,7 +3,10 @@ import {
   GLOBAL_SUMMON_SECTION_LIMITS,
   SERVANT_CATALOGUE_LIMITS,
 } from "../../shared/global-reconciliation-config";
-import { servantClassKey } from "../../shared/servant-class.mjs";
+import {
+  servantClassKey,
+  servantClassLabels,
+} from "../../shared/servant-class.mjs";
 import {
   lookupServantName,
   servantNameIndex,
@@ -169,11 +172,14 @@ export function resolveGlobalSummonServants(
           candidates.set(candidate.collectionNo, candidate);
       }
       const named = [...candidates.values()];
+      const effectiveClassKey =
+        member.className !== null
+          ? servantClassKey(member.className)
+          : parentheticalClassKey(member.name);
       const matchingClass = named.filter(
         (candidate) =>
-          member.className === null ||
-          servantClassKey(candidate.className) ===
-            servantClassKey(member.className),
+          effectiveClassKey === null ||
+          servantClassKey(candidate.className) === effectiveClassKey,
       );
       const matchingRarity = matchingClass.filter(
         (candidate) => candidate.rarity === member.rarity,
@@ -267,6 +273,16 @@ function servantMatchStatus(
   if (rarityMatches.length > 1) return "AMBIGUOUS";
   if (!available.has(candidate.collectionNo)) return "NA_CATALOGUE_UNVERIFIED";
   return "MATCHED";
+}
+
+const knownServantClassKeys = new Set(servantClassLabels.map(servantClassKey));
+
+function parentheticalClassKey(name: string) {
+  const matches = [...name.normalize("NFKC").matchAll(/\(([^()]+)\)/gu)]
+    .map(([, group]) => servantClassKey(group!))
+    .filter((key) => knownServantClassKeys.has(key));
+  const unique = [...new Set(matches)];
+  return unique.length === 1 ? unique[0]! : null;
 }
 
 function classQualifiedAliases(servant: GlobalSummonCatalogueEntry) {

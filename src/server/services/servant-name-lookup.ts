@@ -144,6 +144,9 @@ export function lookupServantName(
   }
   // Keep the longest exact catalogue prefix, including literal variant suffixes.
   // Each remaining parenthesis must name the same identity or constrain its class.
+  const rawParentheticals = [
+    ...name.normalize("NFKC").matchAll(/\(([^()]+)\)/gu),
+  ].map((match) => match[1]!.trim());
   const openings = [...normalized.matchAll(/\(/gu)].map((match) => match.index);
   for (const index of openings.reverse()) {
     const base = normalized.slice(0, index);
@@ -153,8 +156,11 @@ export function lookupServantName(
     let named = prefix;
     let classHint: { label: string; className: string } | null = null;
     const nameParts = [base];
-    for (const match of suffix.matchAll(/\(([^()]+)\)/gu)) {
-      const part = match[1]!;
+    const suffixParts = [...suffix.matchAll(/\(([^()]+)\)/gu)].map(
+      (match) => match[1]!,
+    );
+    const rawOffset = rawParentheticals.length - suffixParts.length;
+    for (const [partIndex, part] of suffixParts.entries()) {
       const className =
         jpServantClass(part) ??
         jpServantClassFromAssetKey(servantClassKey(part));
@@ -181,6 +187,18 @@ export function lookupServantName(
             ) {
               epithetClass = value;
               break;
+            }
+          }
+          if (!epithetClass && declaredRarity != null && rawOffset >= 0) {
+            const rawPart = rawParentheticals[rawOffset + partIndex];
+            const englishEpithet = rawPart
+              ? /^([a-z]+(?: [a-z]+)?) of .+$/iu.exec(rawPart)
+              : null;
+            if (englishEpithet?.[1]) {
+              epithetClass =
+                jpServantClassFromAssetKey(
+                  servantClassKey(englishEpithet[1]),
+                ) ?? undefined;
             }
           }
           const requiredClass = classHint?.className ?? declaredClass;

@@ -490,7 +490,7 @@ function pickupAscensionNames(
   const memberKeys = new Set(members.map(pickupMemberKey));
   for (const line of lines) {
     const claim =
-      /^(?:[*-]\s*)?The name displayed for (?<subject>★[^"]+) will change from "(?<from>★[^"]+)" to "(?<to>★[^"]+)" with Stage [1-4] Ascension\.$/iu.exec(
+      /^(?:[*-]\s*)?The name displayed for (?<subject>★[^"]+) will change from "(?<from>[^"]+)" to "(?<to>[^"]+)" with Stage [1-4] Ascension\.$/iu.exec(
         line,
       ) ??
       /^(?:[*-]\s*)?The name displayed on (?<from>[^"]+)'s Saint Graph will change to "(?<to>[^"]+)" with Ascension\.$/iu.exec(
@@ -502,6 +502,8 @@ function pickupAscensionNames(
       to: toText,
     } = claim?.groups ?? {};
     if (!fromText || !toText) continue;
+    const parsedSubject = subjectText ? namedPickupMember(subjectText) : null;
+    if (subjectText && !parsedSubject) continue;
     const compoundName = normalizeServantName(`${toText} (${fromText})`);
     const unranked =
       !subjectText && !fromText.includes("★") && !toText.includes("★")
@@ -510,16 +512,26 @@ function pickupAscensionNames(
           )
         : [];
     const rosterMember = unranked.length === 1 ? unranked[0] : undefined;
-    const from = rosterMember
-      ? { name: fromText, rarity: rosterMember.rarity }
-      : namedPickupMember(fromText);
-    const to = rosterMember
-      ? { name: toText, rarity: rosterMember.rarity }
-      : namedPickupMember(toText);
+    const unrankedUnderRankedSubject =
+      parsedSubject !== null &&
+      !fromText.includes("★") &&
+      !toText.includes("★");
+    const unrankedRarity =
+      rosterMember?.rarity ??
+      (unrankedUnderRankedSubject ? parsedSubject.rarity : null);
+    const from =
+      unrankedRarity !== null
+        ? { name: fromText, rarity: unrankedRarity }
+        : namedPickupMember(fromText);
+    const to =
+      unrankedRarity !== null
+        ? { name: toText, rarity: unrankedRarity }
+        : namedPickupMember(toText);
     if (!from || to?.rarity !== from.rarity) continue;
-    const subject = subjectText
-      ? namedPickupMember(subjectText)
-      : { name: `${to.name} (${from.name})`, rarity: from.rarity };
+    const subject = parsedSubject ?? {
+      name: `${to.name} (${from.name})`,
+      rarity: from.rarity,
+    };
     if (subject?.rarity !== from.rarity) continue;
     const key = pickupMemberKey(subject);
     if (!memberKeys.has(key)) continue;
