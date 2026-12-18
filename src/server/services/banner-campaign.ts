@@ -341,13 +341,23 @@ export function verifiedBannerCampaign(banner: CampaignEvidence) {
     return keys.size === 1 ? [...keys][0]! : null;
   }
   const dates = banner.dateOverlay ?? banner;
-  const identity = banner.sourceIdentities?.find(
-    (identity) =>
-      identity.sourceKey === publication.sourceKey &&
-      identity.sourceUrl === banner.sourceUrl,
+  const publicationIdentity = banner.sourceIdentities?.find(
+    (identity) => identity.sourceKey === publication.sourceKey,
   );
-  if (!identity) return null;
+  if (!publicationIdentity) return null;
+  const urlMatches = publicationIdentity.sourceUrl === banner.sourceUrl;
+  const promotedOfficialNaUrl = (() => {
+    if (urlMatches || banner.sourceRegion !== "NA" || !banner.sourceUrl)
+      return false;
+    try {
+      return publisherArticleUrl(banner.sourceUrl) === banner.sourceUrl;
+    } catch {
+      return false;
+    }
+  })();
+  if (!urlMatches && !promotedOfficialNaUrl) return null;
   if (banner._count?.summonLineups !== 0) {
+    if (!urlMatches) return null;
     const lineups = banner.summonLineups;
     return !banner.dateOverlay &&
       lineups &&
@@ -355,10 +365,12 @@ export function verifiedBannerCampaign(banner: CampaignEvidence) {
       lineups.every(({ sourceKey }) =>
         sourceKey.startsWith(`${publication.sourceKey}:window:`),
       )
-      ? (identity.campaignKey ?? null)
+      ? (publicationIdentity.campaignKey ?? null)
       : null;
   }
-  if (identity.campaignKey) return identity.campaignKey;
+  if (publicationIdentity.campaignKey) return publicationIdentity.campaignKey;
+  if (!urlMatches) return null;
+  const identity = publicationIdentity;
   if (
     !banner.family ||
     banner.sourceRegion !== "NA" ||

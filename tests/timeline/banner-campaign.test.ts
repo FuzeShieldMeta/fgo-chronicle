@@ -134,6 +134,41 @@ describe("source-backed campaign membership", () => {
       }),
     ).not.toBe(verifiedBannerCampaign(evidence));
   });
+  it("preserves an explicit campaignKey when an NA banner is promoted to an official NA URL", () => {
+    const promoted = {
+      ...evidence,
+      sourceRegion: "NA",
+      sourceUrl: "https://webview.fate-go.us/2026/1210_christmas2026_pu/",
+      sourcePublication: {
+        ...evidence.sourcePublication,
+        sourceKey: "publisher:JP:pickup:christmas2024_louhi",
+      },
+      sourceIdentities: [
+        {
+          ...evidence.sourceIdentities[0]!,
+          sourceKey: "publisher:JP:pickup:christmas2024_louhi",
+          sourceUrl: "https://news.fate-go.jp/2024/christmas2024_pu/",
+          campaignKey: "campaign:event:pohjola",
+        },
+      ],
+    };
+    expect(verifiedBannerCampaign(promoted)).toBe("campaign:event:pohjola");
+    // Still rejects non-NA URLs or missing explicit campaignKey when URLs diverge.
+    expect(
+      verifiedBannerCampaign({
+        ...promoted,
+        sourceUrl: "https://example.test/not-official/",
+      }),
+    ).toBeNull();
+    expect(
+      verifiedBannerCampaign({
+        ...promoted,
+        sourceIdentities: [
+          { ...promoted.sourceIdentities[0]!, campaignKey: null },
+        ],
+      }),
+    ).toBeNull();
+  });
 });
 describe("display grouping preserves actual pickup identity and times", () => {
   it("combines 21 pickups without changing their intervals, removes duplicate portraits by ID, and preserves later starts", () => {
