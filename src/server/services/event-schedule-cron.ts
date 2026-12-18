@@ -122,18 +122,20 @@ const syncReportSchema = z.object({
   }),
   atlas: z.unknown(),
   masterMissions: z.unknown(),
-  fandom: z.object({
-    atlasFetched: z.number(),
-    atlasSelected: z.number(),
-    fandomListEntries: z.number(),
-    matchedAtlas: z.number(),
-    reviewCandidates: z.number(),
-    heldMatchedRewardSources: z.array(z.unknown()),
-    explicitExclusions: z.array(z.unknown()),
-    unresolved: z.array(z.unknown()),
-    upcoming: z.array(z.object({ status: z.string() }).passthrough()),
-    publication: z.unknown(),
-  }),
+  fandom: z
+    .object({
+      atlasFetched: z.number(),
+      atlasSelected: z.number(),
+      fandomListEntries: z.number(),
+      matchedAtlas: z.number(),
+      reviewCandidates: z.number(),
+      heldMatchedRewardSources: z.array(z.unknown()),
+      explicitExclusions: z.array(z.unknown()),
+      unresolved: z.array(z.unknown()),
+      upcoming: z.array(z.object({ status: z.string() }).passthrough()),
+      publication: z.unknown(),
+    })
+    .optional(),
 });
 
 type CronDependencies = Pick<

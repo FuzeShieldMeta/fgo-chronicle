@@ -631,25 +631,37 @@ describe("event schedule cron", () => {
     warning.mockRestore();
   });
 
-  it("returns a server error when the sync fails", async () => {
+  it("records partial_failure and warms cache when the JP sync fails", async () => {
     const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const warmCache = vi.fn().mockResolvedValue(undefined);
+    const invalidateCache = vi.fn().mockResolvedValue(undefined);
     const response = await handleEventScheduleCron(request(), {
       runSync: vi.fn().mockRejectedValue(new Error("Atlas unavailable")),
       secret: "test-cron-secret-value",
+      invalidateCache,
+      warmCache,
     });
 
     expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
+    expect(invalidateCache).toHaveBeenCalledOnce();
+    expect(warmCache).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toMatchObject({
       ok: false,
-      error: "Event schedule synchronisation failed.",
+      status: "failed",
+      importStatus: "partial_failure",
+      cacheWarmed: true,
+      globalSources: collected,
     });
     error.mockRestore();
+    warn.mockRestore();
   });
 
   it("does not log secrets from a failed source request", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const secret = "private-password";
     await handleEventScheduleCron(request(), {
       runSync: vi
@@ -658,14 +670,20 @@ describe("event schedule cron", () => {
           new Error(`postgresql://user:${secret}@db.test?token=private-token`),
         ),
       secret: "test-cron-secret-value",
+      invalidateCache: vi.fn().mockResolvedValue(undefined),
+      warmCache: vi.fn().mockResolvedValue(undefined),
     });
     expect(log).toHaveBeenCalledOnce();
     const output = String(log.mock.calls[0]?.[0]);
     expect(output).not.toContain(secret);
     expect(output).not.toContain("private-token");
     const parsed: unknown = JSON.parse(output);
-    expect(parsed).toMatchObject({ event: "event_schedule_sync_failed" });
+    expect(parsed).toMatchObject({
+      event: "event_schedule_sync_failed",
+      importStatus: "partial_failure",
+    });
     expect(parsed).toHaveProperty("durationMs");
     log.mockRestore();
+    warn.mockRestore();
   });
 });
