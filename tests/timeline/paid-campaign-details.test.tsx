@@ -142,10 +142,9 @@ describe("PaidCampaignDetails", () => {
         onClose={vi.fn()}
       />,
     );
+    expect(screen.getByText("30 Paid SQ")).toBeTruthy();
     expect(
-      screen.getByText(
-        /30 Paid SQ · 1 pool \(excluded from Free SQ forecast\)/,
-      ),
+      screen.getByText(/1 pool \(excluded from SQ forecast\)/),
     ).toBeTruthy();
     expect(screen.getByText(/3 SSRs · 33\.3% each/)).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Evaluate" })).toBeNull();
@@ -259,14 +258,14 @@ describe("PaidCampaignDetails", () => {
       />,
     );
 
+    expect(screen.getByText("30 Paid SQ")).toBeTruthy();
     expect(
-      screen.getByText(
-        /30 Paid SQ · Pick 7 SSRs \(excluded from Free SQ forecast\)/,
-      ),
+      screen.getByText(/Pick 7 · 1 guaranteed · Excluded from SQ forecast/),
     ).toBeTruthy();
 
-    // 7th slot spans full width
+    // All 7 slots render in the 2-column grid with the 7th slot spanning full width
     const slots = container.querySelectorAll(".paid-destiny-slot");
+    expect(slots).toHaveLength(7);
     expect(slots[6]?.getAttribute("data-full-span")).toBe("true");
 
     // Export PNG is disabled until all 7 slots are selected
@@ -407,9 +406,10 @@ describe("PaidCampaignDetails", () => {
       />,
     );
 
+    expect(screen.getByText("15 Paid SQ × 2 rolls")).toBeTruthy();
     expect(
       screen.getByText(
-        /15 Paid SQ × 2 rolls \(30 Paid SQ max · 1 roll per group\) · 2 pools \(excluded from Free SQ forecast\)/,
+        /\(30 Paid SQ max · 1 roll per group\) · 2 pools \(excluded from SQ forecast\)/,
       ),
     ).toBeTruthy();
 

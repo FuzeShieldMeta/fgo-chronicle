@@ -75,40 +75,44 @@ type ThemePalette = {
   neutralTagText: string;
   goldTagBg: string;
   goldTagText: string;
+  blueTagBg: string;
+  blueTagText: string;
   brandLink: string;
 };
 
 export const darkPalette: ThemePalette = {
   appBarNavy: "#1d3b66",
   appBarGold: "#d4a94e",
-  canvasBg: "#0f1722",
-  surfaceL1: "#182230",
-  borderL1: "#263344",
-  surfaceL2: "#1e2b3c",
-  divider: "#263344",
+  canvasBg: "#0c1424",
+  surfaceL1: "#111c30",
+  borderL1: "#2a3f5f",
+  surfaceL2: "#1a2942",
+  divider: "#2a3f5f",
   primaryText: "#f1f5f9",
   secondaryText: "#94a3b8",
   summonRail: "#60a5fa",
   summonGold: "#d4a94e",
   positive: "#34d399",
   positiveFill: "rgba(52, 211, 153, 0.14)",
-  reserveWarning: "#e5b554",
+  reserveWarning: "#fbbf24",
   shortfall: "#f87171",
   shortfallFill: "rgba(248, 113, 113, 0.15)",
-  neutralTagBg: "#1e2b3c",
+  neutralTagBg: "#203250",
   neutralTagText: "#cbd5e1",
   goldTagBg: "rgba(212, 169, 78, 0.16)",
   goldTagText: "#f3d284",
+  blueTagBg: "#0e2538",
+  blueTagText: "#38bdf8",
   brandLink: "#7dd3fc",
 };
 
 export const lightPalette: ThemePalette = {
   appBarNavy: "#1d3b66",
   appBarGold: "#d4a94e",
-  canvasBg: "#f1f5f9",
+  canvasBg: "#f6f7f9",
   surfaceL1: "#ffffff",
   borderL1: "#cbd5e1",
-  surfaceL2: "#f8fafc",
+  surfaceL2: "#f8fafd",
   divider: "#cbd5e1",
   primaryText: "#0f172a",
   secondaryText: "#475569",
@@ -121,8 +125,10 @@ export const lightPalette: ThemePalette = {
   shortfallFill: "rgba(185, 28, 28, 0.1)",
   neutralTagBg: "#e2e8f0",
   neutralTagText: "#334155",
-  goldTagBg: "rgba(196, 147, 52, 0.14)",
-  goldTagText: "#8a6116",
+  goldTagBg: "rgba(212, 169, 78, 0.16)",
+  goldTagText: "#92400e",
+  blueTagBg: "#f0f9ff",
+  blueTagText: "#0369a1",
   brandLink: "#1d3b66",
 };
 
@@ -824,13 +830,13 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       ctx.fillText(formatYear(item.day), dateTextX, rowMidY + 10);
       ctx.restore();
 
-      // Column 2 — Servant Portrait (72px column, 64x64 portrait, 2px radius, 1px subtle border)
+      // Column 2 — Servant Portrait (72px column, 64x64 portrait, 4px radius, 1px subtle border)
       const portraitSize = 64;
       const portraitX =
         colPortraitX + Math.round((colPortraitW - portraitSize) / 2);
       const portraitY = Math.round(rowMidY - portraitSize / 2);
 
-      drawRoundedRect(ctx, portraitX, portraitY, portraitSize, portraitSize, 2);
+      drawRoundedRect(ctx, portraitX, portraitY, portraitSize, portraitSize, 4);
       ctx.fillStyle = palette.surfaceL2;
       ctx.fill();
       ctx.strokeStyle = palette.borderL1;
@@ -878,28 +884,60 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       const blockH = 20 + 3 + lines.length * 17 + 5 + 20 + (warning ? 30 : 0);
       let textY = Math.round(rowMidY - blockH / 2);
 
-      // Line 1: Servant Name (16px, 700) + Class (13px, 400, 8px left margin)
+      // Line 1: Servant Name (16px, 700) + Rarity Badge + Class (13px, 400)
       ctx.save();
       ctx.textBaseline = "middle";
       const line1Y = textY + 10;
-      ctx.font = `700 16px ${fontFamily}`;
+      const rarityBadgeText = item.targetRarity ? `★${item.targetRarity}` : "";
+      let rarityBadgeW = 0;
+      if (rarityBadgeText) {
+        ctx.font = `700 11px ${fontFamily}`;
+        rarityBadgeW = Math.ceil(ctx.measureText(rarityBadgeText).width + 10);
+      }
       const classText = item.servantClass ?? "";
       let classW = 0;
       if (classText) {
         ctx.font = `400 13px ${fontFamily}`;
-        classW = ctx.measureText(classText).width + 8;
+        classW = ctx.measureText(classText).width + 6;
       }
+      const trailingMetaW =
+        (rarityBadgeW > 0 ? rarityBadgeW + 8 : 0) +
+        (classW > 0 ? classW + (rarityBadgeW > 0 ? 0 : 2) : 0);
       ctx.font = `700 16px ${fontFamily}`;
-      const nameMaxW = Math.max(120, colSummaryW - classW);
+      const nameMaxW = Math.max(120, colSummaryW - trailingMetaW);
       const renderedName = truncateText(ctx, item.targetName, nameMaxW);
       ctx.fillStyle = palette.primaryText;
       ctx.fillText(renderedName, colSummaryX, line1Y);
 
+      let metaX = colSummaryX + ctx.measureText(renderedName).width + 8;
+      if (rarityBadgeText) {
+        const badgeH = 18;
+        const badgeY = Math.round(line1Y - badgeH / 2);
+        drawRoundedRect(ctx, metaX, badgeY, rarityBadgeW, badgeH, 4);
+        if (item.targetRarity === 5) {
+          ctx.fillStyle = palette.goldTagBg;
+          ctx.fill();
+          ctx.fillStyle = palette.goldTagText;
+        } else if (item.targetRarity === 4) {
+          ctx.fillStyle = palette.blueTagBg;
+          ctx.fill();
+          ctx.fillStyle = palette.blueTagText;
+        } else {
+          ctx.fillStyle = palette.neutralTagBg;
+          ctx.fill();
+          ctx.fillStyle = palette.neutralTagText;
+        }
+        ctx.font = `700 11px ${fontFamily}`;
+        ctx.textAlign = "center";
+        ctx.fillText(rarityBadgeText, metaX + rarityBadgeW / 2, line1Y);
+        ctx.textAlign = "left";
+        metaX += rarityBadgeW + 6;
+      }
+
       if (classText) {
-        const nameActualW = ctx.measureText(renderedName).width;
         ctx.fillStyle = palette.secondaryText;
         ctx.font = `400 13px ${fontFamily}`;
-        ctx.fillText(classText, colSummaryX + nameActualW + 8, line1Y + 1);
+        ctx.fillText(classText, metaX, line1Y + 1);
       }
 
       // Line 2: Campaign Title (13px, 400, secondary text, max 2 lines)
@@ -958,7 +996,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       );
       const tagY = Math.round(line3Y - tagH / 2);
 
-      drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 2);
+      drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 4);
       if (item.status === "Pity ready") {
         ctx.fillStyle = palette.positiveFill;
         ctx.fill();
@@ -980,13 +1018,13 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       if (warning) {
         const warnY = textY + 26;
         const warnH = 24;
-        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 2);
+        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
         ctx.fillStyle = palette.surfaceL2;
         ctx.fill();
 
         // 3px solid left accent bar
         ctx.save();
-        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 2);
+        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
         ctx.clip();
         ctx.fillStyle =
           warning.kind === "shortfall"
@@ -1273,7 +1311,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         const tagX = x + 12;
         const tagY = Math.round(midY - tagH / 2);
 
-        drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 2);
+        drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 4);
         ctx.fillStyle = isMustPull ? palette.goldTagBg : palette.neutralTagBg;
         ctx.fill();
 

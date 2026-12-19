@@ -102,6 +102,11 @@ describe("exportDestinyOrderPng", () => {
     expect(blob.type).toBe("image/png");
     expect(fillTextCalls).toContain("FGO Chronicle");
     expect(fillTextCalls).toContain("Destiny Order Summon (Seven Classes)");
+    expect(fillTextCalls).toContain("30 Paid SQ");
+    expect(fillTextCalls).toContain(
+      "1 / 2 selected · 1 guaranteed · 50.0% each",
+    );
+    expect(fillTextCalls).not.toContain("★5");
     expect(fillTextCalls).toContain("Artoria Pendragon");
     expect(fillTextCalls).toContain("Unselected");
     vi.unstubAllGlobals();
