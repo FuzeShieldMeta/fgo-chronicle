@@ -360,7 +360,9 @@ it("keeps status and date facts visible without changing sidebar content when ho
     .getByRole("button", { name: "Show pickup dates for Campaign: only" })
     .closest("li")!;
   expect(
-    panel.querySelectorAll(".timeline-detail-facts [data-status=OFFICIAL]"),
+    panel.querySelectorAll(
+      ".timeline-campaign-meta-bar [data-status=OFFICIAL]",
+    ),
   ).toHaveLength(1);
   expect(within(panel).getByText("Starts")).toBeTruthy();
   expect(within(panel).getByText("Ends")).toBeTruthy();

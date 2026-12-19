@@ -252,7 +252,8 @@ describe("search servant previews", () => {
     expect(html).toContain('class="timeline-matched-servants"');
     expect(html).toContain("MATCHED SERVANTS (1)");
     expect(html).toContain('width="78"');
-    expect(html).toContain("5★ Saber");
+    expect(html).toContain('class="timeline-rarity-tag" data-rarity="5">★5');
+    expect(html).toContain("<span>Saber</span>");
     expect(html).toContain("Next pickup:");
     expect(html).toContain("Profile →");
     expect(html).not.toContain("Profile ↗");
@@ -732,8 +733,9 @@ describe("search servant previews", () => {
       />,
     );
 
-    // 4★ SR match uses SR odds (no false 330-pull pity) and renders 4★ Lancer badge
-    expect(html).toContain("4★ Lancer");
+    // ★4 SR match uses SR odds (no false 330-pull pity) and renders ★4 Lancer badge
+    expect(html).toContain('class="timeline-rarity-tag" data-rarity="4">★4');
+    expect(html).toContain("<span>Lancer</span>");
     expect(html).toContain("% NP1 SR");
     // Exact sub-month rerun (2 days) instead of ~1 mo
     expect(html).toContain("Next rerun in 2d");

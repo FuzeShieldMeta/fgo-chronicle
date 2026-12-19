@@ -289,10 +289,19 @@ function SearchServants({
                 <strong className="timeline-search-servant-name">
                   {servant.name}
                 </strong>
-                <span className="timeline-search-servant-class">
-                  {servant.rarity ? `${servant.rarity}★ ` : ""}
-                  {classLabel}
-                </span>
+                {servant.rarity || classLabel ? (
+                  <span className="timeline-search-servant-class">
+                    {servant.rarity ? (
+                      <span
+                        className="timeline-rarity-tag"
+                        data-rarity={servant.rarity}
+                      >
+                        ★{servant.rarity}
+                      </span>
+                    ) : null}
+                    {classLabel ? <span>{classLabel}</span> : null}
+                  </span>
+                ) : null}
               </span>
             </Link>
           </span>
@@ -515,10 +524,19 @@ function MatchedServantSummaryBox({
                   <strong className="timeline-matched-servant-name">
                     {servant.name}
                   </strong>
-                  <span className="timeline-matched-servant-class">
-                    {servant.rarity ? `${servant.rarity}★ ` : ""}
-                    {classLabel}
-                  </span>
+                  {servant.rarity || classLabel ? (
+                    <span className="timeline-matched-servant-class">
+                      {servant.rarity ? (
+                        <span
+                          className="timeline-rarity-tag"
+                          data-rarity={servant.rarity}
+                        >
+                          ★{servant.rarity}
+                        </span>
+                      ) : null}
+                      {classLabel ? <span>{classLabel}</span> : null}
+                    </span>
+                  ) : null}
                 </div>
                 <p className="timeline-matched-servant-meta">
                   {nextStandardBanner && nextStandardDate ? (
@@ -642,7 +660,7 @@ function SaveTierMenu({
 
   const label =
     tier === "MUST_PULL"
-      ? "★ Must pull"
+      ? "★ Must-Pull"
       : tier === "MAYBE"
         ? "◇ Maybe"
         : "☆ Save";
@@ -657,7 +675,7 @@ function SaveTierMenu({
         aria-expanded={open}
         aria-label={
           tier
-            ? `Change saved priority for ${entryName} (currently ${tier === "MUST_PULL" ? "Must pull" : "Maybe"})`
+            ? `Change saved priority for ${entryName} (currently ${tier === "MUST_PULL" ? "Must-Pull" : "Maybe"})`
             : `Save ${entryName} to wishlist`
         }
         onClick={() => setOpen((prev) => !prev)}
@@ -681,7 +699,7 @@ function SaveTierMenu({
               setOpen(false);
             }}
           >
-            ★ Must pull
+            ★ Must-Pull
           </button>
           <button
             type="button"

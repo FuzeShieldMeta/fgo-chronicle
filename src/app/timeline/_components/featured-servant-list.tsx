@@ -205,6 +205,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
                     <ServantIdentity
                       name={servant.name}
                       className={servant.className}
+                      rarity={servant.rarity}
                       thumbnailUrl={servant.thumbnailUrl}
                       size={timelineLayout.servantDetailsThumbnailSize}
                     />
@@ -223,6 +224,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
                     <ServantIdentity
                       name={servant.name}
                       className={servant.className}
+                      rarity={servant.rarity}
                       thumbnailUrl={servant.thumbnailUrl}
                       size={timelineLayout.servantDetailsThumbnailSize}
                     />

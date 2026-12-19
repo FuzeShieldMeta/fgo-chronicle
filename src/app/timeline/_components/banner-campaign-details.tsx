@@ -45,18 +45,12 @@ function CampaignFacts({
 }) {
   return (
     <dl className="timeline-detail-facts timeline-entry-facts">
-      <div>
-        <dt>Status</dt>
-        <dd>
-          {entry.mixedStatus ? (
-            "Varies by pickup"
-          ) : (
-            <span className="timeline-status-chip" data-status={entry.status}>
-              {statusNames[entry.status]}
-            </span>
-          )}
-        </dd>
-      </div>
+      {entry.mixedStatus ? (
+        <div>
+          <dt>Status</dt>
+          <dd>Varies by pickup</dd>
+        </div>
+      ) : null}
       <div>
         <dt>Starts</dt>
         <dd>
@@ -283,6 +277,11 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
       />
       <div className="timeline-campaign-meta-bar">
         <div className="timeline-campaign-meta-badges">
+          {!entry.mixedStatus ? (
+            <span className="timeline-status-chip" data-status={entry.status}>
+              {statusNames[entry.status]}
+            </span>
+          ) : null}
           <span
             className="timeline-availability-chip"
             data-state={campaignAvailability.state}
@@ -543,7 +542,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                             <ServantShareButton
                               servantId={servant.id}
                               servantName={servant.name}
-                              variant="icon"
+                              variant="pill"
                             />
                             {atlasUrl ? (
                               <a

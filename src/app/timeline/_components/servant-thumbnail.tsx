@@ -66,12 +66,14 @@ export function ServantThumbnail({
 export function ServantIdentity({
   name,
   className,
+  rarity,
   thumbnailUrl,
   size,
   highlighted = false,
 }: {
   name: string;
   className?: string;
+  rarity?: number | null;
   thumbnailUrl?: string | null;
   size: number;
   highlighted?: boolean;
@@ -82,7 +84,16 @@ export function ServantIdentity({
       <ServantThumbnail url={thumbnailUrl} name={name} size={size} />
       <span className="timeline-servant-description">
         {highlighted ? <strong>{name}</strong> : <span>{name}</span>}
-        {displayClassName ? <small>{displayClassName}</small> : null}
+        {rarity || displayClassName ? (
+          <small className="timeline-plans-servant-meta">
+            {rarity ? (
+              <span className="timeline-rarity-tag" data-rarity={rarity}>
+                ★{rarity}
+              </span>
+            ) : null}
+            {displayClassName ? <span>{displayClassName}</span> : null}
+          </small>
+        ) : null}
       </span>
     </>
   );
