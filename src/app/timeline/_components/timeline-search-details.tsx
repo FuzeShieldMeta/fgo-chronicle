@@ -47,6 +47,7 @@ import {
   scheduleStatusNames as statuses,
   formatInt,
   formatScheduleDate,
+  shortTimeZoneLabel,
 } from "../_lib/schedule-date";
 import { calendarDayKey } from "../_lib/schedule-layout";
 
@@ -71,20 +72,6 @@ const GAP_STRIP_MIN_DAYS = 1;
 const URGENT_ENDING_HOURS = 48;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
-
-function shortTimeZoneLabel(timeZone: string, reference: Date): string {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      timeZoneName: "short",
-    }).formatToParts(reference);
-    return (
-      parts.find((part) => part.type === "timeZoneName")?.value ?? timeZone
-    );
-  } catch {
-    return timeZone;
-  }
-}
 
 function formatRailParts(
   entry: Pick<

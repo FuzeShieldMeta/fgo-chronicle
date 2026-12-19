@@ -27,6 +27,20 @@ export function formatInt(value: number) {
   return nzIntFormat.format(value);
 }
 
+export function shortTimeZoneLabel(timeZone: string, reference: Date): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(reference);
+    return (
+      parts.find((part) => part.type === "timeZoneName")?.value ?? timeZone
+    );
+  } catch {
+    return timeZone;
+  }
+}
+
 export function formatShortCalendarDay(day: string, referenceDay?: string) {
   if (referenceDay && day.slice(0, 4) !== referenceDay.slice(0, 4)) {
     return formatCalendarDay(day);
