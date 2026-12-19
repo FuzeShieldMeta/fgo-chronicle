@@ -3819,7 +3819,12 @@ a.timeline-tonal-button {
 }
 
 .timeline-details-message[data-state="error"] {
-  border-inline-start: 3px solid var(--md-error);
+  border-color: color-mix(
+    in srgb,
+    var(--md-error) 45%,
+    var(--md-outline-variant)
+  );
+  background: color-mix(in srgb, var(--md-error) 7%, var(--md-surface-high));
 }
 
 .timeline-day-details {
@@ -6328,6 +6333,29 @@ a.timeline-tonal-button {
   background: transparent;
 }
 
+@media (max-width: 420px) {
+  .timeline-detail-section
+    .timeline-pickup-servants
+    > li.timeline-pickup-servant {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .timeline-detail-section
+    .timeline-pickup-servants
+    > li.timeline-pickup-servant
+    .timeline-pickup-servant-link {
+    flex: 1 1 100%;
+  }
+
+  .timeline-detail-section
+    .timeline-pickup-servants
+    > li.timeline-pickup-servant
+    .timeline-pickup-servant-actions {
+    padding-inline-start: 46px;
+  }
+}
+
 .timeline-pickup-servant-link {
   display: flex;
   flex: 1 1 auto;
@@ -6447,7 +6475,8 @@ a.timeline-pickup-servant-link:hover {
 
 .timeline-rarity-tag[data-rarity="3"],
 .timeline-rarity-tag[data-rarity="2"],
-.timeline-rarity-tag[data-rarity="1"] {
+.timeline-rarity-tag[data-rarity="1"],
+.timeline-rarity-tag[data-rarity="0"] {
   background: var(--md-surface-high);
   color: var(--md-on-surface-variant);
 }
@@ -7101,6 +7130,16 @@ a.timeline-pickup-servant-link:hover {
   color: #ffffff;
 }
 
+:root[data-theme="dark"] .paid-rating-tag[data-rating="want"] {
+  background: var(--md-positive);
+  color: #052e16;
+}
+
+:root[data-theme="dark"] .paid-rating-tag[data-rating="skip"] {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
 .paid-selected-check {
   position: absolute;
   top: -3px;
@@ -7232,7 +7271,7 @@ a.timeline-pickup-servant-link:hover {
 
 .paid-destiny-slot {
   position: relative;
-  border: 1px solid var(--md-border-strong);
+  border: 1px solid var(--md-outline);
   border-radius: var(--md-control-radius);
   background: var(--md-surface-low);
 }
@@ -7247,7 +7286,7 @@ a.timeline-pickup-servant-link:hover {
 }
 
 .paid-destiny-slot[data-filled="true"] {
-  border: 1px solid var(--md-border-strong);
+  border: 1px solid var(--md-outline);
   background: var(--md-surface-low);
 }
 
@@ -7344,6 +7383,10 @@ a.timeline-pickup-servant-link:hover {
     min-width: 36px;
     min-height: 36px;
   }
+
+  .paid-destiny-slot[data-filled="true"] .paid-destiny-slot-button {
+    padding: 38px 8px 10px;
+  }
 }
 
 .paid-slot-picker {
@@ -7354,6 +7397,15 @@ a.timeline-pickup-servant-link:hover {
   background: var(--md-surface);
 }
 
+.paid-slot-picker:focus {
+  outline: none;
+}
+
+.paid-slot-picker:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 2px;
+}
+
 .paid-slot-picker-header {
   display: flex;
   align-items: center;
@@ -7362,7 +7414,7 @@ a.timeline-pickup-servant-link:hover {
   margin-block-end: 8px;
 }
 
-.paid-slot-picker-header h4 {
+.paid-slot-picker-header h3 {
   margin: 0;
   font-size: var(--timeline-type-label);
 }
@@ -8060,7 +8112,8 @@ a.timeline-pickup-servant-link:hover {
 
 .sheet-header .timeline-rarity-tag[data-rarity="3"],
 .sheet-header .timeline-rarity-tag[data-rarity="2"],
-.sheet-header .timeline-rarity-tag[data-rarity="1"] {
+.sheet-header .timeline-rarity-tag[data-rarity="1"],
+.sheet-header .timeline-rarity-tag[data-rarity="0"] {
   background: rgb(255 255 255 / 14%);
   border: 1px solid rgb(255 255 255 / 24%);
   color: #e2e8f0;
@@ -8911,7 +8964,7 @@ a.timeline-pickup-servant-link:hover {
 .content-app-bar .appearance-setting select {
   min-height: 32px;
   padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 32%);
+  border: 1px solid rgb(255 255 255 / 45%);
   border-radius: var(--md-control-radius);
   background: rgb(255 255 255 / 12%);
   color: var(--md-on-brand-bar);
@@ -8925,6 +8978,23 @@ a.timeline-pickup-servant-link:hover {
   color: var(--md-on-surface);
 }
 
+@media (max-width: 640px) {
+  .content-app-bar {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 10px 16px;
+  }
+
+  .content-app-bar .appearance-setting select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .content-back-link {
+    padding: 10px 12px;
+  }
+}
+
 .sheet-prose {
   padding: 20px 24px 28px;
   color: var(--md-on-surface);
@@ -8933,6 +9003,10 @@ a.timeline-pickup-servant-link:hover {
 
 .sheet-prose > * {
   max-width: 65ch;
+}
+
+.sheet-prose .content-lead {
+  margin: 0 0 20px;
 }
 
 .sheet-prose section + section {
@@ -8952,6 +9026,27 @@ a.timeline-pickup-servant-link:hover {
 .sheet-prose li,
 .sheet-prose dd {
   color: var(--md-on-surface-variant);
+}
+
+.sheet-prose dl {
+  display: grid;
+  gap: 16px;
+  margin: 12px 0 0;
+}
+
+.sheet-prose dt {
+  margin: 0 0 4px;
+  color: var(--md-on-surface);
+}
+
+.sheet-prose dd {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .sheet-prose {
+    padding: 16px 16px 24px;
+  }
 }
 
 .paid-cost-chip {

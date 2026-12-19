@@ -528,8 +528,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const sessionsBlockHeight =
     items.length > 0
       ? sessionsHeaderHeight +
-        rowHeights.reduce((sum, h) => sum + h, 0) +
-        Math.max(0, items.length - 1) * connectorHeight
+      rowHeights.reduce((sum, h) => sum + h, 0) +
+      Math.max(0, items.length - 1) * connectorHeight
       : 0;
 
   // Wishlist layout measurement
@@ -578,8 +578,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const wishlistBlockHeight =
     wishlistRows > 0
       ? 24 +
-        wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
-        Math.max(0, wishlistRows - 1) * wishlistGap
+      wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
+      Math.max(0, wishlistRows - 1) * wishlistGap
       : 0;
 
   // Strictly auto-fit height (no artificial min-height)
@@ -1018,28 +1018,21 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       if (warning) {
         const warnY = textY + 26;
         const warnH = 24;
-        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
-        ctx.fillStyle = palette.surfaceL2;
-        ctx.fill();
-
-        // 3px solid left accent bar
-        ctx.save();
-        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
-        ctx.clip();
-        ctx.fillStyle =
+        const warnColor =
           warning.kind === "shortfall"
             ? palette.shortfall
             : palette.reserveWarning;
-        ctx.fillRect(colSummaryX, warnY, 3, warnH);
-        ctx.restore();
+        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
+        ctx.fillStyle = palette.surfaceL2;
+        ctx.fill();
+        ctx.strokeStyle = warnColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
 
         ctx.save();
         ctx.textBaseline = "middle";
         ctx.font = `500 12px ${fontFamily}`;
-        ctx.fillStyle =
-          warning.kind === "shortfall"
-            ? palette.shortfall
-            : palette.reserveWarning;
+        ctx.fillStyle = warnColor;
         ctx.fillText(
           truncateText(ctx, warning.text, colSummaryW - 20),
           colSummaryX + 10,
