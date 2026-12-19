@@ -79,6 +79,7 @@ export function SummonBalanceRows({
             <span className="timeline-change-balance-arrow" aria-hidden="true">
               →
             </span>
+            {includeSrLabels ? <span className="sr-only"> to </span> : null}
             <span
               className="timeline-change-balance-after"
               data-shortfall={afterValue < 0 ? "true" : undefined}

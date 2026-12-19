@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 
 export function TimelinePanelHeader({
@@ -10,6 +10,7 @@ export function TimelinePanelHeader({
   onClose,
   closeLabel = "Close",
   back,
+  actions,
   className = "",
 }: {
   title: string;
@@ -18,6 +19,7 @@ export function TimelinePanelHeader({
   onClose: () => void;
   closeLabel?: string;
   back?: { label: string; onClick: () => void };
+  actions?: ReactNode;
   className?: string;
 }) {
   const headerRef = useRef<HTMLElement>(null);
@@ -48,6 +50,7 @@ export function TimelinePanelHeader({
       data-has-back={back ? "true" : undefined}
     >
       <div className="timeline-entry-actions">
+        {actions}
         {back ? (
           <button
             type="button"
