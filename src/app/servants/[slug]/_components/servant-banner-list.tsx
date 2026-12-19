@@ -18,7 +18,7 @@ export type ServantBannerRow = {
   formatLabel: string | null;
   paid: boolean;
   statusLabel: string;
-  statusTone?: "live" | "positive";
+  statusTone?: "live" | "positive" | "projected";
 };
 
 export function ServantBannerList({
@@ -105,12 +105,7 @@ export function ServantBannerList({
                 ) : null}
               </div>
               <div className="sheet-row-meta">
-                <span
-                  className={
-                    banner.statusTone ? "sheet-pill" : "sheet-section-count"
-                  }
-                  data-tone={banner.statusTone}
-                >
+                <span className="sheet-pill" data-tone={banner.statusTone}>
                   {banner.statusLabel}
                 </span>
               </div>

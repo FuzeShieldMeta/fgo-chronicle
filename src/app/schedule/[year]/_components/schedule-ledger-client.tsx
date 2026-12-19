@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
 import {
   formatCalendarRange,
+  shortTimeZoneLabel,
   type SerialisedScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
 import { calendarDayKey } from "~/app/timeline/_lib/schedule-layout";
@@ -57,7 +58,7 @@ function localSchedule(rows: ScheduleRow[], year: number, timeZone: string) {
       return [
         {
           row,
-          date: formatCalendarRange(start, end, "en-NZ"),
+          date: formatCalendarRange(start, end),
           index,
           month: key,
           start,
@@ -81,6 +82,13 @@ export function ScheduleLedgerClient({
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
   const [showPortraits, setShowPortraits] = useState(false);
   const timeZone = useBrowserTimeZone();
+  const timeZoneLabel = useMemo(
+    () =>
+      timeZone === "UTC"
+        ? "Dates in UTC"
+        : `Local dates · ${shortTimeZoneLabel(timeZone, new Date())}`,
+    [timeZone],
+  );
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("filter");
     if (param === "Events" || param === "Banners") {
@@ -167,11 +175,7 @@ export function ScheduleLedgerClient({
           Official: {official}
           {curated > 0 ? ` · Curated: ${curated}` : ""} · Projected: {projected}
         </span>
-        <span>
-          {timeZone === "UTC"
-            ? "Dates in UTC"
-            : `Local dates · ${timeZone.replaceAll("_", " ")}`}
-        </span>
+        <span>{timeZoneLabel}</span>
       </div>
       <nav aria-label="Jump to month" className="schedule-months">
         {months.map((name, i) => {
@@ -245,8 +249,7 @@ export function ScheduleLedgerClient({
                             ) : (
                               <>
                                 {pool.count > 0 &&
-                                  `${pool.count} featured 5★ · `}
-                                {kind === "Paid" && "Paid SQ · "}
+                                  `${pool.count} featured ★5 · `}
                                 View pool in planner →
                               </>
                             )}
@@ -258,17 +261,26 @@ export function ScheduleLedgerClient({
                   <div className="sheet-row-meta">
                     <span
                       className="sheet-pill"
-                      data-tone={kind === "Event" ? "event" : "banner"}
+                      data-tone={
+                        kind === "Event"
+                          ? "event"
+                          : kind === "Paid"
+                            ? "paid"
+                            : "banner"
+                      }
                     >
-                      {kind === "Paid" ? "Banner" : kind}
+                      {kind === "Paid" ? "Paid SQ" : kind}
                     </span>
-                    {(official || row.status === "OFFICIAL") && (
+                    {official || row.status === "OFFICIAL" ? (
                       <span className="sheet-pill" data-tone="positive">
                         Official
                       </span>
-                    )}
-                    {!official && row.status === "CURATED" && (
+                    ) : row.status === "CURATED" ? (
                       <span className="sheet-pill">Curated</span>
+                    ) : (
+                      <span className="sheet-pill" data-tone="projected">
+                        Projected
+                      </span>
                     )}
                   </div>
                 </li>

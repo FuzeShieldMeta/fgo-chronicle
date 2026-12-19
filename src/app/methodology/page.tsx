@@ -18,29 +18,38 @@ export default function MethodologyPage() {
     <main className="content-page">
       <ContentAppBar />
 
-      <article className="content-main">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: serialiseJsonLd(buildFaqPageJsonLd(methodologyFaqItems)),
-          }}
-        />
-        <h1>How the forecast works</h1>
-        <MethodologyContent />
-        <section>
-          <h2>Frequently asked questions</h2>
-          <dl>
-            {methodologyFaqItems.map((item) => (
-              <div key={item.question}>
-                <dt>
-                  <strong>{item.question}</strong>
-                </dt>
-                <dd>{item.answer}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </article>
+      <div className="content-sheet-wrap">
+        <article className="content-sheet">
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: serialiseJsonLd(buildFaqPageJsonLd(methodologyFaqItems)),
+            }}
+          />
+          <header className="sheet-header">
+            <div className="sheet-header-titles">
+              <p className="sheet-eyebrow">Forecast Methodology</p>
+              <h1>How the forecast works</h1>
+            </div>
+          </header>
+          <div className="sheet-prose">
+            <MethodologyContent />
+            <section>
+              <h2>Frequently asked questions</h2>
+              <dl>
+                {methodologyFaqItems.map((item) => (
+                  <div key={item.question}>
+                    <dt>
+                      <strong>{item.question}</strong>
+                    </dt>
+                    <dd>{item.answer}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </article>
+      </div>
     </main>
   );
 }

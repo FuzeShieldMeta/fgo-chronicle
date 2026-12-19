@@ -53,7 +53,7 @@ function bannerFocusHref(bannerId: string): string {
 function formatBannerRowStatus(
   live: boolean,
   status: "OFFICIAL" | "CURATED" | "PROJECTED",
-): { statusLabel: string; statusTone?: "live" | "positive" } {
+): { statusLabel: string; statusTone?: "live" | "positive" | "projected" } {
   if (live) return { statusLabel: "Live", statusTone: "live" };
   if (status === "OFFICIAL") {
     return { statusLabel: "Official", statusTone: "positive" };
@@ -61,7 +61,7 @@ function formatBannerRowStatus(
   if (status === "CURATED") {
     return { statusLabel: "Curated" };
   }
-  return { statusLabel: "Projected" };
+  return { statusLabel: "Projected", statusTone: "projected" };
 }
 
 export async function generateMetadata({
@@ -188,8 +188,15 @@ export default async function ServantBannerPage({
                 <p className="sheet-eyebrow">FGO NA Banner Schedule</p>
                 <h1>{data.servant.name}</h1>
                 <div className="sheet-header-sub">
+                  {data.servant.rarity ? (
+                    <span
+                      className="timeline-rarity-tag"
+                      data-rarity={data.servant.rarity}
+                    >
+                      ★{data.servant.rarity}
+                    </span>
+                  ) : null}
                   <span className="sheet-pill" data-tone="header">
-                    {data.servant.rarity ? `${data.servant.rarity}★ ` : ""}
                     {classLabel}
                   </span>
                 </div>

@@ -267,9 +267,16 @@ export function ServantDirectoryClient({
                   />
                   <span className="directory-name">
                     <strong>{name}</strong>
-                    <span>
-                      {rarity != null ? `${rarity}★ ` : ""}
-                      {role}
+                    <span className="directory-name-meta">
+                      {rarity != null ? (
+                        <span
+                          className="timeline-rarity-tag"
+                          data-rarity={rarity}
+                        >
+                          ★{rarity}
+                        </span>
+                      ) : null}
+                      <span>{role}</span>
                     </span>
                   </span>
                   <span className="directory-date">

@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { AppearanceControl } from "./appearance-control";
 
 export function ContentAppBar({
   href = "/",
-  label = "Open planner",
+  label = "Open planner →",
 }: {
   href?: string;
   label?: string;
@@ -13,9 +14,12 @@ export function ContentAppBar({
         <span className="timeline-brand-mark" aria-hidden="true" />
         <span>FGO Chronicle</span>
       </Link>
-      <Link className="content-back-link" href={href}>
-        {label}
-      </Link>
+      <div className="content-app-bar-actions">
+        <AppearanceControl />
+        <Link className="content-back-link" href={href}>
+          {label}
+        </Link>
+      </div>
     </header>
   );
 }
