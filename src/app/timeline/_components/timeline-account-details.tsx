@@ -195,7 +195,7 @@ export function TimelineAccountDetails({
             <div className="timeline-sync-actions">
               <button
                 type="button"
-                className="timeline-primary-button"
+                className="timeline-sync-secondary-action timeline-danger-button"
                 disabled={action !== null}
                 onClick={() =>
                   void (pendingConfirmation === "SIGN_OUT"
