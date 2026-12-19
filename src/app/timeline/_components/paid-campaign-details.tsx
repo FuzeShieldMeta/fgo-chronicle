@@ -218,6 +218,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
 
   useEffect(() => {
     if (!activeSlotKey) return;
+    pickerRef.current?.focus?.({ preventScroll: true });
     pickerRef.current?.scrollIntoView?.({
       behavior: "smooth",
       block: "nearest",
@@ -390,6 +391,18 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const isDestinyComplete = slotCount > 0 && selectedSlotCount === slotCount;
   const destinyOdds = formatPoolOddsPercent(slotCount);
 
+  useEffect(() => {
+    if (selectedSlotCount === 0 || destinyTab !== "build") {
+      setConfirmingClearDestiny(false);
+    }
+  }, [destinyTab, selectedSlotCount]);
+
+  useEffect(() => {
+    if (ratedInCampaignCount === 0) {
+      setConfirmingResetRatings(false);
+    }
+  }, [ratedInCampaignCount]);
+
   async function handleExportDestinyOrder() {
     if (exporting || !isDestinyComplete) return;
     setExporting(true);
@@ -560,7 +573,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
             if (isDestinyOrder) {
               return `${rollLimitDetail}Pick ${slotCount} · 1 guaranteed · Excluded from SQ forecast`;
             }
-            return `${rollLimitDetail}${pools.length} ${pools.length === 1 ? "pool" : "pools"} (excluded from SQ forecast)`;
+            return `${rollLimitDetail}${pools.length} ${pools.length === 1 ? "pool" : "pools"} · Excluded from SQ forecast`;
           })()}
         </span>
       </p>
@@ -628,6 +641,8 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           onClick={() => {
                             clearDestinyLineup();
                             setConfirmingClearDestiny(false);
+                            setActiveSlotKey(null);
+                            setSlotSearch("");
                           }}
                         >
                           Confirm clear
@@ -694,6 +709,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           }}
                           type="button"
                           className="paid-destiny-slot-button"
+                          aria-expanded={activeSlotKey === pool.sourceKey}
+                          aria-controls={
+                            activeSlotKey === pool.sourceKey
+                              ? `paid-slot-picker-${pool.sourceKey}`
+                              : undefined
+                          }
                           onClick={() => {
                             setActiveSlotKey(
                               activeSlotKey === pool.sourceKey
@@ -738,6 +759,8 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       {activeSlot && index === pickerInsertAfterIndex ? (
                         <div
                           ref={pickerRef}
+                          id={`paid-slot-picker-${activeSlot.sourceKey}`}
+                          tabIndex={-1}
                           className="paid-slot-picker"
                           role="region"
                           aria-label={`Pick ${activeSlot.label}`}
@@ -753,7 +776,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           }}
                         >
                           <div className="paid-slot-picker-header">
-                            <h4>Select {activeSlot.label}</h4>
+                            <h3>Select {activeSlot.label}</h3>
                             <button
                               type="button"
                               className="timeline-tonal-button timeline-pickup-action-btn"
@@ -1092,9 +1115,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                   </span>
                                 ) : null}
                               </span>
-                              <span className="paid-portrait-name">
-                                {servant.name}
-                              </span>
+                              <PortraitServantName name={servant.name} />
                             </button>
                           );
                         })}
@@ -1164,9 +1185,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               size={48}
                             />
                           </span>
-                          <span className="paid-portrait-name">
-                            {servant.name}
-                          </span>
+                          <PortraitServantName name={servant.name} />
                         </a>
                       );
                     })}

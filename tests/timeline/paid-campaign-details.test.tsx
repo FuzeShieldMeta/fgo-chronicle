@@ -143,9 +143,7 @@ describe("PaidCampaignDetails", () => {
       />,
     );
     expect(screen.getByText("30 Paid SQ")).toBeTruthy();
-    expect(
-      screen.getByText(/1 pool \(excluded from SQ forecast\)/),
-    ).toBeTruthy();
+    expect(screen.getByText(/1 pool · Excluded from SQ forecast/)).toBeTruthy();
     expect(screen.getByText(/3 SSRs · 33\.3% each/)).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Evaluate" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Plan$/ })).toBeNull();
@@ -409,11 +407,150 @@ describe("PaidCampaignDetails", () => {
     expect(screen.getByText("15 Paid SQ × 2 rolls")).toBeTruthy();
     expect(
       screen.getByText(
-        /\(30 Paid SQ max · 1 roll per group\) · 2 pools \(excluded from SQ forecast\)/,
+        /\(30 Paid SQ max · 1 roll per group\) · 2 pools · Excluded from SQ forecast/,
       ),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
     expect(screen.getByText(/\(1 per group, 15 Paid SQ each\)\./)).toBeTruthy();
+  });
+
+  it("renders split base and variant names inside Lucky Bag Pools and Evaluate portrait tiles", () => {
+    const { container } = render(
+      <PaidCampaignDetails
+        entry={{
+          ...beastOrder,
+          paidSqCost: 15,
+          paidPools: [
+            {
+              id: "pool-1",
+              sourceKey: "pool-1",
+              label: "Extra Pool",
+              groupTag: null,
+              slotIndex: null,
+              sortOrder: 0,
+              servants: [
+                {
+                  id: 301,
+                  name: "Artoria Caster (Berserker)",
+                  className: "Berserker",
+                  rarity: 5,
+                },
+              ],
+            },
+            {
+              id: "pool-2",
+              sourceKey: "pool-2",
+              label: "Knight Pool",
+              groupTag: null,
+              slotIndex: null,
+              sortOrder: 1,
+              servants: [
+                {
+                  id: 302,
+                  name: "Melusine",
+                  className: "Lancer",
+                  rarity: 5,
+                },
+              ],
+            },
+          ],
+        }}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector(".paid-portrait-base")?.textContent).toBe(
+      "Artoria Caster",
+    );
+    expect(container.querySelector(".paid-portrait-variant")?.textContent).toBe(
+      "(Berserker)",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
+    expect(container.querySelector(".paid-portrait-base")?.textContent).toBe(
+      "Artoria Caster",
+    );
+    expect(container.querySelector(".paid-portrait-variant")?.textContent).toBe(
+      "(Berserker)",
+    );
+  });
+
+  it("traps Escape inside the Destiny Order picker, exposes ARIA disclosure attributes, and handles Clear confirmation and search Clear", () => {
+    const parentKeyDown = vi.fn();
+    const destinyEntry: PaidCampaignEntry = {
+      ...beastOrder,
+      key: "banner:destiny-test",
+      campaignKey: "paid:na:2027-destiny-test",
+      name: "10th Anniversary Destiny Order Summon",
+      format: "DESTINY_ORDER",
+      paidSqCost: 30,
+      paidPools: [
+        {
+          id: "slot-0",
+          sourceKey: "destiny:slot:0",
+          label: "Extra",
+          groupTag: null,
+          slotIndex: 0,
+          sortOrder: 0,
+          servants: [
+            { id: 401, name: "Ereshkigal", className: "Beast", rarity: 5 },
+            { id: 402, name: "U-Olga Marie", className: "Beast", rarity: 5 },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <div onKeyDown={parentKeyDown}>
+        <PaidCampaignDetails
+          entry={destinyEntry}
+          timeZone="UTC"
+          today="2026-12-04"
+          destinyOrderPicks={{ "destiny:slot:0": 401 }}
+          onChangeDestinyOrderPicks={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </div>,
+    );
+
+    const slotButton = screen.getByRole("button", { name: /^Extra/i });
+    expect(slotButton.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(slotButton);
+    expect(slotButton.getAttribute("aria-expanded")).toBe("true");
+    const picker = screen.getByRole("region", { name: "Pick Extra" });
+    expect(slotButton.getAttribute("aria-controls")).toBe(picker.id);
+    expect(document.activeElement).toBe(picker);
+    expect(picker.querySelector("h3")?.textContent).toBe("Select Extra");
+
+    // Slot search Clear button resets the search input
+    const searchInput = screen.getByLabelText("Search Extra servants");
+    fireEvent.change(searchInput, { target: { value: "Eresh" } });
+    const searchClear = screen.getByRole("button", {
+      name: "Clear Extra search",
+    });
+    fireEvent.click(searchClear);
+    expect((searchInput as HTMLInputElement).value).toBe("");
+
+    // Pressing Escape inside the picker closes only the picker without bubbling
+    fireEvent.keyDown(picker, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Pick Extra" })).toBeNull();
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // Clear -> Cancel -> Clear -> Confirm clear
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByRole("button", { name: "Confirm clear" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Confirm clear" })).toBeNull();
+
+    // Re-open picker then confirm clear closes picker as well
+    fireEvent.click(slotButton);
+    expect(container.querySelector(".paid-slot-picker")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm clear" }));
+    expect(container.querySelector(".paid-slot-picker")).toBeNull();
   });
 });
