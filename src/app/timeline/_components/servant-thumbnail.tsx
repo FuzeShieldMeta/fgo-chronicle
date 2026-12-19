@@ -21,11 +21,13 @@ export function ServantThumbnail({
   name,
   size,
   priority,
+  responsive = false,
 }: {
   url?: string | null;
   name?: string | null;
   size: number;
   priority?: "low" | "auto";
+  responsive?: boolean;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function ServantThumbnail({
       data-loading={isLoading ? "true" : "false"}
       data-fallback={showFallback ? "true" : undefined}
       aria-hidden="true"
-      style={{ width: size, height: size }}
+      style={responsive ? undefined : { width: size, height: size }}
     >
       {hasImage && url ? (
         <Image

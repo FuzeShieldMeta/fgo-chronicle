@@ -6,6 +6,7 @@ import { servantPath } from "~/shared/servant-slug";
 export type ServantShareButtonProps = {
   servantId: number;
   servantName: string;
+  displayName?: string;
   variant?: "icon" | "pill";
   label?: string;
   className?: string;
@@ -63,12 +64,14 @@ async function copyUrlWithFallback(
 export function ServantShareButton({
   servantId,
   servantName,
+  displayName,
   variant = "icon",
   label = "Share",
   className,
 }: ServantShareButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const accessibleName = displayName ?? servantName;
 
   useEffect(() => {
     return () => {
@@ -83,7 +86,7 @@ export function ServantShareButton({
       ? new URL(servantPath(servantId, servantName), origin).toString()
       : servantPath(servantId, servantName);
 
-    const copied = await copyUrlWithFallback(url, servantName);
+    const copied = await copyUrlWithFallback(url, accessibleName);
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     setStatus(copied ? "copied" : "failed");
     timerRef.current = setTimeout(() => {
@@ -94,8 +97,8 @@ export function ServantShareButton({
 
   const isCopied = status === "copied";
   const ariaLabel = isCopied
-    ? `Copied ${servantName} banners link`
-    : `Copy link to ${servantName} upcoming banners`;
+    ? `Copied ${accessibleName} banners link`
+    : `Copy link to ${accessibleName} upcoming banners`;
 
   return (
     <>
