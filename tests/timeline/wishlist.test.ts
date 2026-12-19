@@ -136,4 +136,43 @@ describe("wishlist persistence and tier management", () => {
     );
     expect(list.map((i) => i.key)).toEqual(["banner:b"]);
   });
+
+  it("normalises and deduplicates legacy double-prefixed campaign wishlist keys", () => {
+    const store = createStorage({
+      "fgo-chronicle:wishlist:v1": JSON.stringify([
+        {
+          key: "campaign:campaign:event:abc123",
+          name: "Old Search Key",
+          startsAtIso: "2027-03-01T00:00:00Z",
+          tier: "MAYBE",
+        },
+        {
+          key: "campaign:event:abc123",
+          name: "Canonical Key",
+          startsAtIso: "2027-03-01T00:00:00Z",
+          tier: "MUST_PULL",
+        },
+        {
+          key: "campaign:publisher:NA:campaign:newyear",
+          name: "NA Campaign",
+          startsAtIso: "2027-01-01T00:00:00Z",
+          tier: "MUST_PULL",
+        },
+      ]),
+    });
+    expect(loadWishlist(store)).toEqual([
+      {
+        key: "campaign:event:abc123",
+        name: "Canonical Key",
+        startsAtIso: "2027-03-01T00:00:00Z",
+        tier: "MUST_PULL",
+      },
+      {
+        key: "publisher:NA:campaign:newyear",
+        name: "NA Campaign",
+        startsAtIso: "2027-01-01T00:00:00Z",
+        tier: "MUST_PULL",
+      },
+    ]);
+  });
 });

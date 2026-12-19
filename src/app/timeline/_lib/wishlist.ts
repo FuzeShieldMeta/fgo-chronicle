@@ -16,6 +16,16 @@ export type WishlistItem = z.infer<typeof wishlistItemSchema>;
 
 export const wishlistStorageKey = "fgo-chronicle:wishlist:v1";
 
+export function normaliseWishlistKey(key: string): string {
+  if (
+    key.startsWith("campaign:campaign:") ||
+    key.startsWith("campaign:publisher:")
+  ) {
+    return key.slice("campaign:".length);
+  }
+  return key;
+}
+
 export function loadWishlist(storage?: Storage): WishlistItem[] {
   if (!storage) return [];
   try {
@@ -23,16 +33,26 @@ export function loadWishlist(storage?: Storage): WishlistItem[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is WishlistItem =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        typeof (item as WishlistItem).key === "string" &&
-        typeof (item as WishlistItem).name === "string" &&
-        typeof (item as WishlistItem).startsAtIso === "string" &&
-        ((item as WishlistItem).tier === "MUST_PULL" ||
-          (item as WishlistItem).tier === "MAYBE"),
-    );
+    const byKey = new Map<string, WishlistItem>();
+    for (const item of parsed) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        typeof (item as WishlistItem).key !== "string" ||
+        typeof (item as WishlistItem).name !== "string" ||
+        typeof (item as WishlistItem).startsAtIso !== "string" ||
+        ((item as WishlistItem).tier !== "MUST_PULL" &&
+          (item as WishlistItem).tier !== "MAYBE")
+      ) {
+        continue;
+      }
+      const typed = item as WishlistItem;
+      const key = normaliseWishlistKey(typed.key);
+      if (!byKey.has(key) || typed.key === key) {
+        byKey.set(key, { ...typed, key });
+      }
+    }
+    return [...byKey.values()];
   } catch {
     return [];
   }
@@ -55,9 +75,12 @@ export function setWishlistTier(
   item: Omit<WishlistItem, "tier">,
   tier: WishlistTier | null,
 ): WishlistItem[] {
-  const without = items.filter((existing) => existing.key !== item.key);
+  const key = normaliseWishlistKey(item.key);
+  const without = items.filter(
+    (existing) => normaliseWishlistKey(existing.key) !== key,
+  );
   if (!tier) return without;
-  return [...without, { ...item, tier }].sort((a, b) =>
+  return [...without, { ...item, key, tier }].sort((a, b) =>
     a.startsAtIso.localeCompare(b.startsAtIso),
   );
 }

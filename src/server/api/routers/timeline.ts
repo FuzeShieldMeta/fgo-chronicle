@@ -1224,7 +1224,7 @@ const cachedSearchIndex = unstable_cache(
       ...(entry.kind === "BANNER" &&
       entry.campaignKey &&
       (campaignCounts.get(entry.campaignKey) ?? 0) >= 2
-        ? { wishlistKey: `campaign:${entry.campaignKey}` }
+        ? { wishlistKey: entry.campaignKey }
         : {}),
       name: entry.name,
       ...(entry.kind === "BANNER"
