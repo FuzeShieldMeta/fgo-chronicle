@@ -210,4 +210,88 @@ describe("exportPullRoadmapPng Odds status and wrapping", () => {
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(fillTextCalls.some((t) => t.includes("35.4%"))).toBe(true);
   });
+
+  it("reconciles fragment conversions, preserves Pity ×2 on shortfalls, stamps As of date, and balances odd wishlist grids", async () => {
+    const { fillTextCalls, createObjectURL } = stubCanvas();
+    await exportPullRoadmapPng({
+      ...basePayload,
+      theme: "light",
+      totalPlannedPulls: 869,
+      generatedAtLabel: "As of 20 Dec 2026 · GMT+13",
+      expenses: { quartz: 2307, tickets: 0, fragments: 441 },
+      items: [
+        {
+          day: "2027-05-07",
+          targetName: "Lilith",
+          targetRarity: 5,
+          targetNextNp: 1,
+          servantClass: "Berserker",
+          bannerName: "Ordeal Call IV Pickup",
+          totalPulls: 176,
+          multis: 16,
+          singles: 0,
+          np1OddsPercent: 75.7,
+          quartzSpent: 351,
+          quartzFromFragments: 63,
+          ticketsSpent: 0,
+          fragmentsConverted: 441,
+          before: { quartz: 297, tickets: 0, fragments: 441 },
+          after: { quartz: 9, tickets: 0, fragments: 0 },
+          status: "Odds",
+        },
+        {
+          day: "2027-08-03",
+          targetName: "U-Olga Marie",
+          targetRarity: 5,
+          targetNextNp: 1,
+          servantClass: "Unbeast",
+          bannerName: "10th Anniversary Pickup",
+          totalPulls: 693,
+          multis: 60,
+          singles: 30,
+          np1OddsPercent: 100,
+          quartzSpent: 1890,
+          quartzFromFragments: 0,
+          ticketsSpent: 0,
+          fragmentsConverted: 0,
+          before: { quartz: 1371, tickets: 0, fragments: 0 },
+          after: { quartz: -519, tickets: 0, fragments: 0 },
+          shortfallQuartz: 519,
+          earliestAffordableDay: "2027-11-14",
+          status: "Shortfall",
+        },
+      ],
+      wishlist: [
+        {
+          key: "banner:w1",
+          name: "Banner One",
+          startsAtIso: "2027-01-01T00:00:00.000Z",
+          tier: "MUST_PULL",
+        },
+        {
+          key: "banner:w2",
+          name: "Banner Two",
+          startsAtIso: "2027-02-01T00:00:00.000Z",
+          tier: "MAYBE",
+        },
+        {
+          key: "banner:w3",
+          name: "Banner Three",
+          startsAtIso: "2027-03-01T00:00:00.000Z",
+          tier: "MUST_PULL",
+        },
+      ],
+    });
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(fillTextCalls.some((t) => t.includes("As of 20 Dec 2026"))).toBe(
+      true,
+    );
+    expect(
+      fillTextCalls.some((t) => t.includes("TOTAL SPEND · 869 PULLS")),
+    ).toBe(true);
+    expect(fillTextCalls.some((t) => t.includes("-2,307"))).toBe(true);
+    expect(fillTextCalls).toContain("(-441");
+    expect(fillTextCalls).toContain("+63 SQ");
+    expect(fillTextCalls.some((t) => t.includes("Pity ×2"))).toBe(true);
+  });
 });

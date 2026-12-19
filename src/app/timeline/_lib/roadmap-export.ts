@@ -6,6 +6,7 @@ import {
   truncateCanvasText as truncateText,
 } from "./canvas-export-utils";
 import { formatCalendarDay } from "./schedule-date";
+import { summonPityThreshold } from "./summon-cost";
 import type { WishlistItem } from "./wishlist";
 
 export type ResourceSnapshot = {
@@ -27,6 +28,7 @@ export type RoadmapExportItem = {
   singles: number;
   np1OddsPercent: number;
   quartzSpent: number;
+  quartzFromFragments?: number;
   ticketsSpent: number;
   fragmentsConverted: number;
   before?: ResourceSnapshot;
@@ -44,10 +46,12 @@ export type RoadmapExportPayload = {
   beforeFirst: ResourceSnapshot;
   beforeFirstDay?: string;
   expenses: ResourceSnapshot;
+  totalPlannedPulls?: number;
   totalPlannedMultis: number;
   totalPlannedSingles: number;
   afterFinal: ResourceSnapshot;
   afterFinalDay?: string;
+  generatedAtLabel?: string;
 };
 
 type ThemePalette = {
@@ -60,6 +64,7 @@ type ThemePalette = {
   divider: string;
   primaryText: string;
   secondaryText: string;
+  summonRail: string;
   summonGold: string;
   positive: string;
   positiveFill: string;
@@ -83,6 +88,7 @@ export const darkPalette: ThemePalette = {
   divider: "#263344",
   primaryText: "#f1f5f9",
   secondaryText: "#94a3b8",
+  summonRail: "#60a5fa",
   summonGold: "#d4a94e",
   positive: "#34d399",
   positiveFill: "rgba(52, 211, 153, 0.14)",
@@ -106,12 +112,13 @@ export const lightPalette: ThemePalette = {
   divider: "#cbd5e1",
   primaryText: "#0f172a",
   secondaryText: "#475569",
+  summonRail: "#1d3b66",
   summonGold: "#c49334",
-  positive: "#059669",
-  positiveFill: "rgba(5, 150, 105, 0.12)",
+  positive: "#166534",
+  positiveFill: "rgba(22, 101, 52, 0.12)",
   reserveWarning: "#b45309",
-  shortfall: "#dc2626",
-  shortfallFill: "rgba(220, 38, 38, 0.1)",
+  shortfall: "#b91c1c",
+  shortfallFill: "rgba(185, 28, 28, 0.1)",
   neutralTagBg: "#e2e8f0",
   neutralTagText: "#334155",
   goldTagBg: "rgba(196, 147, 52, 0.14)",
@@ -439,10 +446,12 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     beforeFirst,
     beforeFirstDay,
     expenses,
+    totalPlannedPulls,
     totalPlannedMultis,
     totalPlannedSingles,
     afterFinal,
     afterFinalDay,
+    generatedAtLabel,
   } = payload;
 
   const palette = theme === "light" ? lightPalette : darkPalette;
@@ -520,13 +529,22 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   // Wishlist layout measurement
   const wishlistCols = wishlist.length >= 2 ? 2 : 1;
   const wishlistGap = 12;
-  const wishlistCardW =
-    wishlistCols === 2 ? (innerW - wishlistGap) / 2 : innerW;
+  const wishlistHalfW = (innerW - wishlistGap) / 2;
   const wishlistRows =
     wishlist.length > 0 ? Math.ceil(wishlist.length / wishlistCols) : 0;
 
-  const wishlistLinesByItem = wishlist.map((item) => {
+  const wishlistCardWidthForIndex = (idx: number) => {
+    if (wishlistCols === 1) return innerW;
+    // Span the final odd card full-width so the bottom-right corner stays balanced.
+    if (wishlist.length % 2 === 1 && idx === wishlist.length - 1) {
+      return innerW;
+    }
+    return wishlistHalfW;
+  };
+
+  const wishlistLinesByItem = wishlist.map((item, idx) => {
     if (!measureCtx) return [item.name];
+    const cardW = wishlistCardWidthForIndex(idx);
     measureCtx.font = `600 11px ${fontFamily}`;
     const tagLabel = item.tier === "MUST_PULL" ? "Must-Pull" : "Maybe";
     const tagW = Math.ceil(measureCtx.measureText(tagLabel).width + 26);
@@ -535,7 +553,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       measureCtx.measureText(formatCalendarDay(item.startsAtIso.slice(0, 10)))
         .width,
     );
-    const titleMaxW = Math.max(80, wishlistCardW - 24 - tagW - dateW - 20);
+    const titleMaxW = Math.max(80, cardW - 24 - tagW - dateW - 20);
     measureCtx.font = `500 13px ${fontFamily}`;
     return wrapLines(measureCtx, item.name, titleMaxW, 2);
   });
@@ -607,7 +625,13 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   ctx.fillStyle = "#cbd5e1";
   ctx.font = `400 13px ${fontFamily}`;
   ctx.textAlign = "right";
-  ctx.fillText("Global schedule & summon planner", width - padX, appBarMidY);
+  ctx.fillText(
+    generatedAtLabel
+      ? `Global schedule & summon planner · ${generatedAtLabel}`
+      : "Global schedule & summon planner",
+    width - padX,
+    appBarMidY,
+  );
   ctx.restore();
 
   // ============================================================================
@@ -663,12 +687,14 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     fontFamily,
   );
 
-  // Column 2: TOTAL SPEND · {TotalMultisSingles}
+  // Column 2: TOTAL SPEND · {TotalPulls}
   const c2x = Math.round(padX + summaryColW) + 16;
-  const spendSummaryText = formatPullVolume(
-    totalPlannedMultis,
-    totalPlannedSingles,
-  ).toUpperCase();
+  const computedTotalPulls =
+    totalPlannedPulls ?? items.reduce((sum, item) => sum + item.totalPulls, 0);
+  const spendSummaryText =
+    computedTotalPulls > 0
+      ? `${fmt(computedTotalPulls)} ${computedTotalPulls === 1 ? "PULL" : "PULLS"}`
+      : formatPullVolume(totalPlannedMultis, totalPlannedSingles).toUpperCase();
   const c2Eyebrow = `TOTAL SPEND · ${spendSummaryText}`;
   ctx.save();
   ctx.textBaseline = "middle";
@@ -783,7 +809,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       const isShortfall = item.status === "Shortfall";
 
       // Column 1 — Date Rail (96px, 2px solid right border, padding-right: 12px)
-      ctx.fillStyle = isShortfall ? palette.shortfall : palette.summonGold;
+      ctx.fillStyle = isShortfall ? palette.shortfall : palette.summonRail;
       ctx.fillRect(railBorderX, rowY, 2, rowH);
 
       ctx.save();
@@ -885,24 +911,38 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         textY += 17;
       });
 
-      // Line 3: Pull Volume (13px, 600) + Inline Odds Tag (2px radius)
+      // Line 3: Pull Volume (13px, 600) + Inline Odds/Status Tag (2px radius)
       textY += 5;
       const line3Y = textY + 10;
       const rarityLabel =
         item.targetRarity === 4 ? "SR" : item.targetRarity === 3 ? "R" : "SSR";
+      const pityCount = Math.floor(item.totalPulls / summonPityThreshold);
+      const oddsOrPityLabel =
+        item.np1OddsPercent >= 100 && pityCount >= 2
+          ? `Pity ×${pityCount}`
+          : item.np1OddsPercent >= 100
+            ? "Pity ready"
+            : `~${item.np1OddsPercent}% NP${item.targetNextNp ?? 1} ${rarityLabel}`;
       const tagText =
         item.status === "Pity ready"
-          ? "Pity ready"
+          ? pityCount >= 2
+            ? `Pity ×${pityCount}`
+            : "Pity ready"
           : item.status === "Shortfall"
             ? "Shortfall"
-            : `~${item.np1OddsPercent}% NP${item.targetNextNp ?? 1} ${rarityLabel}`;
+            : oddsOrPityLabel;
       ctx.font = `600 11.5px ${fontFamily}`;
       const tagW = Math.ceil(ctx.measureText(tagText).width + 14);
       const tagH = 20;
 
       ctx.fillStyle = palette.primaryText;
       ctx.font = `600 13px ${fontFamily}`;
-      const rawVolumeText = formatPullVolume(item.multis, item.singles);
+      const pullCountPrefix = `${fmt(item.totalPulls)} ${item.totalPulls === 1 ? "pull" : "pulls"} · `;
+      const baseVolume = `${pullCountPrefix}${formatPullVolume(item.multis, item.singles)}`;
+      const rawVolumeText =
+        item.status === "Shortfall"
+          ? `${baseVolume} · ${oddsOrPityLabel}`
+          : baseVolume;
       const volumeText = truncateText(
         ctx,
         rawVolumeText,
@@ -1024,10 +1064,16 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           ledgerInnerX + 19 + ctx.measureText(lr.label).width + 6;
         const maxValuesW = Math.max(40, ledgerRightX - labelRightX);
 
+        const hasFragmentCredit =
+          rowIdx === 2 &&
+          Boolean(item.quartzFromFragments && item.quartzFromFragments > 0) &&
+          delta < 0;
         const deltaStr = isChanged
-          ? delta < 0
-            ? `(-${fmt(Math.abs(delta))})`
-            : `(+${fmt(delta)})`
+          ? hasFragmentCredit
+            ? `(-${fmt(Math.abs(delta))}, +${fmt(item.quartzFromFragments!)} SQ)`
+            : delta < 0
+              ? `(-${fmt(Math.abs(delta))})`
+              : `(+${fmt(delta)})`
           : "";
         const hasRange = lr.before !== undefined && lr.after !== undefined;
         const afterStr = hasRange ? fmt(lr.after!) : "";
@@ -1065,10 +1111,36 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
         if (isChanged) {
           ctx.font = `600 ${deltaFontSize}px ${fontFamily}`;
-          ctx.fillStyle = delta < 0 ? palette.shortfall : palette.positive;
-          const deltaW = ctx.measureText(deltaStr).width;
-          ctx.fillText(deltaStr, rightCursor - deltaW, cy);
-          rightCursor -= deltaW + 6;
+          if (hasFragmentCredit) {
+            const closePart = ")";
+            const creditPart = `+${fmt(item.quartzFromFragments!)} SQ`;
+            const sepPart = ", ";
+            const spendPart = `(-${fmt(Math.abs(delta))}`;
+            const closeW = ctx.measureText(closePart).width;
+            const creditW = ctx.measureText(creditPart).width;
+            const sepW = ctx.measureText(sepPart).width;
+            const spendW = ctx.measureText(spendPart).width;
+            const totalW = spendW + sepW + creditW + closeW;
+
+            let segX = rightCursor - totalW;
+            ctx.fillStyle = palette.shortfall;
+            ctx.fillText(spendPart, segX, cy);
+            segX += spendW;
+            ctx.fillStyle = palette.secondaryText;
+            ctx.fillText(sepPart, segX, cy);
+            segX += sepW;
+            ctx.fillStyle = palette.positive;
+            ctx.fillText(creditPart, segX, cy);
+            segX += creditW;
+            ctx.fillStyle = palette.secondaryText;
+            ctx.fillText(closePart, segX, cy);
+            rightCursor -= totalW + 6;
+          } else {
+            ctx.fillStyle = delta < 0 ? palette.shortfall : palette.positive;
+            const deltaW = ctx.measureText(deltaStr).width;
+            ctx.fillText(deltaStr, rightCursor - deltaW, cy);
+            rightCursor -= deltaW + 6;
+          }
         }
 
         if (hasRange) {
@@ -1185,10 +1257,11 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         const item = wishlist[idx];
         if (!item) continue;
 
-        const x = padX + c * (wishlistCardW + wishlistGap);
+        const cardW = wishlistCardWidthForIndex(idx);
+        const x = padX + c * (wishlistHalfW + wishlistGap);
         const midY = wlY + rowH / 2;
 
-        drawSurface(ctx, palette, x, wlY, wishlistCardW, rowH, 4);
+        drawSurface(ctx, palette, x, wlY, cardW, rowH, 4);
 
         // Priority Tag (border-radius: 2px, vector star + label)
         const isMustPull = item.tier === "MUST_PULL";
@@ -1219,7 +1292,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         ctx.font = `400 12px ${fontFamily}`;
         ctx.fillStyle = palette.secondaryText;
         ctx.textAlign = "right";
-        ctx.fillText(dateStr, x + wishlistCardW - 12, midY);
+        ctx.fillText(dateStr, x + cardW - 12, midY);
 
         // Campaign Title (13px primary text, up to 2 lines)
         const titleLines = wishlistLinesByItem[idx] ?? [item.name];
