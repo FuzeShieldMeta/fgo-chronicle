@@ -11,7 +11,14 @@ import {
 describe("shared methodology content", () => {
   it("renders identical content in the page and sidebar", () => {
     const content = renderToStaticMarkup(<MethodologyContent />);
-    expect(renderToStaticMarkup(<MethodologyPage />)).toContain(content);
+    const pageHtml = renderToStaticMarkup(<MethodologyPage />);
+    const noteMarker = '<aside class="content-note">';
+    const [beforeNote, afterNote] = content.split(noteMarker);
+    expect(pageHtml).toContain(beforeNote);
+    expect(pageHtml).toContain(`${noteMarker}${afterNote}`);
+    expect(pageHtml.indexOf("Frequently asked questions")).toBeLessThan(
+      pageHtml.indexOf(noteMarker),
+    );
     const sidebar = renderToStaticMarkup(
       <TimelineMethodologyDetails onClose={() => undefined} />,
     );

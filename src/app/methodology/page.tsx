@@ -33,20 +33,21 @@ export default function MethodologyPage() {
             </div>
           </header>
           <div className="sheet-prose">
-            <MethodologyContent />
-            <section>
-              <h2>Frequently asked questions</h2>
-              <dl>
-                {methodologyFaqItems.map((item) => (
-                  <div key={item.question}>
-                    <dt>
-                      <strong>{item.question}</strong>
-                    </dt>
-                    <dd>{item.answer}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
+            <MethodologyContent>
+              <section>
+                <h2>Frequently asked questions</h2>
+                <dl>
+                  {methodologyFaqItems.map((item) => (
+                    <div key={item.question}>
+                      <dt>
+                        <strong>{item.question}</strong>
+                      </dt>
+                      <dd>{item.answer}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </MethodologyContent>
           </div>
         </article>
       </div>

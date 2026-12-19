@@ -84,14 +84,16 @@ export default function PrivacyPage() {
                   time.
                 </li>
                 <li>
-                  <strong>Google access:</strong> Sign out from Settings →
-                  Account and sync, and revoke FGO Chronicle from your{" "}
+                  <strong>Google access:</strong> Sign out from Settings → Data
+                  and sync → Cloud sync → Manage account, and revoke FGO
+                  Chronicle from your{" "}
                   <a
                     href="https://myaccount.google.com/permissions"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Google Account third-party access settings ↗
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                   .
                 </li>

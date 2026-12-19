@@ -188,7 +188,7 @@ export default async function ServantBannerPage({
                 <p className="sheet-eyebrow">FGO NA Banner Schedule</p>
                 <h1>{data.servant.name}</h1>
                 <div className="sheet-header-sub">
-                  {data.servant.rarity ? (
+                  {data.servant.rarity != null ? (
                     <span
                       className="timeline-rarity-tag"
                       data-rarity={data.servant.rarity}

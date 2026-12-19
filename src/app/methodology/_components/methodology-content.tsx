@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FaqItem } from "~/app/_lib/json-ld";
 
 export const methodologyFaqItems: readonly FaqItem[] = [
@@ -26,8 +27,10 @@ export const methodologyFaqItems: readonly FaqItem[] = [
 
 export function MethodologyContent({
   headingLevel = 2,
+  children,
 }: {
   headingLevel?: 2 | 3;
+  children?: ReactNode;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
@@ -106,17 +109,24 @@ export function MethodologyContent({
         <Heading>Data sources</Heading>
         <ul className="content-source-list">
           <li>
-            <a href="https://atlasacademy.io/" rel="noreferrer">
-              Atlas Academy
+            <a
+              href="https://atlasacademy.io/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Atlas Academy ↗
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>{" "}
             provides game data for events, quests, missions, and Servants.
           </li>
           <li>
             <a
               href="https://fategrandorder.fandom.com/wiki/Fate/Grand_Order_Wikia"
-              rel="noreferrer"
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              Fate/Grand Order Wiki
+              Fate/Grand Order Wiki ↗
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>{" "}
             provides campaign details and rewards missing from the game data.
           </li>
@@ -127,6 +137,8 @@ export function MethodologyContent({
           still need checking.
         </p>
       </section>
+
+      {children}
 
       <aside className="content-note">
         FGO Chronicle is an unofficial fan project. It is not affiliated with
