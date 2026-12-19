@@ -1361,9 +1361,19 @@ function TimelineScheduleContent({
       startingBalances.SUMMON_TICKET,
     ],
   );
-  const pullBudgets = useMemo(() => {
+  const { pullBudgets, pullSnapshots } = useMemo(() => {
     const budgets = new Map<string, PullBudget>();
-    if (!forecastReady) return budgets;
+    const snapshots = new Map<
+      string,
+      PullBudget & {
+        sq: number;
+        tickets: number;
+        fragments: number;
+        fragmentsCounted: boolean;
+      }
+    >();
+    if (!forecastReady)
+      return { pullBudgets: budgets, pullSnapshots: snapshots };
     const balance = {
       ...(playerProfile ?? createDefaultPlayerForecastProfile(calendar.today))
         .snapshot.balances,
@@ -1375,16 +1385,21 @@ function TimelineScheduleContent({
         )?.closingBalance;
         if (closing != null) balance[resource] = closing;
       }
-      budgets.set(
-        day,
-        forecastPullBudget(
-          balance.SAINT_QUARTZ,
-          balance.SUMMON_TICKET,
-          pullFragments ? balance.SAINT_QUARTZ_FRAGMENT : 0,
-        ),
+      const budget = forecastPullBudget(
+        balance.SAINT_QUARTZ,
+        balance.SUMMON_TICKET,
+        pullFragments ? balance.SAINT_QUARTZ_FRAGMENT : 0,
       );
+      budgets.set(day, budget);
+      snapshots.set(day, {
+        ...budget,
+        sq: balance.SAINT_QUARTZ,
+        tickets: balance.SUMMON_TICKET,
+        fragments: balance.SAINT_QUARTZ_FRAGMENT,
+        fragmentsCounted: pullFragments,
+      });
     }
-    return budgets;
+    return { pullBudgets: budgets, pullSnapshots: snapshots };
   }, [
     calendar.today,
     forecastReady,
@@ -1591,6 +1606,26 @@ function TimelineScheduleContent({
       return budget ? pullForecastTemporalLabel(budget, activeNow) : undefined;
     },
     [calendar, pullBudgets],
+  );
+
+  const pullSnapshotForEntry = useCallback(
+    (
+      entry: Pick<
+        TimelineSearchEntry,
+        "startsAt" | "startsAtPrecision" | "format"
+      >,
+    ) => {
+      const starts = calendarDayKey(
+        entry.startsAt,
+        entry.startsAtPrecision,
+        calendar.timeZone,
+      );
+      const activeNow = starts <= calendar.today;
+      const day = activeNow ? calendar.today : starts;
+      const snapshot = pullSnapshots.get(day);
+      return snapshot ? { ...snapshot, activeNow } : undefined;
+    },
+    [calendar, pullSnapshots],
   );
 
   function saveProfile(profile: PlayerForecastProfile) {
@@ -3102,6 +3137,7 @@ function TimelineScheduleContent({
             });
           }}
           pullEstimateForEntry={pullEstimateForEntry}
+          pullSnapshotForEntry={pullSnapshotForEntry}
           searchState={searchState}
           onSearchStateChange={setSearchState}
           searchScrollPosition={searchScrollPosition}

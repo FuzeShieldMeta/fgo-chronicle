@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,7 +15,6 @@ import Link from "next/link";
 import { api } from "~/trpc/react";
 import {
   defaultPaidSqCost,
-  formatPaidBannerCost,
   formatPoolOddsPercent,
   isPaidBannerFormat,
 } from "~/shared/banner-format";
@@ -25,25 +25,247 @@ import {
 import { servantPath } from "~/shared/servant-slug";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
+  normaliseSearchText,
   timelineSearchLimits,
   servantMatchesSearch,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
-import { ServantIdentity, ServantThumbnail } from "./servant-thumbnail";
+import { ServantThumbnail } from "./servant-thumbnail";
 import { ServantShareButton } from "./servant-share-button";
-import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
+import {
+  normaliseWishlistKey,
+  type WishlistItem,
+  type WishlistTier,
+} from "../_lib/wishlist";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
+import { standardSsrOdds, summonPityThreshold } from "../_lib/summon-cost";
+import { resolveAutomaticSummonRate } from "../_lib/summon-rate";
 import { timelineLayout } from "../_lib/timeline-layout-config";
 import {
   scheduleStatusNames as statuses,
+  formatInt,
   formatScheduleDate,
-  formatSearchAvailabilityInfo,
 } from "../_lib/schedule-date";
 import { calendarDayKey } from "../_lib/schedule-layout";
 
 export type TimelineSearchState = { query: string; expanded: string[] };
+
+export type SearchPullSnapshot = {
+  total: number;
+  multis: number;
+  singles: number;
+  sq: number;
+  tickets: number;
+  fragments: number;
+  fragmentsCounted: boolean;
+  activeNow: boolean;
+};
+
+type SearchFormatFilter = "all" | "standard" | "paid";
+
+const MATCHED_SERVANTS_CAP = 3;
+const INLINE_MATCHED_SERVANTS_CAP = 3;
+const GAP_STRIP_MIN_DAYS = 1;
+const URGENT_ENDING_HOURS = 48;
+const MS_PER_HOUR = 60 * 60 * 1000;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+
+function shortTimeZoneLabel(timeZone: string, reference: Date): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(reference);
+    return (
+      parts.find((part) => part.type === "timeZoneName")?.value ?? timeZone
+    );
+  } catch {
+    return timeZone;
+  }
+}
+
+function formatRailParts(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "startsAtPrecision" | "endsAt" | "endsAtPrecision"
+  >,
+  now: Date,
+  timeZone: string,
+) {
+  const effectiveZone =
+    entry.startsAtPrecision === "DATE_ONLY" ? "UTC" : timeZone;
+  const monthDay = new Intl.DateTimeFormat("en-US", {
+    timeZone: effectiveZone,
+    month: "short",
+    day: "numeric",
+  }).format(entry.startsAt);
+  const year = new Intl.DateTimeFormat("en-US", {
+    timeZone: effectiveZone,
+    year: "numeric",
+  }).format(entry.startsAt);
+
+  const nowMs = now.getTime();
+  const startMs = entry.startsAt.getTime();
+  const endMs = entry.endsAt?.getTime() ?? null;
+
+  let relative = "";
+  let urgent = false;
+  let ended = false;
+
+  if (endMs !== null && endMs < nowMs) {
+    relative = "Ended";
+    ended = true;
+  } else if (startMs <= nowMs) {
+    if (endMs !== null) {
+      const remainingMs = endMs - nowMs;
+      if (remainingMs < URGENT_ENDING_HOURS * MS_PER_HOUR) {
+        const hours = Math.floor(remainingMs / MS_PER_HOUR);
+        if (hours >= 1) {
+          relative = `Ends ${hours}h`;
+        } else {
+          const mins = Math.max(1, Math.ceil(remainingMs / (60 * 1000)));
+          relative = `Ends ${mins}m`;
+        }
+        urgent = true;
+      } else {
+        relative = "Live now";
+      }
+    } else {
+      relative = "Live now";
+    }
+  } else {
+    const days = Math.max(1, Math.ceil((startMs - nowMs) / MS_PER_DAY));
+    relative = `In ${days}d`;
+  }
+
+  return { monthDay, year, relative, urgent, ended };
+}
+
+function formatDurationLine(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "startsAtPrecision" | "endsAt" | "endsAtPrecision"
+  >,
+  timeZone: string,
+): string {
+  if (!entry.endsAt) {
+    const zone = entry.startsAtPrecision === "DATE_ONLY" ? "UTC" : timeZone;
+    const startShort = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      month: "short",
+      day: "numeric",
+    }).format(entry.startsAt);
+    return `Starts ${startShort}`;
+  }
+  const days = Math.max(
+    1,
+    Math.round(
+      (entry.endsAt.getTime() - entry.startsAt.getTime()) / MS_PER_DAY,
+    ),
+  );
+  const endZone =
+    (entry.endsAtPrecision ?? "EXACT") === "DATE_ONLY" ? "UTC" : timeZone;
+  const endShort = new Intl.DateTimeFormat("en-US", {
+    timeZone: endZone,
+    month: "short",
+    day: "numeric",
+  }).format(entry.endsAt);
+  return `Runs ${days} ${days === 1 ? "day" : "days"} · Ends ${endShort}`;
+}
+
+function formatFullTimestampRange(
+  entry: Pick<
+    TimelineSearchEntry,
+    "startsAt" | "startsAtPrecision" | "endsAt" | "endsAtPrecision"
+  >,
+  timeZone: string,
+): string {
+  const start = formatScheduleDate(
+    entry.startsAt,
+    entry.startsAtPrecision,
+    timeZone,
+  );
+  if (!entry.endsAt) return start;
+  const end = formatScheduleDate(
+    entry.endsAt,
+    entry.endsAtPrecision ?? "EXACT",
+    timeZone,
+  );
+  return `${start} – ${end}`;
+}
+
+function currencyBreakdownParts(
+  snapshot: SearchPullSnapshot,
+): { text: string; negative?: boolean }[] {
+  const breakdown = snapshot.singles
+    ? `${snapshot.multis}m+${snapshot.singles}s`
+    : `${snapshot.multis}m`;
+  const parts: { text: string; negative?: boolean }[] = [
+    { text: breakdown },
+    {
+      text: `${formatInt(snapshot.sq)} SQ`,
+      negative: snapshot.sq < 0,
+    },
+    {
+      text: `${formatInt(snapshot.tickets)} ${Math.abs(snapshot.tickets) === 1 ? "Ticket" : "Tickets"}`,
+      negative: snapshot.tickets < 0,
+    },
+  ];
+  if (snapshot.fragments !== 0) {
+    parts.push({
+      text: `${formatInt(snapshot.fragments)} ${Math.abs(snapshot.fragments) === 1 ? "Fragment" : "Fragments"}${snapshot.fragmentsCounted ? "" : " (not counted)"}`,
+      negative: snapshot.fragments < 0,
+    });
+  }
+  return parts;
+}
+
+function formatCurrencyBreakdown(snapshot: SearchPullSnapshot): string {
+  return currencyBreakdownParts(snapshot)
+    .map((part) => part.text)
+    .join(" · ");
+}
+
+function formatPityLabel(pulls: number): string {
+  const count = Math.floor(pulls / summonPityThreshold);
+  return count >= 2 ? `Pity ×${count} ready` : "Pity ready";
+}
+
+function formatServantPaidPoolNote(
+  entry: TimelineSearchEntry,
+  servantId: number,
+): string | null {
+  if (!isPaidBannerFormat(entry.format) || !entry.paidPools?.length)
+    return null;
+  const matchedPool = entry.paidPools.find((pool) =>
+    pool.servantIds.includes(servantId),
+  );
+  if (!matchedPool) return null;
+  if (entry.format === "DESTINY_ORDER") {
+    const k = entry.paidPools.length;
+    return k > 0
+      ? `${matchedPool.label} slot (1 in ${k} · ${formatPoolOddsPercent(k)})`
+      : `${matchedPool.label} slot`;
+  }
+  const n = matchedPool.servantIds.length;
+  return `${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
+}
+
+function formatDisambiguatedServantName(servant: {
+  name: string;
+  className?: string | null;
+}): string {
+  const classLabel = normaliseServantClassName(servant.className);
+  if (!classLabel) return servant.name;
+  if (
+    normaliseSearchText(servant.name).includes(normaliseSearchText(classLabel))
+  ) {
+    return servant.name;
+  }
+  return `${servant.name} (${classLabel})`;
+}
 
 function SearchServants({
   servants,
@@ -52,23 +274,43 @@ function SearchServants({
   servants: TimelineSearchEntry["servants"];
   matching?: boolean;
 }) {
+  const avatarSize = matching ? 64 : 40;
   return (
     <span className="timeline-search-servants">
-      {servants.map((servant) => (
-        <span
-          key={servant.id}
-          className="timeline-search-servant"
-          data-matching={matching ? "true" : undefined}
-        >
-          <ServantIdentity
-            name={servant.name}
-            className={servant.className}
-            thumbnailUrl={servant.thumbnailUrl}
-            size={timelineLayout.servantSearchThumbnailSize}
-            highlighted={matching}
-          />
-        </span>
-      ))}
+      {servants.map((servant) => {
+        const classLabel = normaliseServantClassName(servant.className);
+        return (
+          <span
+            key={servant.id}
+            className="timeline-search-servant"
+            data-matching={matching ? "true" : undefined}
+          >
+            <Link
+              href={servantPath(servant.id, servant.name)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="timeline-search-servant-link"
+              data-other={matching ? undefined : "true"}
+            >
+              <ServantThumbnail
+                url={servant.thumbnailUrl}
+                name={servant.name}
+                size={avatarSize}
+                responsive={matching}
+              />
+              <span className="timeline-search-servant-body">
+                <strong className="timeline-search-servant-name">
+                  {servant.name}
+                </strong>
+                <span className="timeline-search-servant-class">
+                  {servant.rarity ? `${servant.rarity}★ ` : ""}
+                  {classLabel}
+                </span>
+              </span>
+            </Link>
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -87,7 +329,7 @@ function computeRerunLabel(
     if (candidate.key === entry.key) continue;
     if (isPaidBannerFormat(candidate.format)) continue;
     const candidateMs = candidate.startsAt.getTime();
-    if (candidateMs <= entryStartMs + 24 * 60 * 60 * 1000) continue;
+    if (candidateMs <= entryStartMs + MS_PER_DAY) continue;
     if (!candidate.servants.some((s) => s.id === primaryServantId)) continue;
     if (earliestNextMs === null || candidateMs < earliestNextMs) {
       earliestNextMs = candidateMs;
@@ -96,19 +338,27 @@ function computeRerunLabel(
   if (earliestNextMs === null) {
     return hasMore ? null : "No known rerun in 2y";
   }
-  const months = Math.max(
+  const diffDays = Math.max(
     1,
-    Math.round((earliestNextMs - entryStartMs) / (30 * 24 * 60 * 60 * 1000)),
+    Math.round((earliestNextMs - entryStartMs) / MS_PER_DAY),
   );
-  return `Next rerun: ~${months} mo`;
+  if (diffDays <= 13) {
+    return `Next rerun in ${diffDays}d`;
+  }
+  if (diffDays <= 27) {
+    const weeks = Math.max(2, Math.floor(diffDays / 7));
+    return `Next rerun in ${weeks}w`;
+  }
+  const months = Math.max(1, Math.round(diffDays / 30));
+  return `Next rerun ~${months} mo`;
 }
 
 type MatchedServantSummary = {
   servant: TimelineSearchEntry["servants"][number];
   count: number;
   firstIndex: number;
-  nextFreeSqBanner: TimelineSearchEntry | null;
-  hasPaidBanner: boolean;
+  nextStandardBanner: TimelineSearchEntry | null;
+  nextPaidBanner: TimelineSearchEntry | null;
 };
 
 function collectMatchedServants(
@@ -140,12 +390,11 @@ function collectMatchedServants(
           servant,
           count: 0,
           firstIndex: order++,
-          nextFreeSqBanner: null,
-          hasPaidBanner: false,
+          nextStandardBanner: null,
+          nextPaidBanner: null,
         };
         byId.set(servant.id, existing);
       } else {
-        // Fill in optional metadata if an earlier hit omitted it.
         if (existing.servant.rarity == null && servant.rarity != null) {
           existing.servant = { ...existing.servant, rarity: servant.rarity };
         }
@@ -162,32 +411,55 @@ function collectMatchedServants(
       existing.count += 1;
       if (isBanner && !ended) {
         if (isPaid) {
-          existing.hasPaidBanner = true;
+          if (
+            !existing.nextPaidBanner ||
+            entry.startsAt.getTime() <
+              existing.nextPaidBanner.startsAt.getTime()
+          ) {
+            existing.nextPaidBanner = entry;
+          }
         } else if (
-          !existing.nextFreeSqBanner ||
+          !existing.nextStandardBanner ||
           entry.startsAt.getTime() <
-            existing.nextFreeSqBanner.startsAt.getTime()
+            existing.nextStandardBanner.startsAt.getTime()
         ) {
-          existing.nextFreeSqBanner = entry;
+          existing.nextStandardBanner = entry;
         }
       }
     }
   }
 
-  return [...byId.values()].sort(
-    (a, b) => b.count - a.count || a.firstIndex - b.firstIndex,
-  );
+  return [...byId.values()].sort((a, b) => {
+    const aTime =
+      a.nextStandardBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
+    const bTime =
+      b.nextStandardBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
+    if (aTime !== bTime) return aTime - bTime;
+    const aRarity = a.servant.rarity ?? 0;
+    const bRarity = b.servant.rarity ?? 0;
+    if (aRarity !== bRarity) return bRarity - aRarity;
+    return a.servant.name.localeCompare(b.servant.name);
+  });
 }
 
-function MatchedServantCards({
+function MatchedServantSummaryBox({
   servants,
   now,
   timeZone,
+  focusedServantId,
+  onToggleFocusServant,
 }: {
   servants: readonly MatchedServantSummary[];
   now: Date;
   timeZone: string;
+  focusedServantId: number | null;
+  onToggleFocusServant: (servantId: number) => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? servants : servants.slice(0, MATCHED_SERVANTS_CAP);
+  const hasOverflow = servants.length > MATCHED_SERVANTS_CAP;
+  const showFilterButton = servants.length > 1;
+
   return (
     <section
       className="timeline-matched-servants"
@@ -195,81 +467,264 @@ function MatchedServantCards({
         servants.length === 1 ? "Matched servant" : "Matched servants"
       }
     >
-      {servants.map(({ servant, nextFreeSqBanner, hasPaidBanner }) => {
-        const classLabel = normaliseServantClassName(servant.className);
-        const atlasUrl = servantAtlasUrl({
-          id: servant.id,
-          atlasNaAvailable: servant.atlasNaAvailable,
-        });
-        const availability = nextFreeSqBanner
-          ? formatSearchAvailabilityInfo(nextFreeSqBanner, now, timeZone)
-          : null;
-        return (
-          <div key={servant.id} className="timeline-matched-servant-card">
-            <div className="timeline-matched-servant-top">
+      <div className="timeline-search-section-label">
+        <span>MATCHED SERVANTS ({servants.length})</span>
+      </div>
+      <div className="timeline-matched-servants-box">
+        {visible.map(({ servant, nextStandardBanner, nextPaidBanner }) => {
+          const classLabel = normaliseServantClassName(servant.className);
+          const disambiguatedName = formatDisambiguatedServantName(servant);
+          const atlasUrl = servantAtlasUrl({
+            id: servant.id,
+            atlasNaAvailable: servant.atlasNaAvailable,
+          });
+          const nowMs = now.getTime();
+          const nextStandardDate = nextStandardBanner
+            ? new Intl.DateTimeFormat("en-US", {
+                timeZone:
+                  nextStandardBanner.startsAtPrecision === "DATE_ONLY"
+                    ? "UTC"
+                    : timeZone,
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              }).format(nextStandardBanner.startsAt)
+            : null;
+          const nextStandardDays = nextStandardBanner
+            ? Math.max(
+                0,
+                Math.ceil(
+                  (nextStandardBanner.startsAt.getTime() - nowMs) / MS_PER_DAY,
+                ),
+              )
+            : null;
+          const earlierPaidDays =
+            nextStandardBanner &&
+            nextPaidBanner &&
+            nextPaidBanner.startsAt.getTime() <
+              nextStandardBanner.startsAt.getTime()
+              ? Math.max(
+                  0,
+                  Math.ceil(
+                    (nextPaidBanner.startsAt.getTime() - nowMs) / MS_PER_DAY,
+                  ),
+                )
+              : null;
+          const earlierPaidLabel =
+            nextPaidBanner?.format === "DESTINY_ORDER"
+              ? "Destiny Order"
+              : "Lucky Bag";
+
+          return (
+            <div key={servant.id} className="timeline-matched-servant-row">
               <ServantThumbnail
                 url={servant.thumbnailUrl}
                 name={servant.name}
-                size={48}
+                size={78}
+                responsive
               />
               <div className="timeline-matched-servant-info">
                 <div className="timeline-matched-servant-title-row">
                   <strong className="timeline-matched-servant-name">
                     {servant.name}
                   </strong>
-                  <span className="sheet-pill">
+                  <span className="timeline-matched-servant-class">
                     {servant.rarity ? `${servant.rarity}★ ` : ""}
                     {classLabel}
                   </span>
                 </div>
                 <p className="timeline-matched-servant-meta">
-                  {nextFreeSqBanner && availability ? (
+                  {nextStandardBanner && nextStandardDate ? (
                     <>
-                      Next banner:{" "}
-                      {formatScheduleDate(
-                        nextFreeSqBanner.startsAt,
-                        nextFreeSqBanner.startsAtPrecision,
-                        timeZone,
-                      )}{" "}
-                      · {availability.label}
+                      Next pickup: {nextStandardDate}
+                      {nextStandardDays === 0
+                        ? " (Live)"
+                        : ` (${nextStandardDays}d)`}
+                      {earlierPaidDays !== null ? (
+                        <span className="timeline-search-gold-note">
+                          {" "}
+                          · + {earlierPaidLabel}
+                          {earlierPaidDays === 0
+                            ? " now"
+                            : ` in ${earlierPaidDays}d`}
+                        </span>
+                      ) : null}
                     </>
-                  ) : hasPaidBanner ? (
-                    "Paid SQ only in next 2y"
+                  ) : nextPaidBanner ? (
+                    "Next pickup: Paid SQ only in next 2y"
                   ) : (
                     "No upcoming banners in next 2y"
                   )}
                 </p>
+                <div className="timeline-matched-servant-links">
+                  {showFilterButton ? (
+                    <button
+                      type="button"
+                      className="timeline-matched-servant-btn timeline-matched-servant-btn-filter"
+                      aria-pressed={focusedServantId === servant.id}
+                      aria-label={
+                        focusedServantId === servant.id
+                          ? `Clear banner filter for ${disambiguatedName}`
+                          : `Filter banners to ${disambiguatedName}`
+                      }
+                      onClick={() => onToggleFocusServant(servant.id)}
+                    >
+                      {focusedServantId === servant.id
+                        ? "Filtered ✓"
+                        : "Filter"}
+                    </button>
+                  ) : null}
+                  <Link
+                    className="timeline-matched-servant-btn timeline-matched-servant-btn-primary"
+                    href={servantPath(servant.id, servant.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${disambiguatedName} profile (opens in a new tab)`}
+                  >
+                    Profile →
+                  </Link>
+                  <ServantShareButton
+                    servantId={servant.id}
+                    servantName={servant.name}
+                    displayName={disambiguatedName}
+                    variant="pill"
+                    label="Share"
+                    className="timeline-matched-servant-btn"
+                  />
+                  <a
+                    className="timeline-matched-servant-btn"
+                    href={atlasUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${disambiguatedName} - Atlas Academy Servant Page (opens in a new tab)`}
+                  >
+                    Atlas ↗
+                  </a>
+                </div>
               </div>
             </div>
-            <div className="timeline-matched-servant-actions">
-              <Link
-                className="timeline-matched-servant-action"
-                href={servantPath(servant.id, servant.name)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open banners ↗
-              </Link>
-              <ServantShareButton
-                servantId={servant.id}
-                servantName={servant.name}
-                variant="pill"
-                label="Share"
-              />
-              <a
-                className="timeline-matched-servant-action"
-                href={atlasUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
-              >
-                Atlas ↗
-              </a>
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+        {hasOverflow ? (
+          <button
+            type="button"
+            className="timeline-matched-servants-toggle"
+            onClick={() => setShowAll((prev) => !prev)}
+          >
+            {showAll ? "Show fewer" : `Show all ${servants.length} servants`}
+          </button>
+        ) : null}
+      </div>
     </section>
+  );
+}
+
+function SaveTierMenu({
+  entryName,
+  tier,
+  onSelectTier,
+}: {
+  entryName: string;
+  tier: WishlistTier | null;
+  onSelectTier: (tier: WishlistTier | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleOutside(event: MouseEvent | KeyboardEvent) {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+        }
+        return;
+      }
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleOutside);
+    };
+  }, [open]);
+
+  const label =
+    tier === "MUST_PULL"
+      ? "★ Must pull"
+      : tier === "MAYBE"
+        ? "◇ Maybe"
+        : "☆ Save";
+
+  return (
+    <div className="timeline-search-save-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="timeline-search-save-button"
+        data-tier={tier ?? "none"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={
+          tier
+            ? `Change saved priority for ${entryName} (currently ${tier === "MUST_PULL" ? "Must pull" : "Maybe"})`
+            : `Save ${entryName} to wishlist`
+        }
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        {label}
+      </button>
+      {open ? (
+        <div
+          className="timeline-search-save-popover"
+          role="menu"
+          aria-label={`Save priority for ${entryName}`}
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={tier === "MUST_PULL"}
+            className="timeline-search-save-option"
+            data-option="MUST_PULL"
+            onClick={() => {
+              onSelectTier("MUST_PULL");
+              setOpen(false);
+            }}
+          >
+            ★ Must pull
+          </button>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={tier === "MAYBE"}
+            className="timeline-search-save-option"
+            data-option="MAYBE"
+            onClick={() => {
+              onSelectTier("MAYBE");
+              setOpen(false);
+            }}
+          >
+            ◇ Maybe
+          </button>
+          {tier ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="timeline-search-save-option timeline-search-save-remove"
+              onClick={() => {
+                onSelectTier(null);
+                setOpen(false);
+              }}
+            >
+              Remove
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -286,16 +741,22 @@ export function TimelineSearchResult({
   onSelect,
   onPlan,
   wishlistTier,
+  onSetTier,
   onToggleWishlist,
   pullEstimate,
+  pullSnapshot,
+  planned = false,
   rerunLabel,
   showServantShare = true,
+  ended = false,
 }: {
   entry: TimelineSearchEntry;
   query: string;
   timeZone: string;
   disabled: boolean;
   pullEstimate?: string;
+  pullSnapshot?: SearchPullSnapshot;
+  planned?: boolean;
   rerunLabel?: string | null;
   opening?: boolean;
   failed?: boolean;
@@ -305,9 +766,52 @@ export function TimelineSearchResult({
   onSelect: () => void;
   onPlan?: (servantId?: number) => void;
   wishlistTier?: WishlistTier | null;
+  onSetTier?: (tier: WishlistTier | null) => void;
   onToggleWishlist?: () => void;
   showServantShare?: boolean;
+  ended?: boolean;
 }) {
+  const [showExactDates, setShowExactDates] = useState(false);
+  const [showCurrencyBreakdown, setShowCurrencyBreakdown] = useState(false);
+  const [showMatchingPools, setShowMatchingPools] = useState(false);
+  const [showAllMatching, setShowAllMatching] = useState(false);
+  const pullsWrapRef = useRef<HTMLDivElement>(null);
+  const poolsWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showCurrencyBreakdown && !showMatchingPools) return;
+    function handleDismiss(event: MouseEvent | KeyboardEvent) {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setShowCurrencyBreakdown(false);
+          setShowMatchingPools(false);
+        }
+        return;
+      }
+      if (
+        showCurrencyBreakdown &&
+        pullsWrapRef.current &&
+        !pullsWrapRef.current.contains(event.target as Node)
+      ) {
+        setShowCurrencyBreakdown(false);
+      }
+      if (
+        showMatchingPools &&
+        poolsWrapRef.current &&
+        !poolsWrapRef.current.contains(event.target as Node)
+      ) {
+        setShowMatchingPools(false);
+      }
+    }
+    document.addEventListener("mousedown", handleDismiss);
+    document.addEventListener("keydown", handleDismiss);
+    return () => {
+      document.removeEventListener("mousedown", handleDismiss);
+      document.removeEventListener("keydown", handleDismiss);
+    };
+  }, [showCurrencyBreakdown, showMatchingPools]);
+
   const matching = entry.servants.filter((servant) =>
     servantMatchesSearch(servant, query),
   );
@@ -328,184 +832,481 @@ export function TimelineSearchResult({
       !matchingIds.has(servant.id) &&
       (!matchedPaidPoolServantIds || matchedPaidPoolServantIds.has(servant.id)),
   );
-  const preview = matching.length
+  const visibleMatching = showAllMatching
     ? matching
+    : matching.slice(0, INLINE_MATCHED_SERVANTS_CAP);
+  const hiddenMatchingCount = matching.length - visibleMatching.length;
+  const preview = matching.length
+    ? visibleMatching
     : others.slice(0, timelineLayout.servantSearchPreviewCount);
   const remaining = matching.length ? others : others.slice(preview.length);
   const primaryServantId = matching[0]?.id ?? entry.servants[0]?.id;
-  const availability = formatSearchAvailabilityInfo(entry, now, timeZone);
-  const paidSearchSummary = (() => {
+
+  const rail = formatRailParts(entry, now, timeZone);
+  const isEnded = ended || rail.ended;
+  const isFourStarOnlyMatch =
+    !isPaid &&
+    matching.length > 0 &&
+    matching.every((servant) => servant.rarity === 4);
+  const bannerSrCount = isFourStarOnlyMatch
+    ? Math.max(
+        1,
+        entry.servants.filter((servant) => servant.rarity === 4).length,
+      )
+    : 0;
+  const fourStarRate = isFourStarOnlyMatch
+    ? resolveAutomaticSummonRate({
+        rarity: 4,
+        soloRateUp: bannerSrCount <= 1,
+        sharedCount: bannerSrCount,
+      })
+    : null;
+  const pityTier =
+    !isEnded && !isPaid && pullSnapshot && !fourStarRate
+      ? Math.min(5, Math.floor(pullSnapshot.total / summonPityThreshold))
+      : 0;
+  const isPityReady = pityTier >= 1;
+  const spineState = isEnded ? "ended" : isPaid ? "paid" : "standard";
+
+  const durationLine = formatDurationLine(entry, timeZone);
+  const exactTimestampRange = formatFullTimestampRange(entry, timeZone);
+
+  const paidMeta = (() => {
     if (!isPaid) return null;
     const cost = entry.paidSqCost ?? defaultPaidSqCost(entry.format) ?? 15;
-    const costLabel = formatPaidBannerCost(cost, entry.paidMaxSummons);
+    const costLabel = `${cost} Paid SQ`;
+    const multiRollPrefix =
+      entry.paidMaxSummons && entry.paidMaxSummons > 1
+        ? `Up to ${entry.paidMaxSummons} rolls`
+        : null;
     const pools = entry.paidPools ?? [];
-    const matchedPool =
-      primaryServantId !== undefined
-        ? pools.find((pool) => pool.servantIds.includes(primaryServantId))
-        : undefined;
-    if (entry.format === "DESTINY_ORDER") {
-      const k = pools.length;
-      const odds = k > 0 ? formatPoolOddsPercent(k) : null;
-      if (matchedPool && k > 0) {
-        return `${costLabel} · ${matchedPool.label} slot (1 in ${k} · ${odds})`;
-      }
-      return k > 0
-        ? `${costLabel} · Pick ${k} SSRs (${odds} each)`
-        : `${costLabel} · Destiny Order`;
+    const servantPoolDetails = matching.flatMap((servant) => {
+      const note = formatServantPaidPoolNote(entry, servant.id);
+      return note ? [{ servantName: servant.name, note }] : [];
+    });
+    const uniqueNotes = [
+      ...new Set(servantPoolDetails.map((item) => item.note)),
+    ];
+    if (uniqueNotes.length === 1) {
+      return {
+        costLabel,
+        multiRollPrefix,
+        inlineNote: uniqueNotes[0]!,
+        multiPools: null,
+      };
     }
-    if (matchedPool) {
-      const n = matchedPool.servantIds.length;
-      return `${costLabel} · ${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
+    if (uniqueNotes.length > 1) {
+      return {
+        costLabel,
+        multiRollPrefix,
+        inlineNote: null,
+        multiPools: {
+          count: uniqueNotes.length,
+          details: servantPoolDetails,
+        },
+      };
     }
-    return pools.length > 0
-      ? `${costLabel} · ${pools.length} ${pools.length === 1 ? "pool" : "pools"}`
-      : `${costLabel} · Lucky Bag`;
+    const fallbackNote =
+      entry.format === "DESTINY_ORDER"
+        ? pools.length > 0
+          ? `Pick ${pools.length} SSRs (${formatPoolOddsPercent(pools.length)} each)`
+          : "Destiny Order"
+        : multiRollPrefix
+          ? null
+          : "1 guaranteed SSR";
+    return {
+      costLabel,
+      multiRollPrefix,
+      inlineNote: fallbackNote,
+      multiPools: null,
+    };
   })();
+
+  const handleSaveTier =
+    onSetTier ??
+    (onToggleWishlist
+      ? () => {
+          onToggleWishlist();
+        }
+      : undefined);
+
+  const paidButtonLabel =
+    entry.format === "DESTINY_ORDER"
+      ? "View slots"
+      : paidMeta?.multiPools && paidMeta.multiPools.count > 1
+        ? "View pools"
+        : "View pool";
+
+  const disclosureScope: "pool" | "slot" | "standard" =
+    matchedPaidPools.length > 0
+      ? entry.format === "DESTINY_ORDER"
+        ? "slot"
+        : entry.format === "LUCKY_BAG"
+          ? "pool"
+          : "standard"
+      : "standard";
+  const otherServantsId = `search-others-${(entry.resultKey ?? entry.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+  const hasActions =
+    entry.kind === "BANNER" &&
+    ((showServantShare && matching.length > 0) ||
+      (!isEnded && (Boolean(handleSaveTier) || isPaid || Boolean(onPlan))));
+  const showFooter = hasActions || remaining.length > 0;
+
+  const actionControls = hasActions ? (
+    <div className="timeline-search-card-actions">
+      {showServantShare && matching[0] ? (
+        <ServantShareButton
+          servantId={matching[0].id}
+          servantName={matching[0].name}
+          variant="icon"
+        />
+      ) : null}
+      {!isEnded && entry.kind === "BANNER" && handleSaveTier ? (
+        <SaveTierMenu
+          entryName={entry.name}
+          tier={wishlistTier ?? null}
+          onSelectTier={handleSaveTier}
+        />
+      ) : null}
+      {!isEnded && entry.kind === "BANNER" && isPaid ? (
+        <button
+          type="button"
+          className="timeline-primary-button timeline-search-plan-button"
+          disabled={disabled}
+          onClick={onSelect}
+          aria-label={`${paidButtonLabel} for ${entry.name}`}
+        >
+          {paidButtonLabel}
+        </button>
+      ) : !isEnded && entry.kind === "BANNER" && onPlan ? (
+        <button
+          type="button"
+          className="timeline-primary-button timeline-search-plan-button"
+          data-planned={planned ? "true" : undefined}
+          disabled={disabled}
+          onClick={() => onPlan(primaryServantId)}
+          aria-label={
+            planned
+              ? `Edit summon plan on ${entry.name}`
+              : `Plan summons on ${entry.name}`
+          }
+        >
+          {planned ? "Planned ✓" : "Plan"}
+        </button>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
-    <li className="timeline-search-result-row">
-      <button
-        type="button"
-        className="timeline-search-result"
-        disabled={disabled}
-        data-opening={opening ? "true" : undefined}
-        aria-busy={opening || undefined}
-        onClick={onSelect}
-      >
-        <span className="timeline-search-card-header">
-          <strong className="timeline-search-result-title">
-            {entry.name}
-            {hasJapaneseScheduleTitle(entry.name) ? (
+    <li
+      className="timeline-search-result-row timeline-search-swiss-row"
+      data-spine={spineState}
+      data-kind={entry.kind}
+    >
+      <div className="timeline-search-date-rail" aria-hidden="true">
+        <span className="timeline-search-rail-day">{rail.monthDay}</span>
+        <span className="timeline-search-rail-year">{rail.year}</span>
+        <span
+          className="timeline-search-rail-rel"
+          data-urgent={rail.urgent ? "true" : undefined}
+          data-ended={isEnded ? "true" : undefined}
+        >
+          {rail.relative}
+        </span>
+      </div>
+
+      <div className="timeline-search-spine-col" aria-hidden="true">
+        <span className="timeline-search-spine-dot" data-spine={spineState} />
+      </div>
+
+      <div className="timeline-search-content-col">
+        <button
+          type="button"
+          className="timeline-search-result"
+          disabled={disabled}
+          data-opening={opening ? "true" : undefined}
+          aria-busy={opening || undefined}
+          onClick={onSelect}
+        >
+          <span className="timeline-search-card-header">
+            <strong className="timeline-search-result-title">
+              {entry.name}
+              {hasJapaneseScheduleTitle(entry.name) ? (
+                <>
+                  {" "}
+                  <span className="timeline-jp-title" title="Japanese title">
+                    JP
+                  </span>
+                </>
+              ) : null}
+              <span className="timeline-search-title-arrow" aria-hidden="true">
+                {"\u00A0→"}
+              </span>
+            </strong>
+            <span
+              className="sheet-pill timeline-search-result-status"
+              data-tone={entry.status === "OFFICIAL" ? "positive" : undefined}
+              data-status={entry.status}
+            >
+              {statuses[entry.status]}
+            </span>
+          </span>
+        </button>
+
+        <div className="timeline-search-duration-row">
+          <div className="timeline-search-duration-line">
+            <button
+              type="button"
+              className="timeline-search-disclosure"
+              title={exactTimestampRange}
+              aria-expanded={showExactDates}
+              onClick={() => setShowExactDates((prev) => !prev)}
+            >
+              {durationLine}
+            </button>
+            {rerunLabel && !isPaid ? (
               <>
-                {" "}
-                <span className="timeline-jp-title" title="Japanese title">
-                  JP
+                <span
+                  className="timeline-search-duration-sep"
+                  aria-hidden="true"
+                >
+                  ·
                 </span>
+                <span className="timeline-search-rerun-note">{rerunLabel}</span>
               </>
             ) : null}
-          </strong>
-          <span
-            className="sheet-pill timeline-search-result-status"
-            data-tone={entry.status === "OFFICIAL" ? "positive" : undefined}
-            data-status={entry.status}
+          </div>
+          {showExactDates ? (
+            <p className="timeline-search-disclosure-detail">
+              {exactTimestampRange}
+            </p>
+          ) : null}
+        </div>
+
+        {!isEnded && paidMeta ? (
+          <div
+            className="timeline-search-odds-row"
+            ref={poolsWrapRef}
+            onMouseLeave={() => setShowMatchingPools(false)}
           >
-            {statuses[entry.status]}
-          </span>
-        </span>
-        <span className="timeline-search-result-meta">
-          <strong
-            className="timeline-availability-chip timeline-search-availability"
-            data-state={availability.state}
-          >
-            {availability.label}
-          </strong>
-          {formatScheduleDate(
-            entry.startsAt,
-            entry.startsAtPrecision,
-            timeZone,
-          )}
-          {entry.endsAt
-            ? ` – ${formatScheduleDate(entry.endsAt, entry.endsAtPrecision, timeZone)}`
-            : ""}
-        </span>
-        {paidSearchSummary ? (
-          <span className="timeline-pull-estimate paid-search-summary">
-            <strong>{paidSearchSummary}</strong>
-          </span>
-        ) : pullEstimate ? (
-          <span className="timeline-pull-estimate">
-            <PullEstimateFormatted text={pullEstimate} />
-          </span>
-        ) : null}
-        {preview.length ? (
-          <SearchServants servants={preview} matching={matching.length > 0} />
-        ) : null}
-      </button>
-      {(entry.kind === "BANNER" &&
-        (rerunLabel || onPlan || isPaid || onToggleWishlist)) ||
-      (showServantShare && matching.length > 0) ? (
-        <div className="timeline-search-card-footer">
-          {rerunLabel && !isPaid ? (
-            <span className="timeline-rerun-pill">{rerunLabel}</span>
-          ) : isPaid ? (
-            <span className="sheet-pill" data-tone="warning">
-              Paid SQ
+            <span className="timeline-search-gold-pill">
+              {paidMeta.costLabel}
             </span>
-          ) : (
-            <span />
-          )}
-          <div className="timeline-search-card-actions">
-            {showServantShare && matching[0] ? (
-              <ServantShareButton
-                servantId={matching[0].id}
-                servantName={matching[0].name}
-                variant="icon"
-              />
+            {paidMeta.multiRollPrefix ? (
+              <span className="timeline-search-odds-note">
+                {paidMeta.multiRollPrefix}
+                {paidMeta.inlineNote || paidMeta.multiPools ? " ·" : ""}
+              </span>
             ) : null}
-            {entry.kind === "BANNER" && onToggleWishlist ? (
-              <button
-                type="button"
-                className="timeline-tonal-button timeline-search-plan-button"
-                aria-pressed={Boolean(wishlistTier)}
-                aria-label={
-                  wishlistTier
-                    ? `Remove ${entry.name} from wishlist`
-                    : `Add ${entry.name} to wishlist`
+            {paidMeta.inlineNote ? (
+              <span className="timeline-search-paid-pool-inline">
+                {paidMeta.inlineNote}
+              </span>
+            ) : paidMeta.multiPools ? (
+              <>
+                <button
+                  type="button"
+                  className="timeline-search-disclosure timeline-search-paid-pool-trigger"
+                  aria-expanded={showMatchingPools}
+                  onClick={() => setShowMatchingPools((prev) => !prev)}
+                  onMouseEnter={() => setShowMatchingPools(true)}
+                  onFocus={() => setShowMatchingPools(true)}
+                  onBlur={(event) => {
+                    if (!poolsWrapRef.current?.contains(event.relatedTarget)) {
+                      setShowMatchingPools(false);
+                    }
+                  }}
+                >
+                  {paidMeta.multiPools.count} matching pools
+                </button>
+                {showMatchingPools ? (
+                  <span
+                    className="timeline-search-pulls-breakdown"
+                    role="status"
+                  >
+                    {paidMeta.multiPools.details
+                      .map((item) => `${item.servantName}: ${item.note}`)
+                      .join(" · ")}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : !isEnded && pullSnapshot ? (
+          <div
+            className="timeline-search-odds-row"
+            ref={pullsWrapRef}
+            onMouseLeave={() => setShowCurrencyBreakdown(false)}
+          >
+            <button
+              type="button"
+              className="timeline-search-disclosure timeline-search-pulls-trigger"
+              aria-expanded={showCurrencyBreakdown}
+              onClick={() => setShowCurrencyBreakdown((prev) => !prev)}
+              onMouseEnter={() => setShowCurrencyBreakdown(true)}
+              onFocus={() => setShowCurrencyBreakdown(true)}
+              onBlur={(event) => {
+                if (!pullsWrapRef.current?.contains(event.relatedTarget)) {
+                  setShowCurrencyBreakdown(false);
                 }
-                onClick={onToggleWishlist}
+              }}
+            >
+              <strong>
+                {formatInt(pullSnapshot.total)}{" "}
+                {pullSnapshot.total === 1 ? "pull" : "pulls"}
+              </strong>
+            </button>
+            <span className="timeline-search-odds-sep" aria-hidden="true">
+              ·
+            </span>
+            {fourStarRate ? (
+              <span className="timeline-search-odds-inline">
+                ~
+                {Math.min(
+                  99,
+                  Math.round(
+                    standardSsrOdds(
+                      pullSnapshot.total,
+                      fourStarRate.rate,
+                      Number.POSITIVE_INFINITY,
+                    ) * 100,
+                  ),
+                )}
+                % NP1 SR
+              </span>
+            ) : isPityReady ? (
+              <span
+                className="timeline-search-pity-inline"
+                data-pity-tier={pityTier}
               >
-                {wishlistTier ? "★ Wishlisted" : "☆ Wishlist"}
-              </button>
+                {formatPityLabel(pullSnapshot.total)}
+                {isFourStarOnlyMatch ? " (banner 5★)" : ""}
+              </span>
+            ) : (
+              <span className="timeline-search-odds-inline">
+                ~{Math.round(standardSsrOdds(pullSnapshot.total) * 100)}% NP1
+                SSR{isFourStarOnlyMatch ? " (banner 5★)" : ""}
+              </span>
+            )}
+            {showCurrencyBreakdown ? (
+              <span
+                className="timeline-search-pulls-breakdown"
+                role="status"
+                aria-label={formatCurrencyBreakdown(pullSnapshot)}
+              >
+                {currencyBreakdownParts(pullSnapshot).map((part, i) => (
+                  <Fragment key={part.text}>
+                    {i > 0 ? (
+                      <span
+                        className="timeline-search-popover-sep"
+                        aria-hidden="true"
+                      >
+                        {" · "}
+                      </span>
+                    ) : null}
+                    <span
+                      className={
+                        part.negative
+                          ? "timeline-search-negative-currency"
+                          : undefined
+                      }
+                    >
+                      {part.text}
+                    </span>
+                  </Fragment>
+                ))}
+              </span>
             ) : null}
-            {entry.kind === "BANNER" && isPaid ? (
+          </div>
+        ) : !isEnded && pullEstimate ? (
+          <div className="timeline-search-odds-row">
+            <span className="timeline-pull-estimate">
+              <PullEstimateFormatted text={pullEstimate} />
+            </span>
+          </div>
+        ) : null}
+
+        {preview.length ? (
+          <div className="timeline-search-servants-block">
+            <SearchServants servants={preview} matching={matching.length > 0} />
+            {hiddenMatchingCount > 0 ? (
               <button
                 type="button"
-                className="timeline-tonal-button timeline-search-plan-button"
-                disabled={disabled}
-                onClick={onSelect}
-                aria-label={`View ${entry.format === "DESTINY_ORDER" ? "slots" : "pool"} for ${entry.name}`}
+                className="timeline-search-more-matching"
+                onClick={() => setShowAllMatching(true)}
               >
-                {entry.format === "DESTINY_ORDER" ? "View slots" : "View pool"}
+                + {hiddenMatchingCount} more matching{" "}
+                {hiddenMatchingCount === 1 ? "servant" : "servants"}
               </button>
-            ) : entry.kind === "BANNER" && onPlan ? (
+            ) : showAllMatching &&
+              matching.length > INLINE_MATCHED_SERVANTS_CAP ? (
               <button
                 type="button"
-                className="timeline-primary-button timeline-search-plan-button"
-                disabled={disabled}
-                onClick={() => onPlan(primaryServantId)}
-                aria-label={`Plan summons on ${entry.name}`}
+                className="timeline-search-more-matching"
+                onClick={() => setShowAllMatching(false)}
               >
-                Plan
+                Show fewer matching servants
               </button>
             ) : null}
           </div>
-        </div>
-      ) : null}
-      {opening ? (
-        <p className="timeline-search-row-message" role="status">
-          Opening {entry.kind === "BANNER" ? "campaign" : "event"}…
-        </p>
-      ) : null}
-      {failed ? (
-        <p className="timeline-search-row-message" role="alert">
-          Could not open this result. Select it again to retry.
-        </p>
-      ) : null}
-      {remaining.length ? (
-        <details
-          className="timeline-search-other-servants"
-          open={expanded}
-          onToggle={(event) => {
-            if (event.currentTarget.open !== expanded)
-              onExpandedChange(event.currentTarget.open);
-          }}
-        >
-          <summary>
-            {expanded ? "Hide" : "Show"} {remaining.length} other{" "}
-            {remaining.length === 1 ? "servant" : "servants"}
-          </summary>
-          {expanded ? <SearchServants servants={remaining} /> : null}
-        </details>
-      ) : null}
+        ) : null}
+
+        {showFooter ? (
+          <div className="timeline-search-card-footer">
+            {remaining.length > 0 ? (
+              <button
+                type="button"
+                className="timeline-search-other-toggle"
+                aria-expanded={expanded}
+                aria-controls={otherServantsId}
+                onClick={() => onExpandedChange(!expanded)}
+              >
+                <span
+                  className="timeline-search-other-chevron"
+                  aria-hidden="true"
+                >
+                  {expanded ? "▾" : "▸"}
+                </span>
+                <span className="timeline-search-toggle-full">
+                  {expanded ? "Hide" : "Show"} {remaining.length}{" "}
+                  {disclosureScope === "pool"
+                    ? remaining.length === 1
+                      ? "other in pool"
+                      : "others in pool"
+                    : disclosureScope === "slot"
+                      ? remaining.length === 1
+                        ? "other in slot"
+                        : "others in slot"
+                      : `other ${remaining.length === 1 ? "servant" : "servants"}`}
+                </span>
+                <span className="timeline-search-toggle-short">
+                  {expanded
+                    ? "Hide"
+                    : `+${remaining.length} ${disclosureScope === "pool" ? "in pool" : disclosureScope === "slot" ? "in slot" : remaining.length === 1 ? "other" : "others"}`}
+                </span>
+              </button>
+            ) : null}
+            {actionControls}
+          </div>
+        ) : null}
+
+        {opening ? (
+          <p className="timeline-search-row-message" role="status">
+            Opening {entry.kind === "BANNER" ? "campaign" : "event"}…
+          </p>
+        ) : null}
+        {failed ? (
+          <p className="timeline-search-row-message" role="alert">
+            Could not open this result. Select it again to retry.
+          </p>
+        ) : null}
+        {remaining.length > 0 && expanded ? (
+          <div id={otherServantsId} className="timeline-search-other-servants">
+            <SearchServants servants={remaining} />
+          </div>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -523,6 +1324,8 @@ export function TimelineSearchDetails({
   onStateChange,
   scrollPosition,
   pullEstimateForEntry,
+  pullSnapshotForEntry,
+  plannedBannerKeys,
 }: {
   scheduleStartDay: string;
   timeZone: string;
@@ -539,12 +1342,23 @@ export function TimelineSearchDetails({
   onStateChange: Dispatch<SetStateAction<TimelineSearchState>>;
   scrollPosition: RefObject<number>;
   pullEstimateForEntry?: (entry: TimelineSearchEntry) => string | undefined;
+  pullSnapshotForEntry?: (
+    entry: TimelineSearchEntry,
+  ) => SearchPullSnapshot | undefined;
+  plannedBannerKeys?: ReadonlySet<string>;
 }) {
   const query = state.query;
   const [debounced, setDebounced] = useState(query.trim());
   const [selecting, setSelecting] = useState<string | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [formatFilter, setFormatFilter] = useState<SearchFormatFilter>("all");
+  const [focusedServantId, setFocusedServantId] = useState<number | null>(null);
+  const [visibleBannerLimit, setVisibleBannerLimit] = useState<number>(
+    timelineSearchLimits.initialVisibleResults,
+  );
+  const [isScrolled, setIsScrolled] = useState(false);
   const [now, setNow] = useState(() => new Date());
+
   useEffect(() => {
     const timer = window.setInterval(
       () => setNow(new Date()),
@@ -552,11 +1366,12 @@ export function TimelineSearchDetails({
     );
     return () => window.clearInterval(timer);
   }, []);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const restoredScroll = useRef(false);
+
   useEffect(() => {
-    // Run after the shared details layer focuses its close button.
     let secondFrame = 0;
     const frame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() =>
@@ -568,6 +1383,7 @@ export function TimelineSearchDetails({
       cancelAnimationFrame(secondFrame);
     };
   }, []);
+
   useEffect(() => {
     const timer = window.setTimeout(
       () => setDebounced(query.trim()),
@@ -575,6 +1391,7 @@ export function TimelineSearchDetails({
     );
     return () => window.clearTimeout(timer);
   }, [query]);
+
   const enabled =
     debounced.length >= timelineSearchLimits.minimumQueryCharacters;
   const search = api.timeline.search.useQuery(
@@ -582,6 +1399,7 @@ export function TimelineSearchDetails({
     { enabled, refetchOnWindowFocus: false },
   );
   const current = query.trim() === debounced;
+
   const matchedServants = useMemo(() => {
     if (!enabled || !current || !search.data?.results.length) return [];
     return collectMatchedServants(
@@ -591,17 +1409,43 @@ export function TimelineSearchDetails({
       timeZone,
     );
   }, [current, debounced, enabled, scheduleStartDay, search.data, timeZone]);
-  const showMatchedServantCard =
-    matchedServants.length >= 1 && matchedServants.length <= 3;
+
   const wishlistByKey = useMemo(
-    () => new Map((wishlist ?? []).map((item) => [item.key, item.tier])),
+    () =>
+      new Map(
+        (wishlist ?? []).map((item) => [
+          normaliseWishlistKey(item.key),
+          item.tier,
+        ]),
+      ),
     [wishlist],
   );
+
   useLayoutEffect(() => {
     if (restoredScroll.current || !current || (enabled && !search.data)) return;
-    if (panelRef.current) panelRef.current.scrollTop = scrollPosition.current;
+    if (panelRef.current) {
+      panelRef.current.scrollTop = scrollPosition.current;
+      setIsScrolled(scrollPosition.current > 0);
+    }
     restoredScroll.current = true;
   }, [current, enabled, search.data, scrollPosition]);
+
+  useEffect(() => {
+    setFocusedServantId(null);
+    setVisibleBannerLimit(timelineSearchLimits.initialVisibleResults);
+  }, [debounced]);
+
+  function clearQuery() {
+    scrollPosition.current = 0;
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+    setIsScrolled(false);
+    setSelectionError(null);
+    setFocusedServantId(null);
+    setVisibleBannerLimit(timelineSearchLimits.initialVisibleResults);
+    onStateChange({ query: "", expanded: [] });
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
   async function select(entry: TimelineSearchEntry) {
     if (selecting) return;
     const resultKey = entry.resultKey ?? entry.key;
@@ -615,6 +1459,7 @@ export function TimelineSearchDetails({
       setSelecting(null);
     }
   }
+
   async function plan(entry: TimelineSearchEntry, servantId?: number) {
     if (!onPlan || selecting) return;
     const resultKey = entry.resultKey ?? entry.key;
@@ -628,12 +1473,109 @@ export function TimelineSearchDetails({
       setSelecting(null);
     }
   }
+
+  const tzLabel = useMemo(
+    () => shortTimeZoneLabel(timeZone, now),
+    [now, timeZone],
+  );
+
+  const isEntryEnded = (entry: TimelineSearchEntry) =>
+    Boolean(
+      entry.endsAt &&
+      calendarDayKey(
+        entry.endsAt,
+        entry.endsAtPrecision ?? "DATE_ONLY",
+        timeZone,
+      ) < scheduleStartDay,
+    );
+
+  const allBanners = useMemo(
+    () =>
+      enabled && current && search.data
+        ? search.data.results.filter((entry) => entry.kind === "BANNER")
+        : [],
+    [current, enabled, search.data],
+  );
+  const allEvents = useMemo(
+    () =>
+      enabled && current && search.data
+        ? search.data.results.filter((entry) => entry.kind === "EVENT")
+        : [],
+    [current, enabled, search.data],
+  );
+
+  const focusedServant = useMemo(
+    () =>
+      focusedServantId !== null
+        ? (matchedServants.find((item) => item.servant.id === focusedServantId)
+            ?.servant ?? null)
+        : null,
+    [focusedServantId, matchedServants],
+  );
+  const focusedServantLabel = focusedServant
+    ? formatDisambiguatedServantName(focusedServant)
+    : null;
+
+  const visibleBanners = useMemo(
+    () =>
+      allBanners.filter((entry) => {
+        if (
+          focusedServant &&
+          !entry.servants.some((servant) => servant.id === focusedServant.id)
+        ) {
+          return false;
+        }
+        const isPaid = isPaidBannerFormat(entry.format);
+        if (formatFilter === "standard") return !isPaid;
+        if (formatFilter === "paid") return isPaid;
+        return true;
+      }),
+    [allBanners, focusedServant, formatFilter],
+  );
+
+  const displayedBanners = useMemo(
+    () => visibleBanners.slice(0, visibleBannerLimit),
+    [visibleBanners, visibleBannerLimit],
+  );
+  const hiddenBannerCount = visibleBanners.length - displayedBanners.length;
+
+  const visibleEvents = useMemo(
+    () => (formatFilter === "paid" || focusedServant ? [] : allEvents),
+    [allEvents, focusedServant, formatFilter],
+  );
+
+  const totalVisibleCount = visibleBanners.length + visibleEvents.length;
+
+  const isTransientStatus =
+    query.trim().length >= timelineSearchLimits.minimumQueryCharacters &&
+    (!current || !enabled || search.isFetching);
+
+  const statusText =
+    query.trim().length < timelineSearchLimits.minimumQueryCharacters
+      ? "Enter at least two characters."
+      : !current || !enabled
+        ? "Searching…"
+        : search.isError
+          ? search.data
+            ? "Showing the last results."
+            : "Search could not load."
+          : search.isFetching
+            ? search.data
+              ? "Updating results…"
+              : "Searching…"
+            : search.data?.results.length
+              ? `${totalVisibleCount} ${totalVisibleCount === 1 ? "result" : "results"}`
+              : "0 results";
+
   return (
     <TimelinePanel
       className="timeline-search-details"
       aria-label="Search timeline"
     >
-      <div className="timeline-search-controls">
+      <div
+        className="timeline-search-controls"
+        data-scrolled={isScrolled ? "true" : undefined}
+      >
         <TimelinePanelHeader
           title="Search"
           headingId="timeline-search-heading"
@@ -644,172 +1586,392 @@ export function TimelineSearchDetails({
           className="timeline-search-field"
           htmlFor="timeline-search-input"
         >
-          <span>Servant, banner or event name</span>
-          <input
-            ref={inputRef}
-            id="timeline-search-input"
-            type="search"
-            value={query}
-            placeholder="Search servants, events, or banners…"
-            maxLength={timelineSearchLimits.maximumQueryCharacters}
-            autoComplete="off"
-            onChange={(event) => {
-              scrollPosition.current = 0;
-              if (panelRef.current) panelRef.current.scrollTop = 0;
-              setSelectionError(null);
-              onStateChange({ query: event.target.value, expanded: [] });
-            }}
-            aria-describedby="timeline-search-status"
-          />
+          <span className="sr-only">Servant, banner or event name</span>
+          <span className="timeline-search-input-wrap">
+            <svg
+              className="timeline-search-input-icon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              ref={inputRef}
+              id="timeline-search-input"
+              type="search"
+              value={query}
+              placeholder="Search servant, banner, or event…"
+              maxLength={timelineSearchLimits.maximumQueryCharacters}
+              autoComplete="off"
+              onChange={(event) => {
+                scrollPosition.current = 0;
+                if (panelRef.current) panelRef.current.scrollTop = 0;
+                setIsScrolled(false);
+                setSelectionError(null);
+                onStateChange({ query: event.target.value, expanded: [] });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  if (query.length > 0) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearQuery();
+                  } else {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onClose();
+                  }
+                }
+              }}
+              aria-describedby="timeline-search-status"
+            />
+            {query.length > 0 ? (
+              <button
+                type="button"
+                className="timeline-search-clear-btn"
+                aria-label="Clear search"
+                onClick={clearQuery}
+              >
+                Clear
+              </button>
+            ) : null}
+          </span>
         </label>
-        <p
-          id="timeline-search-status"
-          className="timeline-search-status"
-          role="status"
-        >
-          {query.trim().length < timelineSearchLimits.minimumQueryCharacters
-            ? "Enter at least two characters."
-            : !current || !enabled
-              ? "Searching…"
-              : search.isError
-                ? search.data
-                  ? "Results could not refresh. Showing the last results."
-                  : "Search could not load. Try again."
-                : search.isFetching
-                  ? search.data
-                    ? "Updating results…"
-                    : "Searching…"
-                  : search.data?.results.length
-                    ? `${search.data.results.length} results${search.data.hasMore ? ". Refine your search to see more." : "."}`
-                    : "No matching banners or events. Try a servant name or a shorter title."}
-        </p>
-        {enabled && current && search.isError ? (
-          <button
-            type="button"
-            className="timeline-tonal-button"
-            onClick={() => void search.refetch()}
+
+        <div className="timeline-search-filter-bar">
+          <div
+            className="timeline-search-filter-chips"
+            role="group"
+            aria-label="Filter search results"
           >
-            Retry search
-          </button>
+            {(
+              [
+                ["all", "All"],
+                ["standard", "Standard"],
+                ["paid", "Paid SQ"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className="timeline-search-chip"
+                aria-pressed={formatFilter === value}
+                onClick={() => {
+                  setFormatFilter(value);
+                  setVisibleBannerLimit(
+                    timelineSearchLimits.initialVisibleResults,
+                  );
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p
+            id="timeline-search-status"
+            className="timeline-search-status"
+            role={isTransientStatus ? undefined : "status"}
+            aria-live={isTransientStatus ? "off" : "polite"}
+          >
+            {statusText}
+          </p>
+        </div>
+
+        {focusedServant && focusedServantLabel ? (
+          <div
+            className="timeline-search-focus-bar"
+            role="status"
+            aria-label={`Showing banners for ${focusedServantLabel}`}
+          >
+            <span className="timeline-search-focus-text">
+              Showing banners for <strong>{focusedServantLabel}</strong>
+            </span>
+            <button
+              type="button"
+              className="timeline-search-focus-reset"
+              aria-label={`Show all banners (clear ${focusedServantLabel} filter)`}
+              onClick={() => setFocusedServantId(null)}
+            >
+              Show all
+            </button>
+          </div>
+        ) : null}
+
+        {enabled && current && search.isError ? (
+          <div className="timeline-search-error-bar">
+            <button
+              type="button"
+              className="timeline-tonal-button"
+              onClick={() => void search.refetch()}
+            >
+              Retry search
+            </button>
+          </div>
         ) : null}
       </div>
+
       <div
         className="timeline-search-results"
         ref={panelRef}
         onScroll={(event) => {
-          if (restoredScroll.current)
-            scrollPosition.current = event.currentTarget.scrollTop;
+          const top = event.currentTarget.scrollTop;
+          setIsScrolled(top > 0);
+          if (restoredScroll.current) scrollPosition.current = top;
         }}
       >
-        {showMatchedServantCard ? (
-          <MatchedServantCards
+        {matchedServants.length > 0 ? (
+          <MatchedServantSummaryBox
             servants={matchedServants}
             now={now}
             timeZone={timeZone}
+            focusedServantId={focusedServant?.id ?? null}
+            onToggleFocusServant={(servantId) => {
+              setFocusedServantId((curr) =>
+                curr === servantId ? null : servantId,
+              );
+              setVisibleBannerLimit(timelineSearchLimits.initialVisibleResults);
+            }}
           />
         ) : null}
-        {enabled && current && search.data
-          ? (["BANNER", "EVENT"] as const).map((kind) => {
-              const entries = search.data.results.filter(
-                (entry) => entry.kind === kind,
-              );
-              return entries.length ? (
-                <section
-                  key={kind}
-                  className="timeline-search-group"
-                  aria-label={kind === "BANNER" ? "Banners" : "Events"}
-                >
-                  <h3>{kind === "BANNER" ? "Banners" : "Events"}</h3>
-                  <ul>
-                    {entries.map((entry) => {
-                      const resultKey = entry.resultKey ?? entry.key;
-                      const matchedServant = entry.servants.find((servant) =>
-                        servantMatchesSearch(servant, debounced),
-                      );
-                      const rerunLabel =
-                        kind === "BANNER" && matchedServant
-                          ? computeRerunLabel(
-                              entry,
-                              entries,
-                              matchedServant.id,
-                              search.data.hasMore,
-                            )
+
+        {enabled && current && search.data && !search.data.results.length ? (
+          <p className="timeline-search-empty">
+            No matching banners or events. Try a servant name or a shorter
+            title.
+          </p>
+        ) : null}
+
+        {enabled && current && search.data && visibleBanners.length > 0 ? (
+          <section className="timeline-search-group" aria-label="Banners">
+            <div className="timeline-search-section-label">
+              <span>BANNERS ({visibleBanners.length})</span>
+              <span>{tzLabel}</span>
+            </div>
+            <ul className="timeline-search-swiss-list">
+              {displayedBanners.map((entry, index) => {
+                const resultKey = entry.resultKey ?? entry.key;
+                const matchedServant = focusedServant
+                  ? (entry.servants.find(
+                      (servant) => servant.id === focusedServant.id,
+                    ) ??
+                    entry.servants.find((servant) =>
+                      servantMatchesSearch(servant, debounced),
+                    ))
+                  : entry.servants.find((servant) =>
+                      servantMatchesSearch(servant, debounced),
+                    );
+                const rerunLabel = matchedServant
+                  ? computeRerunLabel(
+                      entry,
+                      allBanners,
+                      matchedServant.id,
+                      search.data.hasMore,
+                    )
+                  : null;
+                const ended = isEntryEnded(entry);
+                const snapshot = pullSnapshotForEntry?.(entry);
+                const wishlistKey = normaliseWishlistKey(
+                  entry.wishlistKey ?? entry.key,
+                );
+                const isPlanned = plannedBannerKeys
+                  ? plannedBannerKeys.has(entry.key) ||
+                    plannedBannerKeys.has(wishlistKey)
+                  : false;
+
+                // Neutral temporal gap strip between consecutive upcoming banners
+                let gapStrip: {
+                  kind: "gap" | "overlap";
+                  text: string;
+                } | null = null;
+                if (index > 0 && !ended) {
+                  const prev = displayedBanners[index - 1]!;
+                  if (!isEntryEnded(prev)) {
+                    const prevEndMs = (prev.endsAt ?? prev.startsAt).getTime();
+                    const gapDays = Math.round(
+                      (entry.startsAt.getTime() - prevEndMs) / MS_PER_DAY,
+                    );
+                    if (gapDays >= GAP_STRIP_MIN_DAYS) {
+                      const prevSnapshot = pullSnapshotForEntry?.(prev);
+                      const deltaPulls =
+                        snapshot && prevSnapshot
+                          ? snapshot.total - prevSnapshot.total
                           : null;
-                      const ended = Boolean(
-                        entry.endsAt &&
-                        calendarDayKey(
-                          entry.endsAt,
-                          entry.endsAtPrecision ?? "DATE_ONLY",
-                          timeZone,
-                        ) < scheduleStartDay,
-                      );
-                      return (
-                        <TimelineSearchResult
-                          key={resultKey}
-                          entry={entry}
-                          query={debounced}
-                          timeZone={timeZone}
-                          disabled={selecting !== null}
-                          opening={selecting === resultKey}
-                          failed={selectionError === resultKey}
-                          now={now}
-                          pullEstimate={
-                            entry.kind === "BANNER"
-                              ? pullEstimateForEntry?.(entry)
-                              : undefined
-                          }
-                          rerunLabel={rerunLabel}
-                          showServantShare={!showMatchedServantCard}
-                          expanded={state.expanded.includes(resultKey)}
-                          onExpandedChange={(expanded) =>
-                            onStateChange((current) => ({
-                              ...current,
-                              expanded: expanded
-                                ? [...new Set([...current.expanded, resultKey])]
-                                : current.expanded.filter(
-                                    (key) => key !== resultKey,
-                                  ),
-                            }))
-                          }
-                          onSelect={() => void select(entry)}
-                          onPlan={
-                            kind === "BANNER" && onPlan && !ended
-                              ? (servantId) => void plan(entry, servantId)
-                              : undefined
-                          }
-                          wishlistTier={
-                            wishlistByKey.get(entry.wishlistKey ?? entry.key) ??
-                            null
-                          }
-                          onToggleWishlist={
-                            kind === "BANNER" && onSetWishlistTier
-                              ? () => {
-                                  const wishlistKey =
-                                    entry.wishlistKey ?? entry.key;
-                                  onSetWishlistTier(
-                                    {
-                                      key: wishlistKey,
-                                      name: entry.name,
-                                      startsAtIso: entry.startsAt.toISOString(),
-                                      servantName:
-                                        matchedServant?.name ??
-                                        entry.servants[0]?.name,
-                                    },
-                                    wishlistByKey.has(wishlistKey)
-                                      ? null
-                                      : "MUST_PULL",
-                                  );
-                                }
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </ul>
-                </section>
-              ) : null;
-            })
-          : null}
+                      const dayUnit = gapDays === 1 ? "day" : "days";
+                      gapStrip = {
+                        kind: "gap",
+                        text:
+                          deltaPulls !== null && deltaPulls > 0
+                            ? `+${gapDays} ${dayUnit} between banners · +${formatInt(deltaPulls)} ${deltaPulls === 1 ? "pull" : "pulls"} earned`
+                            : `+${gapDays} ${dayUnit} between banners`,
+                      };
+                    } else if (gapDays < 0) {
+                      gapStrip = {
+                        kind: "overlap",
+                        text: `Overlaps ${Math.abs(gapDays)}d`,
+                      };
+                    }
+                  }
+                }
+
+                return (
+                  <Fragment key={resultKey}>
+                    {gapStrip ? (
+                      <li
+                        className="timeline-search-gap-row"
+                        data-gap-kind={gapStrip.kind}
+                        aria-hidden="true"
+                      >
+                        <span />
+                        <span className="timeline-search-spine-col">
+                          <span
+                            className="timeline-search-gap-dot"
+                            data-gap-kind={gapStrip.kind}
+                          />
+                        </span>
+                        <span className="timeline-search-gap-label">
+                          {gapStrip.text}
+                        </span>
+                      </li>
+                    ) : null}
+                    <TimelineSearchResult
+                      entry={entry}
+                      query={debounced}
+                      timeZone={timeZone}
+                      disabled={selecting !== null}
+                      opening={selecting === resultKey}
+                      failed={selectionError === resultKey}
+                      now={now}
+                      ended={ended}
+                      planned={isPlanned}
+                      pullSnapshot={
+                        isPaidBannerFormat(entry.format) ? undefined : snapshot
+                      }
+                      pullEstimate={pullEstimateForEntry?.(entry)}
+                      rerunLabel={rerunLabel}
+                      showServantShare={matchedServants.length === 0}
+                      expanded={state.expanded.includes(resultKey)}
+                      onExpandedChange={(expanded) =>
+                        onStateChange((curr) => ({
+                          ...curr,
+                          expanded: expanded
+                            ? [...new Set([...curr.expanded, resultKey])]
+                            : curr.expanded.filter((key) => key !== resultKey),
+                        }))
+                      }
+                      onSelect={() => void select(entry)}
+                      onPlan={
+                        onPlan && !ended
+                          ? (servantId) => void plan(entry, servantId)
+                          : undefined
+                      }
+                      wishlistTier={wishlistByKey.get(wishlistKey) ?? null}
+                      onSetTier={
+                        onSetWishlistTier
+                          ? (tier) =>
+                              onSetWishlistTier(
+                                {
+                                  key: wishlistKey,
+                                  name: entry.name,
+                                  startsAtIso: entry.startsAt.toISOString(),
+                                  servantName:
+                                    matchedServant?.name ??
+                                    entry.servants[0]?.name,
+                                },
+                                tier,
+                              )
+                          : undefined
+                      }
+                    />
+                  </Fragment>
+                );
+              })}
+            </ul>
+            {hiddenBannerCount > 0 ? (
+              <div className="timeline-search-show-more-bar">
+                <button
+                  type="button"
+                  className="timeline-matched-servant-btn timeline-matched-servant-btn-primary"
+                  onClick={() =>
+                    setVisibleBannerLimit(
+                      (curr) =>
+                        curr + timelineSearchLimits.initialVisibleResults,
+                    )
+                  }
+                >
+                  Show{" "}
+                  {Math.min(
+                    hiddenBannerCount,
+                    timelineSearchLimits.initialVisibleResults,
+                  )}{" "}
+                  more{" "}
+                  {Math.min(
+                    hiddenBannerCount,
+                    timelineSearchLimits.initialVisibleResults,
+                  ) === 1
+                    ? "banner"
+                    : "banners"}
+                </button>
+                {hiddenBannerCount >
+                timelineSearchLimits.initialVisibleResults ? (
+                  <button
+                    type="button"
+                    className="timeline-matched-servant-btn"
+                    onClick={() => setVisibleBannerLimit(visibleBanners.length)}
+                  >
+                    Show all {visibleBanners.length} banners
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {enabled && current && search.data && visibleEvents.length > 0 ? (
+          <section className="timeline-search-group" aria-label="Events">
+            <div className="timeline-search-section-label">
+              <span>EVENTS ({visibleEvents.length})</span>
+              <span>{tzLabel}</span>
+            </div>
+            <ul className="timeline-search-swiss-list">
+              {visibleEvents.map((entry) => {
+                const resultKey = entry.resultKey ?? entry.key;
+                const ended = isEntryEnded(entry);
+                return (
+                  <TimelineSearchResult
+                    key={resultKey}
+                    entry={entry}
+                    query={debounced}
+                    timeZone={timeZone}
+                    disabled={selecting !== null}
+                    opening={selecting === resultKey}
+                    failed={selectionError === resultKey}
+                    now={now}
+                    ended={ended}
+                    showServantShare={false}
+                    expanded={state.expanded.includes(resultKey)}
+                    onExpandedChange={(expanded) =>
+                      onStateChange((curr) => ({
+                        ...curr,
+                        expanded: expanded
+                          ? [...new Set([...curr.expanded, resultKey])]
+                          : curr.expanded.filter((key) => key !== resultKey),
+                      }))
+                    }
+                    onSelect={() => void select(entry)}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </TimelinePanel>
   );

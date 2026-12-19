@@ -2,6 +2,7 @@
 
 import {
   memo,
+  useMemo,
   type ComponentProps,
   type Dispatch,
   type MutableRefObject,
@@ -59,6 +60,7 @@ import {
 } from "./timeline-pull-forecast";
 import {
   TimelineSearchDetails,
+  type SearchPullSnapshot,
   type TimelineSearchState,
 } from "./timeline-search-details";
 import { TimelineSettingsDetails } from "./timeline-settings";
@@ -182,6 +184,12 @@ export interface TimelineSidebarProps {
   pullEstimateForEntry: (
     entry: Pick<TimelineSearchEntry, "startsAt" | "startsAtPrecision">,
   ) => string | undefined;
+  pullSnapshotForEntry?: (
+    entry: Pick<
+      TimelineSearchEntry,
+      "startsAt" | "startsAtPrecision" | "format"
+    >,
+  ) => SearchPullSnapshot | undefined;
   searchState: TimelineSearchState;
   onSearchStateChange: Dispatch<SetStateAction<TimelineSearchState>>;
   searchScrollPosition: MutableRefObject<number>;
@@ -318,6 +326,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onRemoveWishlistItem,
   onOpenWishlistItem,
   pullEstimateForEntry,
+  pullSnapshotForEntry,
   searchState,
   onSearchStateChange,
   searchScrollPosition,
@@ -368,6 +377,19 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   planButtonRef,
   nextPity,
 }: TimelineSidebarProps) {
+  const plannedBannerKeys = useMemo(
+    () =>
+      new Set(
+        summonSessions
+          .filter((session) => session.status === "PLANNED")
+          .flatMap((session) => [
+            `banner:${session.banner.id}`,
+            ...(session.banner.campaignKey ? [session.banner.campaignKey] : []),
+          ]),
+      ),
+    [summonSessions],
+  );
+
   return (
     <TimelineDetailsLayer
       active={active}
@@ -538,6 +560,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
       ) : searchPanelOpen ? (
         <TimelineSearchDetails
           pullEstimateForEntry={pullEstimateForEntry}
+          pullSnapshotForEntry={pullSnapshotForEntry}
+          plannedBannerKeys={plannedBannerKeys}
           state={searchState}
           onStateChange={onSearchStateChange}
           scrollPosition={searchScrollPosition}
