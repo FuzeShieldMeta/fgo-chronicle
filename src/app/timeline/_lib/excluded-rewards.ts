@@ -80,9 +80,16 @@ export type ExcludedRewardGroup = ExcludedRewardCategoryMeta & {
   items: ExcludedRewardItem[];
   totalSq: number;
   pendingSq: number;
+  includedSq: number;
   ticketCount: number;
+  pendingTicketCount: number;
+  includedTicketCount: number;
   grailCount: number;
+  pendingGrailCount: number;
+  includedGrailCount: number;
   loreCount: number;
+  pendingLoreCount: number;
+  includedLoreCount: number;
   earliestDay: string;
   includedCount: number;
   pendingCount: number;
@@ -145,34 +152,60 @@ export type ExcludedGroupResourceTotal = {
 
 export function excludedGroupResourceTotals(
   group: ExcludedRewardGroup,
+  scope: "pending" | "included" | "total" = "pending",
 ): ExcludedGroupResourceTotal[] {
+  const sq =
+    scope === "pending"
+      ? group.pendingSq
+      : scope === "included"
+        ? group.includedSq
+        : group.totalSq;
+  const tickets =
+    scope === "pending"
+      ? group.pendingTicketCount
+      : scope === "included"
+        ? group.includedTicketCount
+        : group.ticketCount;
+  const grails =
+    scope === "pending"
+      ? group.pendingGrailCount
+      : scope === "included"
+        ? group.includedGrailCount
+        : group.grailCount;
+  const lores =
+    scope === "pending"
+      ? group.pendingLoreCount
+      : scope === "included"
+        ? group.includedLoreCount
+        : group.loreCount;
+
   const totals: ExcludedGroupResourceTotal[] = [];
-  if (group.totalSq > 0) {
+  if (sq > 0) {
     totals.push({
       resource: "SAINT_QUARTZ",
-      amount: group.totalSq,
+      amount: sq,
       label: "SQ",
     });
   }
-  if (group.ticketCount > 0) {
+  if (tickets > 0) {
     totals.push({
       resource: "SUMMON_TICKET",
-      amount: group.ticketCount,
-      label: group.ticketCount === 1 ? "ticket" : "tickets",
+      amount: tickets,
+      label: tickets === 1 ? "ticket" : "tickets",
     });
   }
-  if (group.grailCount > 0) {
+  if (grails > 0) {
     totals.push({
       resource: "HOLY_GRAIL",
-      amount: group.grailCount,
-      label: group.grailCount === 1 ? "Grail" : "Grails",
+      amount: grails,
+      label: grails === 1 ? "Grail" : "Grails",
     });
   }
-  if (group.loreCount > 0) {
+  if (lores > 0) {
     totals.push({
       resource: "CRYSTALLIZED_LORE",
-      amount: group.loreCount,
-      label: group.loreCount === 1 ? "Lore" : "Lores",
+      amount: lores,
+      label: lores === 1 ? "Lore" : "Lores",
     });
   }
   return totals;
@@ -378,9 +411,16 @@ export function groupExcludedRewards(
     );
     let totalSq = 0;
     let pendingSq = 0;
+    let includedSq = 0;
     let ticketCount = 0;
+    let pendingTicketCount = 0;
+    let includedTicketCount = 0;
     let grailCount = 0;
+    let pendingGrailCount = 0;
+    let includedGrailCount = 0;
     let loreCount = 0;
+    let pendingLoreCount = 0;
+    let includedLoreCount = 0;
     let includedCount = 0;
     let pendingCount = 0;
     let overrideCount = 0;
@@ -388,12 +428,19 @@ export function groupExcludedRewards(
       if (item.itemType === "SAINT_QUARTZ") {
         totalSq += item.amount;
         if (!item.inclusionResolved) pendingSq += item.amount;
+        if (item.included) includedSq += item.amount;
       } else if (item.itemType === "SUMMON_TICKET") {
         ticketCount += item.amount;
+        if (!item.inclusionResolved) pendingTicketCount += item.amount;
+        if (item.included) includedTicketCount += item.amount;
       } else if (item.itemType === "HOLY_GRAIL") {
         grailCount += item.amount;
+        if (!item.inclusionResolved) pendingGrailCount += item.amount;
+        if (item.included) includedGrailCount += item.amount;
       } else if (item.itemType === "CRYSTALLIZED_LORE") {
         loreCount += item.amount;
+        if (!item.inclusionResolved) pendingLoreCount += item.amount;
+        if (item.included) includedLoreCount += item.amount;
       }
       if (item.included) includedCount += 1;
       if (!item.inclusionResolved) pendingCount += 1;
@@ -404,9 +451,16 @@ export function groupExcludedRewards(
       items,
       totalSq,
       pendingSq,
+      includedSq,
       ticketCount,
+      pendingTicketCount,
+      includedTicketCount,
       grailCount,
+      pendingGrailCount,
+      includedGrailCount,
       loreCount,
+      pendingLoreCount,
+      includedLoreCount,
       earliestDay: items[0]?.day ?? "9999-12-31",
       includedCount,
       pendingCount,

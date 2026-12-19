@@ -95,12 +95,24 @@ function stripCornerBrackets(value: string): string {
 }
 
 function cleanEnglishBrackets(value: string): string {
-  return value
+  const cleaned = value
     .replace(/【([^】]+)】/gu, (_, inner: string) => `[${inner.trim()}] `)
     .replace(/『([^』]+)』/gu, (_, inner: string) => inner.trim())
     .replace(/「([^」]+)」/gu, (_, inner: string) => inner.trim())
     .replace(/\s{2,}/g, " ")
     .trim();
+
+  // Strip a redundant bracketed campaign prefix when the title already begins
+  // with that exact prefix, e.g. "Campaign Name: [Campaign Name] Clear 7 quests".
+  const repeatedPrefix = /^([^:]+?)\s*:\s*\[([^\]]+)\]\s*(.+)$/u.exec(cleaned);
+  if (
+    repeatedPrefix &&
+    normalise(repeatedPrefix[1]!).toLowerCase() ===
+      normalise(repeatedPrefix[2]!).toLowerCase()
+  ) {
+    return `${repeatedPrefix[1]!.trim()}: ${repeatedPrefix[3]!.trim()}`;
+  }
+  return cleaned;
 }
 
 function nonEmptyEventName(context?: RewardLabelContext): string | null {
