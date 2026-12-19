@@ -210,7 +210,7 @@ describe("timeline search", () => {
       [],
     );
   });
-  it("bounds results, sorts chronologically and preserves the input", () => {
+  it("returns all matching results sorted chronologically and preserves the input", () => {
     const entries = Array.from({ length: 41 }, (_, index) => ({
       ...event,
       key: `event:${index}`,
@@ -218,8 +218,8 @@ describe("timeline search", () => {
     }));
     const original = [...entries];
     const result = searchTimelineEntries(entries, "faerie");
-    expect(result.results).toHaveLength(40);
-    expect(result.hasMore).toBe(true);
+    expect(result.results).toHaveLength(41);
+    expect(result.hasMore).toBe(false);
     expect(result.results[0]?.key).toBe("event:40");
     expect(entries).toEqual(original);
   });
@@ -267,13 +267,9 @@ describe("timeline-search edge cases", () => {
       name: `Anniversary Special ${i}`,
       startsAt: new Date(Date.UTC(2027, 6, 1 + (i % 20))),
     }));
-    const capped = searchTimelineEntries(many, "anniversary");
-    expect(capped.results).toHaveLength(40);
-    expect(capped.hasMore).toBe(true);
-
-    const exactCap = searchTimelineEntries(many.slice(0, 40), "anniversary");
-    expect(exactCap.results).toHaveLength(40);
-    expect(exactCap.hasMore).toBe(false);
+    const allMany = searchTimelineEntries(many, "anniversary");
+    expect(allMany.results).toHaveLength(45);
+    expect(allMany.hasMore).toBe(false);
 
     expect(searchTimelineEntries([event], "faerie nonexistent")).toEqual({
       results: [],

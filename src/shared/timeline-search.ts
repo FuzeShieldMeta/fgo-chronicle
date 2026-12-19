@@ -5,7 +5,7 @@ import { servantSearchAliases } from "./servant-search-aliases";
 export const timelineSearchLimits = {
   minimumQueryCharacters: 2,
   maximumQueryCharacters: 100,
-  maximumResults: 40,
+  initialVisibleResults: 40,
   debounceMs: 250,
   availabilityRefreshMs: 60_000,
 } as const;
@@ -167,7 +167,7 @@ export function searchTimelineEntries(
     matches.push(entry);
   }
   return {
-    results: matches.slice(0, timelineSearchLimits.maximumResults),
-    hasMore: matches.length > timelineSearchLimits.maximumResults,
+    results: matches,
+    hasMore: false,
   };
 }
