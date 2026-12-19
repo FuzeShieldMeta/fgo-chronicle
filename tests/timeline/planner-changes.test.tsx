@@ -303,7 +303,8 @@ describe("Changes sidebar", () => {
       );
       expect(html).toContain("Quest");
       expect(html.replace(/<[^>]*>/gu, "")).toContain("3 Saint Quartz");
-      expect(html).toContain("Open Event");
+      expect(html).toContain('aria-label="Open Event"');
+      expect(html).toContain("Open campaign");
       expect(html).not.toContain("Reference: reward");
     },
   );
@@ -337,10 +338,11 @@ describe("Changes sidebar", () => {
     const html = render();
     expect(html).toContain("Summons (1)");
     expect(html).toContain("Reward overrides (1)");
-    expect(html).toContain("30 SQ · 1 tickets · 7 fragments converted");
+    expect(html).toContain("30 SQ · 1 ticket · 7 fragments converted");
     expect(html).toContain("Exclude");
-    expect(html).toContain("Use automatic");
-    expect(html).toContain("Open Event");
+    expect(html).toContain("Reset to default");
+    expect(html).toContain('aria-label="Open Event"');
+    expect(html).toContain("Open campaign");
     expect(html).not.toContain("activity log");
   });
   it("keeps unresolved saved IDs visible when labels are unavailable or requests fail", () => {
@@ -348,7 +350,7 @@ describe("Changes sidebar", () => {
     expect(render([], "loading")).toContain("Loading reward details");
     expect(render([], "error")).toContain("Your overrides are still saved");
     expect(render([], "error")).toContain("Reference: reward");
-    expect(render([], "error")).toContain("Use automatic");
+    expect(render([], "error")).toContain("Reset to default");
   });
   it("flags saved plans that dip below the pull reserve without going negative", () => {
     const profile = {
@@ -386,7 +388,9 @@ describe("Changes sidebar", () => {
       />,
     );
     expect(html).toContain('data-below-reserve="true"');
-    expect(html).toContain("Below 50-pull reserve");
+    expect(html).toContain("Below reserve");
+    expect(html).toContain("below 50 reserve");
+    expect(html).toContain('data-spine="below-reserve"');
   });
   it("offers a one-click jump to the next available pickup for unavailable plans", () => {
     const html = renderToStaticMarkup(
@@ -439,7 +443,7 @@ describe("Changes sidebar", () => {
     expect(html).toContain("Remove");
     expect(html).not.toContain("Edit plan");
   });
-  it("labels muted plans clearly and groups card action buttons", () => {
+  it("labels muted plans clearly without duplicate copy and groups footer actions", () => {
     const html = renderToStaticMarkup(
       <PlannerChangesDetails
         sessions={[{ ...session, muted: true }]}
@@ -457,8 +461,258 @@ describe("Changes sidebar", () => {
         onClose={vi.fn()}
       />,
     );
-    expect(html).toContain("Muted. Excluded from the forecast.");
-    expect(html).toContain('class="timeline-change-plan-buttons"');
+    expect(html).toContain("Excluded from forecast · 12 pulls (1m+1s) planned");
+    expect(html).toContain('data-muted="true"');
+    expect(html).toContain('data-spine="muted"');
+    expect(html).not.toContain("Muted. Excluded from the forecast.");
+    expect(html).toContain('class="timeline-plans-footer-actions"');
+  });
+  it("formats planned roll counts per PullDisplay setting", () => {
+    for (const [pullDisplay, expected] of [
+      ["hybrid", "12 pulls (1m+1s)"],
+      ["total", "12 pulls"],
+      ["multis", "1m+1s"],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        <PlannerChangesDetails
+          sessions={[session]}
+          pullDisplay={pullDisplay}
+          preferences={createRewardPreferences()}
+          rewards={[]}
+          ledgerCells={new Map()}
+          status="ready"
+          timeZone="UTC"
+          fromDay="2026-10-16"
+          throughDay="2026-12-31"
+          onRetry={vi.fn()}
+          onOpenSession={vi.fn()}
+          onOpenReward={vi.fn()}
+          onResetReward={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(html).toContain(`>${expected}</strong>`);
+    }
+  });
+  it("renders inter-plan saving-gap strips between consecutive active plans and skips muted ones", () => {
+    const profile = {
+      ...createDefaultPlayerForecastProfile("2026-10-16"),
+      includeMonthlyManaPrismTickets: false,
+      includeWeeklyMasterMissions: false,
+      snapshot: {
+        ...createDefaultPlayerForecastProfile("2026-10-16").snapshot,
+        balances: {
+          SAINT_QUARTZ: 120,
+          SUMMON_TICKET: 10,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        },
+      },
+    };
+    const first = {
+      ...session,
+      id: "first",
+      day: "2026-10-17",
+      spending: {
+        multis: 1,
+        quartzSingles: 0,
+        tickets: 0,
+        fragmentsConverted: 0,
+      },
+    };
+    const mutedMiddle = {
+      ...session,
+      id: "muted-middle",
+      day: "2026-10-19",
+      muted: true,
+    };
+    const second = {
+      ...session,
+      id: "second",
+      day: "2026-10-22",
+      spending: {
+        multis: 1,
+        quartzSingles: 0,
+        tickets: 0,
+        fragmentsConverted: 0,
+      },
+    };
+    const gift: IncomeContribution = {
+      ...contribution,
+      id: "between-gift",
+      amount: 30,
+      defaultIncluded: true,
+      nature: "DETERMINISTIC",
+      expectedAt: new Date("2026-10-20T00:00:00Z"),
+      expectedAtPrecision: "DATE_ONLY",
+    };
+    const days = calendarDays("2026-10-16", "2026-10-24");
+    const ledgerCells = buildIncomeLedger(
+      days,
+      [gift],
+      profile,
+      "UTC",
+      createRewardPreferences(),
+      undefined,
+      [first, second],
+    );
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[first, mutedMiddle, second]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={ledgerCells}
+        forecast={{ ready: true, throughDay: "2026-10-24", profile }}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-10-16"
+        throughDay="2026-10-24"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn()}
+        onOpenReward={vi.fn()}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain("+5 days between plans");
+    expect(html).toContain("+13 pulls earned");
+  });
+  it("renders wishlist items on the Swiss timeline with Paid SQ spine and featured servant previews", () => {
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[]}
+        wishlist={[
+          {
+            key: "banner:gssr-2027",
+            name: "New Year 2027 Lucky Bag Summon",
+            startsAtIso: "2027-01-01T00:00:00.000Z",
+            tier: "MUST_PULL",
+          },
+        ]}
+        entries={[
+          {
+            key: "banner:gssr-2027",
+            name: "New Year 2027 Lucky Bag Summon",
+            startsAt: new Date("2027-01-01T00:00:00.000Z"),
+            startsAtPrecision: "EXACT",
+            format: "LUCKY_BAG",
+            featuredServants: [
+              {
+                id: 1,
+                name: "Altria Pendragon",
+                className: "saber",
+                rarity: 5,
+                atlasNaAvailable: true,
+                thumbnailUrl: "https://example.com/saber.png",
+              },
+            ],
+          },
+        ]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={new Map()}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-12-19"
+        throughDay="2028-12-19"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn()}
+        onOpenReward={vi.fn()}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain('data-spine="paid"');
+    expect(html).toContain("★ Must-Pull");
+    expect(html).toContain("15 Paid SQ");
+    expect(html).toContain("Altria Pendragon");
+    expect(html).toContain('class="timeline-rarity-tag" data-rarity="5">★5');
+    expect(html).toContain("Saber");
+  });
+  it("preserves Pity ×2 and full affordable year on shortfall plans", () => {
+    const profile = {
+      ...createDefaultPlayerForecastProfile("2026-10-16"),
+      includeMonthlyManaPrismTickets: false,
+      includeWeeklyMasterMissions: false,
+      snapshot: {
+        ...createDefaultPlayerForecastProfile("2026-10-16").snapshot,
+        balances: {
+          SAINT_QUARTZ: 1500,
+          SUMMON_TICKET: 0,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        },
+      },
+    };
+    const bigSession = {
+      ...session,
+      id: "big-pity",
+      day: "2026-10-17",
+      spending: {
+        multis: 60,
+        quartzSingles: 30,
+        tickets: 0,
+        fragmentsConverted: 0,
+      },
+    };
+    const laterGift: IncomeContribution = {
+      ...contribution,
+      id: "later-sq",
+      amount: 600,
+      defaultIncluded: true,
+      nature: "DETERMINISTIC",
+      expectedAt: new Date("2026-10-20T00:00:00Z"),
+      expectedAtPrecision: "DATE_ONLY",
+    };
+    const days = calendarDays("2026-10-16", "2026-10-22");
+    const ledgerCells = buildIncomeLedger(
+      days,
+      [laterGift],
+      profile,
+      "UTC",
+      createRewardPreferences(),
+      undefined,
+      [bigSession],
+    );
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[bigSession]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={ledgerCells}
+        forecast={{ ready: true, throughDay: "2026-10-22", profile }}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-10-16"
+        throughDay="2026-10-22"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn()}
+        onOpenReward={vi.fn()}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain(
+      '<span class="timeline-plans-metric-neutral">Pity ×2</span>',
+    );
+    expect(html).not.toContain(
+      '<span class="timeline-plans-metric-pity">Pity ×2</span>',
+    );
+    expect(html).toContain("Shortfall (−390 SQ)");
+    expect(html).toContain("Affordable Oct 20, 2026");
+    expect(html).toContain(">Rewards</button>");
+    expect(html).not.toContain(">Rewards (0)</button>");
+  });
+  it("strips duplicated bracketed campaign prefixes in reward overrides", () => {
+    const dupReward = {
+      ...rewardDetails,
+      name: "30M Downloads Vol. 2: [30M Downloads Vol. 2] Clear 7 quests",
+    };
+    const html = render([dupReward]);
+    expect(html).toContain("30M Downloads Vol. 2: Clear 7 quests");
+    expect(html).not.toContain("[30M Downloads Vol. 2]");
   });
 });
 

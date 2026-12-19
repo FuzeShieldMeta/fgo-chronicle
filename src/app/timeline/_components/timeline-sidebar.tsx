@@ -35,7 +35,11 @@ import type {
   DestinyOrderPicksMap,
   GssrRatingsMap,
 } from "../_lib/paid-planner-state";
-import type { WishlistItem, WishlistTier } from "../_lib/wishlist";
+import {
+  normaliseWishlistKey,
+  type WishlistItem,
+  type WishlistTier,
+} from "../_lib/wishlist";
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import { BannerCampaignDetails } from "./banner-campaign-details";
 import { PaidCampaignDetails } from "./paid-campaign-details";
@@ -527,6 +531,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           unavailableSessionIds={unavailableSessionIds}
           nextPickupBySessionId={nextPickupBySessionId}
           autoConvertFragments={pullFragments}
+          pullDisplay={pullDisplay}
           preferences={rewardPreferences}
           rewards={rewardChoices.items}
           servants={planServants.items}
@@ -552,7 +557,28 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onResetReward={onResetReward}
           onSetRewardInclusions={onSetRewardInclusions}
           wishlist={wishlist}
+          pullEstimateForEntry={pullEstimateForEntry}
           onOpenWishlistItem={onOpenWishlistItem}
+          onPlanWishlistItem={
+            onPlanSearchEntry
+              ? async (item) => {
+                  const matched = entries.find(
+                    (candidate) =>
+                      candidate.kind === "BANNER" &&
+                      (candidate.key === item.key ||
+                        normaliseWishlistKey(candidate.key) ===
+                          normaliseWishlistKey(item.key)),
+                  );
+                  if (matched) {
+                    await onPlanSearchEntry(
+                      matched as unknown as TimelineSearchEntry,
+                    );
+                  } else if (onOpenWishlistItem) {
+                    await onOpenWishlistItem(item);
+                  }
+                }
+              : undefined
+          }
           onRemoveWishlistItem={onRemoveWishlistItem}
           onSearchServant={onSearchServant}
           onClose={onClose}

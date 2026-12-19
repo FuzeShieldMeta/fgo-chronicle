@@ -247,7 +247,8 @@ describe("Changes summon summary", () => {
     expect(html).toContain("−7 converted");
     expect(html).toContain("Edit plan");
     expect(html).toContain("Caster");
-    expect(html).toContain('width="48"');
+    expect(html).toContain('class="timeline-rarity-tag" data-rarity="5">★5');
+    expect(html).toContain('width="64"');
     expect(html).toContain(
       'href="https://apps.atlasacademy.io/db/NA/servant/1/skill-1"',
     );
