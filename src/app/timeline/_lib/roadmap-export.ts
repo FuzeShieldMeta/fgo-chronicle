@@ -528,8 +528,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const sessionsBlockHeight =
     items.length > 0
       ? sessionsHeaderHeight +
-      rowHeights.reduce((sum, h) => sum + h, 0) +
-      Math.max(0, items.length - 1) * connectorHeight
+        rowHeights.reduce((sum, h) => sum + h, 0) +
+        Math.max(0, items.length - 1) * connectorHeight
       : 0;
 
   // Wishlist layout measurement
@@ -578,8 +578,8 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const wishlistBlockHeight =
     wishlistRows > 0
       ? 24 +
-      wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
-      Math.max(0, wishlistRows - 1) * wishlistGap
+        wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
+        Math.max(0, wishlistRows - 1) * wishlistGap
       : 0;
 
   // Strictly auto-fit height (no artificial min-height)
