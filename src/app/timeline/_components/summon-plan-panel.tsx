@@ -24,6 +24,7 @@ import {
   allocatePresetPulls,
   automaticFragmentConversion,
   calculateAvailablePulls,
+  calculateRemainingPulls,
   calculateSummonCost,
   fragmentsPerQuartz,
   paidSummonsPerMulti,
@@ -620,19 +621,12 @@ export function SummonPlanPanel({
   const totalAvailablePulls = availablePulls?.[2]?.total ?? null;
   const pullsRemaining = useMemo(() => {
     if (totalAvailablePulls === null || !cost || !remaining) return null;
-    if (cost.totalResults > totalAvailablePulls) {
-      return totalAvailablePulls - cost.totalResults;
-    }
-    try {
-      return calculateAvailablePulls({
-        quartz: Math.max(0, remaining.quartz),
-        fragments: autoConvertFragments ? Math.max(0, remaining.fragments) : 0,
-        tickets: Math.max(0, remaining.tickets),
-        startingBonusCount: 0,
-      }).total;
-    } catch {
-      return totalAvailablePulls - cost.totalResults;
-    }
+    return calculateRemainingPulls({
+      availablePulls: totalAvailablePulls,
+      plannedPulls: cost.totalResults,
+      after: remaining,
+      autoConvertFragments,
+    });
   }, [autoConvertFragments, cost, remaining, totalAvailablePulls]);
 
   return (
@@ -727,11 +721,17 @@ export function SummonPlanPanel({
                     {pullsRemaining !== null ? (
                       <span
                         className="summon-summary-remaining"
-                        data-shortfall={pullsRemaining < 0 ? "true" : undefined}
+                        data-shortfall={
+                          pullsRemaining < 0 || isOverBudget
+                            ? "true"
+                            : undefined
+                        }
                       >
                         {pullsRemaining < 0
                           ? `⚠ Short by ${Math.abs(pullsRemaining).toLocaleString("en-NZ")}`
-                          : `${pullsRemaining.toLocaleString("en-NZ")} left`}
+                          : isOverBudget
+                            ? `⚠ ${pullsRemaining.toLocaleString("en-NZ")} net left`
+                            : `${pullsRemaining.toLocaleString("en-NZ")} left`}
                       </span>
                     ) : null}
                   </div>

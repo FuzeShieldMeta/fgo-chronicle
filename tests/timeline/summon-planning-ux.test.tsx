@@ -280,4 +280,47 @@ describe("TimelineDayDetails streamlined editing", () => {
       false,
     );
   });
+
+  it("caps remaining pulls to available minus planned when SQ is over budget with untouched tickets", () => {
+    render(
+      <SummonPlanPanel
+        day="2027-04-09"
+        banner={{
+          id: "banner-1",
+          name: "Lady Avalon Pickup",
+          lineupKey: "banner:banner-1",
+        }}
+        target={{
+          servantId: 101,
+          name: "Lady Avalon",
+          startingNp: 0,
+          rate: 0.008,
+          rateKind: "STANDARD_PRESET",
+          rateEvidenceUrl: null,
+          guaranteedEligible: true,
+          startingGuaranteedCount: 0,
+        }}
+        balances={{
+          SAINT_QUARTZ: 712,
+          SUMMON_TICKET: 98,
+          SAINT_QUARTZ_FRAGMENT: 0,
+          HOLY_GRAIL: 0,
+          CRYSTALLIZED_LORE: 0,
+        }}
+        spending={{
+          multis: 30,
+          quartzSingles: 0,
+          tickets: 0,
+          fragmentsConverted: 0,
+          startingBonusCount: 0,
+        }}
+        onSpendingChange={vi.fn()}
+        onSave={vi.fn(() => true)}
+      />,
+    );
+
+    expect(screen.getByText(/Available: 368 pulls/)).toBeTruthy();
+    const remainingLabel = screen.getByText("⚠ 38 net left");
+    expect(remainingLabel.getAttribute("data-shortfall")).toBe("true");
+  });
 });

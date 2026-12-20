@@ -350,6 +350,25 @@ function pullForecastTooltipLines(
         alwaysIncludeSqAndTickets: true,
       }),
     );
+    const deficitParts: string[] = [];
+    if (dailySnapshot.quartz < 0) {
+      deficitParts.push(`−${formatInt(Math.abs(dailySnapshot.quartz))} SQ`);
+    }
+    if (dailySnapshot.tickets < 0) {
+      const absTickets = Math.abs(dailySnapshot.tickets);
+      deficitParts.push(
+        `−${formatInt(absTickets)} ${absTickets === 1 ? "ticket" : "tickets"}`,
+      );
+    }
+    if (dailySnapshot.fragments < 0) {
+      const absFragments = Math.abs(dailySnapshot.fragments);
+      deficitParts.push(
+        `−${formatInt(absFragments)} ${absFragments === 1 ? "fragment" : "fragments"}`,
+      );
+    }
+    if (deficitParts.length > 0) {
+      lines.push(`**Shortfall:** ${deficitParts.join(" · ")}`);
+    }
   }
   if (budget.total < summonPityThreshold) {
     const toPity = summonPityThreshold - budget.total;
@@ -423,6 +442,13 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
             ?.filter(({ status }) => status === "PLANNED") ?? [];
         const shortfall = plans.some(({ id }) => shortfallIds?.has(id));
         const belowReserve = reserveWarningDays?.has(day) ?? false;
+        const snapshot = dailySnapshots.get(day);
+        const hasDeficit = Boolean(
+          snapshot &&
+          (snapshot.quartz < 0 ||
+            snapshot.tickets < 0 ||
+            snapshot.fragments < 0),
+        );
         const marker = dayMarkers?.get(day);
         return (
           <div
@@ -434,19 +460,20 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
               type="button"
               id={`timeline-pulls-${day}`}
               className="timeline-pull-cell"
-              aria-label={`${formatCalendarDay(day)}. ${label}.${belowReserve ? " Below pull reserve." : ""} Plan summons.`}
+              aria-label={`${formatCalendarDay(day)}. ${label}.${hasDeficit ? " Resource shortfall." : ""}${belowReserve ? " Below pull reserve." : ""} Plan summons.`}
               aria-pressed={selectedDay === day}
               data-timeline-tooltip={pullForecastTooltipLines(
                 day,
                 budget,
                 label,
                 belowReserve,
-                dailySnapshots.get(day),
+                snapshot,
                 autoConvertFragments,
               )}
               data-personal-change={personalChangeKind(marker)}
               data-pity-ready={ready}
               data-pity-tier={pity?.tier ?? 0}
+              data-deficit={hasDeficit ? "true" : undefined}
               data-below-reserve={belowReserve}
               onClick={() => onSelect(day)}
             >
