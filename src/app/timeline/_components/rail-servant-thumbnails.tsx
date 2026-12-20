@@ -265,8 +265,16 @@ export function RailServantThumbnails({
       );
       const titleWidth =
         title.offsetWidth || Math.ceil(title.getBoundingClientRect().width);
+      const maxViewportInlineWidth =
+        viewport.clientWidth - timelineLayout.servantGridViewportMargin;
+      const effectiveInlineTrackWidth =
+        maxViewportInlineWidth > timelineLayout.servantThumbnailMinimumSize
+          ? Math.min(trackWidth, maxViewportInlineWidth)
+          : trackWidth;
       const freeWidth =
-        trackWidth - titleWidth - timelineLayout.servantThumbnailLabelPadding;
+        effectiveInlineTrackWidth -
+        titleWidth -
+        timelineLayout.servantThumbnailLabelPadding;
       const fittedCount =
         size < timelineLayout.servantThumbnailMinimumSize
           ? 0
