@@ -481,6 +481,7 @@ function MatchedServantSummaryBox({
             atlasNaAvailable: servant.atlasNaAvailable,
           });
           const nowMs = now.getTime();
+          const todayKey = calendarDayKey(now, "EXACT", timeZone);
           const nextStandardDate = nextStandardBanner
             ? new Intl.DateTimeFormat("en-US", {
                 timeZone:
@@ -493,24 +494,38 @@ function MatchedServantSummaryBox({
               }).format(nextStandardBanner.startsAt)
             : null;
           const nextStandardDays = nextStandardBanner
-            ? Math.max(
-                0,
-                Math.ceil(
-                  (nextStandardBanner.startsAt.getTime() - nowMs) / MS_PER_DAY,
-                ),
-              )
+            ? nextStandardBanner.startsAt.getTime() <= nowMs
+              ? 0
+              : Math.max(
+                  1,
+                  calendarDayDistance(
+                    todayKey,
+                    calendarDayKey(
+                      nextStandardBanner.startsAt,
+                      nextStandardBanner.startsAtPrecision,
+                      timeZone,
+                    ),
+                  ),
+                )
             : null;
           const earlierPaidDays =
             nextStandardBanner &&
             nextPaidBanner &&
             nextPaidBanner.startsAt.getTime() <
               nextStandardBanner.startsAt.getTime()
-              ? Math.max(
-                  0,
-                  Math.ceil(
-                    (nextPaidBanner.startsAt.getTime() - nowMs) / MS_PER_DAY,
-                  ),
-                )
+              ? nextPaidBanner.startsAt.getTime() <= nowMs
+                ? 0
+                : Math.max(
+                    1,
+                    calendarDayDistance(
+                      todayKey,
+                      calendarDayKey(
+                        nextPaidBanner.startsAt,
+                        nextPaidBanner.startsAtPrecision,
+                        timeZone,
+                      ),
+                    ),
+                  )
               : null;
           const earlierPaidLabel =
             nextPaidBanner?.format === "DESTINY_ORDER"
@@ -552,13 +567,15 @@ function MatchedServantSummaryBox({
                         ? " (Live)"
                         : ` (${nextStandardDays}d)`}
                       {earlierPaidDays !== null ? (
-                        <span className="timeline-search-gold-note">
-                          {" "}
-                          · + {earlierPaidLabel}
-                          {earlierPaidDays === 0
-                            ? " now"
-                            : ` in ${earlierPaidDays}d`}
-                        </span>
+                        <>
+                          {" · "}
+                          <span className="timeline-search-gold-note">
+                            + {earlierPaidLabel}
+                            {earlierPaidDays === 0
+                              ? " now"
+                              : ` in ${earlierPaidDays}d`}
+                          </span>
+                        </>
                       ) : null}
                     </>
                   ) : nextPaidBanner ? (
