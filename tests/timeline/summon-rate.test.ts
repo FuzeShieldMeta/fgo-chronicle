@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveAutomaticSummonRate } from "~/app/timeline/_lib/summon-rate";
+import {
+  isEffectiveSoloRateUp,
+  resolveAutomaticSummonRate,
+} from "~/app/timeline/_lib/summon-rate";
 
 describe("resolveAutomaticSummonRate", () => {
   it("uses the solo SSR rate for a five-star Servant", () => {
@@ -58,5 +61,25 @@ describe("resolveAutomaticSummonRate", () => {
         sharedCount: 1,
       }),
     ).toBeNull();
+  });
+
+  it("treats 3+ SSRs in a combined banner record as solo SSR pickups while preserving 2-SSR and SR shared rates", () => {
+    const fourSsrs = [1, 2, 3, 4].map(() => ({
+      soloRateUp: false,
+      servant: { rarity: 5 },
+    }));
+    expect(isEffectiveSoloRateUp(fourSsrs[0]!, fourSsrs)).toBe(true);
+
+    const twoSsrs = [1, 2].map(() => ({
+      soloRateUp: false,
+      servant: { rarity: 5 },
+    }));
+    expect(isEffectiveSoloRateUp(twoSsrs[0]!, twoSsrs)).toBe(false);
+
+    const threeSrs = [1, 2, 3].map(() => ({
+      soloRateUp: false,
+      servant: { rarity: 4 },
+    }));
+    expect(isEffectiveSoloRateUp(threeSrs[0]!, threeSrs)).toBe(false);
   });
 });
