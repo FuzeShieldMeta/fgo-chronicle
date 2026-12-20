@@ -132,6 +132,27 @@ export const lightPalette: ThemePalette = {
   brandLink: "#1d3b66",
 };
 
+export function rarityTagColours(
+  rarity: number | null | undefined,
+  palette: Pick<
+    ThemePalette,
+    | "goldTagBg"
+    | "goldTagText"
+    | "blueTagBg"
+    | "blueTagText"
+    | "neutralTagBg"
+    | "neutralTagText"
+  > = lightPalette,
+): { bg: string; fg: string } {
+  if (rarity === 5) {
+    return { bg: palette.goldTagBg, fg: palette.goldTagText };
+  }
+  if (rarity === 4) {
+    return { bg: palette.blueTagBg, fg: palette.blueTagText };
+  }
+  return { bg: palette.neutralTagBg, fg: palette.neutralTagText };
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -914,19 +935,10 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         const badgeH = 18;
         const badgeY = Math.round(line1Y - badgeH / 2);
         drawRoundedRect(ctx, metaX, badgeY, rarityBadgeW, badgeH, 4);
-        if (item.targetRarity === 5) {
-          ctx.fillStyle = palette.goldTagBg;
-          ctx.fill();
-          ctx.fillStyle = palette.goldTagText;
-        } else if (item.targetRarity === 4) {
-          ctx.fillStyle = palette.blueTagBg;
-          ctx.fill();
-          ctx.fillStyle = palette.blueTagText;
-        } else {
-          ctx.fillStyle = palette.neutralTagBg;
-          ctx.fill();
-          ctx.fillStyle = palette.neutralTagText;
-        }
+        const tagColours = rarityTagColours(item.targetRarity, palette);
+        ctx.fillStyle = tagColours.bg;
+        ctx.fill();
+        ctx.fillStyle = tagColours.fg;
         ctx.font = `700 11px ${fontFamily}`;
         ctx.textAlign = "center";
         ctx.fillText(rarityBadgeText, metaX + rarityBadgeW / 2, line1Y);
