@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useDeferredValue, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   calculateSummonProbabilities,
@@ -46,6 +53,10 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
   const [mode, setMode] = useState<"FORWARD" | "INVERSE">("FORWARD");
   const [customMultis, setCustomMultis] = useState(plannedMultis);
   const [customSingles, setCustomSingles] = useState(plannedSingles);
+  useEffect(() => {
+    setCustomMultis(plannedMultis);
+    setCustomSingles(plannedSingles);
+  }, [plannedMultis, plannedSingles]);
   const [desiredNp, setDesiredNp] = useState<NpTarget>(1);
   const [desiredPercent, setDesiredPercent] = useState(90);
   const [rateMode, setRateMode] = useState<"target" | "ssr" | "sr">("target");
@@ -467,8 +478,11 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             ) : (
               <div className="summon-result-summary" role="status">
                 <strong>
-                  {inverse.multis} multis + {inverse.singles} singles ·{" "}
-                  {inverse.summonResults} summons
+                  {inverse.multis} {inverse.multis === 1 ? "multi" : "multis"} +{" "}
+                  {inverse.singles}{" "}
+                  {inverse.singles === 1 ? "single" : "singles"} ·{" "}
+                  {inverse.summonResults}{" "}
+                  {inverse.summonResults === 1 ? "summon" : "summons"}
                 </strong>
                 <span>
                   {inverse.paidSummons} paid ·{" "}

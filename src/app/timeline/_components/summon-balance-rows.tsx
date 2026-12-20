@@ -44,19 +44,19 @@ export function SummonBalanceRows({
         .join(" · "),
     },
     {
-      resource: "SUMMON_TICKET" as const,
-      beforeValue: before.SUMMON_TICKET,
-      afterValue: after.SUMMON_TICKET,
-      delta: cost.ticketsSpent
-        ? `−${cost.ticketsSpent.toLocaleString("en-NZ")} spent`
-        : "",
-    },
-    {
       resource: "SAINT_QUARTZ_FRAGMENT" as const,
       beforeValue: before.SAINT_QUARTZ_FRAGMENT,
       afterValue: after.SAINT_QUARTZ_FRAGMENT,
       delta: cost.fragmentsConverted
         ? `−${cost.fragmentsConverted.toLocaleString("en-NZ")} converted`
+        : "",
+    },
+    {
+      resource: "SUMMON_TICKET" as const,
+      beforeValue: before.SUMMON_TICKET,
+      afterValue: after.SUMMON_TICKET,
+      delta: cost.ticketsSpent
+        ? `−${cost.ticketsSpent.toLocaleString("en-NZ")} spent`
         : "",
     },
   ];
@@ -69,7 +69,12 @@ export function SummonBalanceRows({
             <ResourceLabel resource={resource} compact />
           </dt>
           <dd>
-            <small className="timeline-change-balance-delta">{delta}</small>
+            <small
+              className="timeline-change-balance-delta"
+              data-shortfall={afterValue < 0 ? "true" : undefined}
+            >
+              {delta}
+            </small>
             <span className="timeline-change-balance-before">
               {includeSrLabels ? (
                 <span className="sr-only">Before: </span>
@@ -82,11 +87,13 @@ export function SummonBalanceRows({
             {includeSrLabels ? <span className="sr-only"> to </span> : null}
             <span
               className="timeline-change-balance-after"
+              data-changed={afterValue !== beforeValue ? "true" : undefined}
               data-shortfall={afterValue < 0 ? "true" : undefined}
             >
               {includeSrLabels ? (
                 <span className="sr-only">After: </span>
               ) : null}
+              {afterValue < 0 ? "⚠ " : ""}
               {afterValue.toLocaleString("en-NZ")}
             </span>
           </dd>
