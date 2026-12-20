@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import { buildPageMetadata } from "~/app/_lib/site";
+import { siteUrl } from "~/app/_lib/site-url";
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { serialiseScheduleTime } from "~/app/timeline/_lib/schedule-date";
 import { ServantDirectoryClient } from "./_components/servant-directory-client";
@@ -47,12 +49,25 @@ export default async function ServantDirectoryPage() {
   });
   return (
     <main className="content-page">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serialiseJsonLd(
+            buildBreadcrumbJsonLd(
+              [
+                { name: "Home", path: "/" },
+                { name: "Servants", path: "/servants" },
+              ],
+              siteUrl,
+            ),
+          ),
+        }}
+      />
       <ContentAppBar href="/pity-calculator" label="Pity calculator" />
       <div className="content-sheet-wrap">
         <article className="content-sheet">
           <header className="sheet-header">
             <div className="sheet-header-titles">
-              <p className="sheet-eyebrow">FGO Global (NA) Servant Index</p>
               <h1>FGO NA Upcoming Servant Banners</h1>
             </div>
             <div className="sheet-header-actions">

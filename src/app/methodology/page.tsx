@@ -28,7 +28,6 @@ export default function MethodologyPage() {
           />
           <header className="sheet-header">
             <div className="sheet-header-titles">
-              <p className="sheet-eyebrow">Forecast Methodology</p>
               <h1>How the forecast works</h1>
             </div>
           </header>

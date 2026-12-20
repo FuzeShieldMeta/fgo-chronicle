@@ -100,7 +100,6 @@ export default async function YearlySchedulePage({
         <article className="content-sheet">
           <header className="sheet-header">
             <div className="sheet-header-titles">
-              <p className="sheet-eyebrow">FGO Global (NA) Schedule</p>
               <h1>FGO NA {year} Banner Schedule &amp; Events</h1>
             </div>
             <div className="sheet-header-actions">

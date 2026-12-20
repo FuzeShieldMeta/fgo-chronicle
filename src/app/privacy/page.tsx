@@ -17,7 +17,6 @@ export default function PrivacyPage() {
         <article className="content-sheet">
           <header className="sheet-header">
             <div className="sheet-header-titles">
-              <p className="sheet-eyebrow">Privacy &amp; Data</p>
               <h1>Privacy policy</h1>
             </div>
           </header>

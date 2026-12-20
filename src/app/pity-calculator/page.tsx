@@ -1,6 +1,8 @@
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { Suspense } from "react";
+import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import { buildPageMetadata } from "~/app/_lib/site";
+import { siteUrl } from "~/app/_lib/site-url";
 import Link from "next/link";
 
 import { PityCalculatorClient } from "./_components/pity-calculator-client";
@@ -17,6 +19,20 @@ export const metadata = buildPageMetadata({
 export default function PityCalculatorPage() {
   return (
     <main className="content-page">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serialiseJsonLd(
+            buildBreadcrumbJsonLd(
+              [
+                { name: "Home", path: "/" },
+                { name: "Pity calculator", path: "/pity-calculator" },
+              ],
+              siteUrl,
+            ),
+          ),
+        }}
+      />
       <ContentAppBar />
 
       <div className="content-sheet-wrap">

@@ -14,11 +14,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     {
       url: new URL("/", siteUrl).toString(),
+      lastModified: now,
       changeFrequency: "daily",
       priority: 1,
     },
     {
       url: new URL("/servants", siteUrl).toString(),
+      lastModified: now,
       changeFrequency: "daily",
       priority: 0.9,
     },
@@ -39,6 +41,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     ...activeYears.map((year) => ({
       url: new URL(`/schedule/${year}`, siteUrl).toString(),
+      lastModified: now,
       changeFrequency: "daily" as const,
       priority: 0.8,
     })),
@@ -50,6 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...staticRoutes,
       ...servants.map((servant) => ({
         url: new URL(servantPath(servant.id, servant.name), siteUrl).toString(),
+        lastModified: now,
         changeFrequency: "weekly" as const,
         priority: 0.7,
       })),

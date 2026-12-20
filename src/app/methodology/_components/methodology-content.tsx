@@ -21,7 +21,7 @@ export const methodologyFaqItems: readonly FaqItem[] = [
   {
     question: "Which resources are included in the forecast?",
     answer:
-      "The forecast tracks Saint Quartz, fragments (7 fragments convert to 1 Saint Quartz when enabled), Summon Tickets, Holy Grails, and Crystallised Lores from events, logins, weekly Master Missions, monthly Mana Prism tickets, and story chapters. Paid-only banners are left out of your Free SQ balance.",
+      "The forecast tracks Saint Quartz, fragments (7 fragments convert to 1 Saint Quartz when enabled), Summon Tickets, Holy Grails, and Crystallised Lores from events, logins, weekly Master Missions, monthly Mana Prism tickets, and story chapters. Paid-only banners are left out of your SQ balance.",
   },
 ];
 
