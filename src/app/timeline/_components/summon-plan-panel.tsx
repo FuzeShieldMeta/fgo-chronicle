@@ -19,7 +19,7 @@ import type {
 import { formatCalendarDay } from "../_lib/schedule-date";
 import { standardSoloSsrRate } from "../_lib/summon-rate";
 import { ResourceIcon } from "./resource-label";
-import { SummonBalanceRows } from "./summon-balance-rows";
+import { ShortfallWarningIcon, SummonBalanceRows } from "./summon-balance-rows";
 import {
   allocatePresetPulls,
   automaticFragmentConversion,
@@ -257,7 +257,7 @@ function SpendStepper({
             data-changed={changed ? "true" : undefined}
             data-shortfall={shortfall ? "true" : undefined}
           >
-            {shortfall ? "⚠ " : ""}
+            {shortfall ? <ShortfallWarningIcon /> : null}
             {after.toLocaleString("en-NZ")}
           </span>
         </span>
@@ -727,11 +727,20 @@ export function SummonPlanPanel({
                             : undefined
                         }
                       >
-                        {pullsRemaining < 0
-                          ? `⚠ Short by ${Math.abs(pullsRemaining).toLocaleString("en-NZ")}`
-                          : isOverBudget
-                            ? `⚠ ${pullsRemaining.toLocaleString("en-NZ")} net left`
-                            : `${pullsRemaining.toLocaleString("en-NZ")} left`}
+                        {pullsRemaining < 0 ? (
+                          <>
+                            <ShortfallWarningIcon />
+                            Short by{" "}
+                            {Math.abs(pullsRemaining).toLocaleString("en-NZ")}
+                          </>
+                        ) : isOverBudget ? (
+                          <>
+                            <ShortfallWarningIcon />
+                            {pullsRemaining.toLocaleString("en-NZ")} net left
+                          </>
+                        ) : (
+                          `${pullsRemaining.toLocaleString("en-NZ")} left`
+                        )}
                       </span>
                     ) : null}
                   </div>

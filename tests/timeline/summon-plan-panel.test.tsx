@@ -164,7 +164,7 @@ it("shows a shortfall and offers explicit fragment conversion without auto-drain
   );
 
   expect(html.replace(/<[^>]*>/gu, "")).toContain(
-    "SQ−30 spentBefore: 26→ to After: ⚠ -4",
+    "SQ−30 spentBefore: 26→ to After: -4",
   );
   expect(html.replace(/<[^>]*>/gu, "")).toContain(
     "FragmentsBefore: 28→ to After: 28",
@@ -307,7 +307,7 @@ it("restores the original session before previewing an edit", () => {
 
   const text = html.replace(/<[^>]*>/gu, "");
   expect(text).toContain("330 pulls(30 multis)");
-  expect(text).toContain("SQ−900 spentBefore: 598→ to After: ⚠ -302");
+  expect(text).toContain("SQ−900 spentBefore: 598→ to After: -302");
   expect(html).not.toContain("-1202");
 });
 

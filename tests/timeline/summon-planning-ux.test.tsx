@@ -320,7 +320,7 @@ describe("TimelineDayDetails streamlined editing", () => {
     );
 
     expect(screen.getByText(/Available: 368 pulls/)).toBeTruthy();
-    const remainingLabel = screen.getByText("⚠ 38 net left");
+    const remainingLabel = screen.getByText(/38 net left/);
     expect(remainingLabel.getAttribute("data-shortfall")).toBe("true");
   });
 });

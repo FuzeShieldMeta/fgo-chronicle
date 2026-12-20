@@ -2,6 +2,27 @@ import type { ForecastBalances } from "../_lib/player-forecast";
 import type { SummonCost } from "../_lib/summon-cost";
 import { ResourceLabel } from "./resource-label";
 
+export function ShortfallWarningIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flexShrink: 0, verticalAlign: "-1px", marginInlineEnd: "3px" }}
+    >
+      <path d="M8 2 14.5 13.5H1.5L8 2Z" />
+      <path d="M8 6.5v3" />
+      <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function SummonBalanceRows({
   before,
   after,
@@ -93,7 +114,7 @@ export function SummonBalanceRows({
               {includeSrLabels ? (
                 <span className="sr-only">After: </span>
               ) : null}
-              {afterValue < 0 ? "⚠ " : ""}
+              {afterValue < 0 ? <ShortfallWarningIcon /> : null}
               {afterValue.toLocaleString("en-NZ")}
             </span>
           </dd>
