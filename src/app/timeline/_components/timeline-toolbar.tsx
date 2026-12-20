@@ -119,6 +119,30 @@ export const TimelineToolbar = memo(function TimelineToolbar({
       </nav>
 
       <div className="timeline-header-actions">
+        {monthJumps.length > 0 ? (
+          <label className="timeline-mobile-month-picker">
+            <span className="sr-only">Jump to month</span>
+            <select
+              className="timeline-mobile-month-select"
+              aria-label="Jump to month"
+              value={
+                monthJumps.find(({ day }) => day.startsWith(visibleMonth))
+                  ?.day ??
+                monthJumps[0]?.day ??
+                ""
+              }
+              onChange={(event) => {
+                if (event.target.value) onJumpToMonth(event.target.value);
+              }}
+            >
+              {monthJumps.map(({ day, month, year }) => (
+                <option key={day} value={day}>
+                  {month} {year}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <button
           type="button"
           className="timeline-header-today-button"

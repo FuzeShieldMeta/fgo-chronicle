@@ -74,6 +74,7 @@ export function TimelineDetailsLayer({
   const layerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const returnFocusIdRef = useRef(returnFocusId);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const isMobile = useMediaQuery(mobileDetailsQuery);
   const isModal = active && isMobile;
 
@@ -180,6 +181,47 @@ export function TimelineDetailsLayer({
       onKeyDown={handleKeyDown}
       onClick={(event) => {
         if (event.target === event.currentTarget) closeRef.current();
+      }}
+      onTouchStart={(event) => {
+        if (event.touches.length !== 1) {
+          swipeStartRef.current = null;
+          return;
+        }
+        const touch = event.touches[0];
+        if (!touch) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("input, select, textarea")) {
+          swipeStartRef.current = null;
+          return;
+        }
+        const onHandle = Boolean(target?.closest(".timeline-details-handle"));
+        if (!onHandle) {
+          for (
+            let node: HTMLElement | null = target;
+            node && node !== layerRef.current;
+            node = node.parentElement
+          ) {
+            if (node.scrollTop > 0) {
+              swipeStartRef.current = null;
+              return;
+            }
+          }
+        }
+        swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+      }}
+      onTouchEnd={(event) => {
+        const start = swipeStartRef.current;
+        swipeStartRef.current = null;
+        const touch = event.changedTouches[0];
+        if (!start || !touch) return;
+        const deltaY = touch.clientY - start.y;
+        const deltaX = Math.abs(touch.clientX - start.x);
+        if (deltaY >= 72 && deltaY > deltaX * 1.5) {
+          closeRef.current();
+        }
+      }}
+      onTouchCancel={() => {
+        swipeStartRef.current = null;
       }}
     >
       {children}

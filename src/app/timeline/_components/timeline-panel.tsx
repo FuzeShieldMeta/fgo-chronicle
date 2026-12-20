@@ -18,6 +18,9 @@ export const TimelinePanel = forwardRef<
       }
       data-empty={empty ? "true" : "false"}
     >
+      {!empty ? (
+        <div className="timeline-details-handle" aria-hidden="true" />
+      ) : null}
       {children}
     </aside>
   );
