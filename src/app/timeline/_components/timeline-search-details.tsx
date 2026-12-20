@@ -49,7 +49,7 @@ import {
   formatScheduleDate,
   shortTimeZoneLabel,
 } from "../_lib/schedule-date";
-import { calendarDayKey } from "../_lib/schedule-layout";
+import { calendarDayDistance, calendarDayKey } from "../_lib/schedule-layout";
 
 export type TimelineSearchState = { query: string; expanded: string[] };
 
@@ -123,7 +123,13 @@ function formatRailParts(
       relative = "Live now";
     }
   } else {
-    const days = Math.max(1, Math.ceil((startMs - nowMs) / MS_PER_DAY));
+    const todayKey = calendarDayKey(now, "EXACT", timeZone);
+    const startKey = calendarDayKey(
+      entry.startsAt,
+      entry.startsAtPrecision,
+      timeZone,
+    );
+    const days = Math.max(1, calendarDayDistance(todayKey, startKey));
     relative = `In ${days}d`;
   }
 
@@ -997,7 +1003,7 @@ export function TimelineSearchResult({
               : `Plan summons on ${entry.name}`
           }
         >
-          {planned ? "Planned ✓" : "Plan"}
+          {planned ? "Edit plan" : "Plan"}
         </button>
       ) : null}
     </div>
