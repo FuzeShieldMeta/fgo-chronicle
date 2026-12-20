@@ -2889,12 +2889,26 @@ a.timeline-tonal-button {
 
 .timeline-rail .timeline-rail-name[data-stacked-grid="true"],
 .timeline-ribbon-head .timeline-rail-name[data-stacked-grid="true"] {
+  position: relative;
+  left: 0;
+  width: 100%;
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-start;
   max-width: 100%;
   padding: 10px 14px;
   gap: 10px;
+}
+
+.timeline-rail
+  .timeline-rail-name[data-stacked-grid="true"]
+  :is(.timeline-rail-name-text, .timeline-rail-servants),
+.timeline-ribbon-head:not([data-curved="true"])
+  .timeline-rail-name[data-stacked-grid="true"]
+  :is(.timeline-rail-name-text, .timeline-rail-servants) {
+  position: sticky;
+  left: var(--timeline-sticky-label-inset);
+  max-width: 100%;
 }
 
 .timeline-rail
@@ -4865,21 +4879,29 @@ a.timeline-tonal-button {
 
 .summon-stepper-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   color: var(--income-resource-colour, var(--md-on-surface));
 }
 
 .summon-stepper-resource-label {
   display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: inherit;
-  font-size: clamp(0.8125rem, 2.5vw, 0.875rem);
+  font-size: clamp(0.75rem, 2.3vw, 0.8125rem);
   font-weight: 650;
   white-space: nowrap;
+}
+
+.summon-stepper-resource-label span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .summon-stepper-resource-label img {
@@ -4889,10 +4911,11 @@ a.timeline-tonal-button {
 
 .summon-stepper-balance {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: baseline;
-  gap: 3px;
+  gap: 2px;
   color: inherit;
-  font-size: clamp(0.8125rem, 2.5vw, 0.875rem);
+  font-size: clamp(0.75rem, 2.3vw, 0.8125rem);
   font-weight: 450;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -5536,6 +5559,12 @@ a.timeline-tonal-button {
 .timeline-start-resource,
 .timeline-start-pulls {
   inset-block: 0;
+}
+
+.timeline-shell[data-catching-up="true"] .timeline-start-resource,
+.timeline-shell[data-catching-up="true"] .timeline-start-pulls {
+  opacity: 0.4;
+  transition: opacity 150ms ease;
 }
 
 .timeline-start-heading {
@@ -10290,6 +10319,11 @@ a.timeline-pickup-servant-link:hover {
   color: var(--search-gold-ink);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.timeline-search-gold-subline {
+  display: block;
+  margin-top: 2px;
 }
 
 .timeline-matched-servant-links {
