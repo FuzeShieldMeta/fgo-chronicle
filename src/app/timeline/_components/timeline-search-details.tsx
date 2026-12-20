@@ -567,15 +567,12 @@ function MatchedServantSummaryBox({
                         ? " (Live)"
                         : ` (${nextStandardDays}d)`}
                       {earlierPaidDays !== null ? (
-                        <>
-                          {" · "}
-                          <span className="timeline-search-gold-note">
-                            + {earlierPaidLabel}
-                            {earlierPaidDays === 0
-                              ? " now"
-                              : ` in ${earlierPaidDays}d`}
-                          </span>
-                        </>
+                        <span className="timeline-search-gold-note timeline-search-gold-subline">
+                          + {earlierPaidLabel}
+                          {earlierPaidDays === 0
+                            ? " now"
+                            : ` in ${earlierPaidDays}d`}
+                        </span>
                       ) : null}
                     </>
                   ) : nextPaidBanner ? (

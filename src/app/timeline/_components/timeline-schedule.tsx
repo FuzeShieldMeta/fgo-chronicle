@@ -2858,6 +2858,12 @@ function TimelineScheduleContent({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [clearInitialFocus]);
 
+  const catchingUpBalances = Boolean(
+    !forecastReady &&
+    playerProfile &&
+    playerProfile.snapshot.effectiveDate < calendar.today,
+  );
+
   return (
     <section
       ref={scheduleRef}
@@ -2865,6 +2871,7 @@ function TimelineScheduleContent({
       aria-label="Two-year schedule"
       data-stacking-mode={classicStacking ? "classic" : "ribbon"}
       data-sync-status={plannerSync.status}
+      data-catching-up={catchingUpBalances ? "true" : undefined}
       data-has-plan-pins={forecastSessions.some(
         ({ day, status }) => status === "PLANNED" && day >= calendar.today,
       )}

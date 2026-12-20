@@ -1269,7 +1269,7 @@ export function TimelineDayDetails({
                   {automaticRate ? (
                     <option value="AUTOMATIC">{automaticRate.label}</option>
                   ) : null}
-                  <option value="ENTERED">Enter another rate</option>
+                  <option value="ENTERED">Custom rate…</option>
                 </select>
                 {automaticRate || waitingForBanner ? null : (
                   <small>Rarity is unavailable. Enter the target rate.</small>
