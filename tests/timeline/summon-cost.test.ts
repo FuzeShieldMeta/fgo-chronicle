@@ -4,6 +4,7 @@ import {
   allocatePresetPulls,
   automaticFragmentConversion,
   calculateAvailablePulls,
+  calculateRemainingPulls,
   calculateSummonCost,
   forecastPullBudget,
   formatMultiSingleBreakdown,
@@ -190,6 +191,35 @@ describe("forecastPullBudget, standardSsrOdds and calculateAvailablePulls", () =
       multis: 0,
       singles: 0,
     });
+    expect(forecastPullBudget(-188, 98, 0)).toEqual({
+      total: 38,
+      multis: 3,
+      singles: 5,
+    });
+  });
+
+  it("calculates remaining pulls consistently across in-budget, currency-deficit, and shortfall plans", () => {
+    expect(
+      calculateRemainingPulls({
+        availablePulls: 368,
+        plannedPulls: 330,
+        after: { quartz: -188, tickets: 98, fragments: 0 },
+      }),
+    ).toBe(38);
+    expect(
+      calculateRemainingPulls({
+        availablePulls: 200,
+        plannedPulls: 330,
+        after: { quartz: -400, tickets: 0, fragments: 0 },
+      }),
+    ).toBe(-130);
+    expect(
+      calculateRemainingPulls({
+        availablePulls: 100,
+        plannedPulls: 33,
+        after: { quartz: 180, tickets: 1, fragments: 0 },
+      }),
+    ).toBe(67);
   });
 
   it("evaluates standardSsrOdds at zero, sub-pity, and pity-capped thresholds", () => {

@@ -13,18 +13,46 @@ export function forecastPullBudget(
   tickets: number,
   fragments: number,
 ) {
-  const convertedQuartz = Math.floor(
-    Math.max(0, fragments) / fragmentsPerQuartz,
+  const convertedQuartz = Math.floor(fragments / fragmentsPerQuartz);
+  const base = Math.max(
+    0,
+    Math.floor((quartz + convertedQuartz) / quartzPerSingle) + tickets,
   );
-  const base =
-    Math.floor(Math.max(0, quartz + convertedQuartz) / quartzPerSingle) +
-    Math.max(0, tickets);
   const multis = Math.floor(base / paidSummonsPerMulti);
   return {
     total: base + multis,
     multis,
     singles: base % paidSummonsPerMulti,
   };
+}
+
+export function calculateRemainingPulls({
+  availablePulls,
+  plannedPulls,
+  after,
+  autoConvertFragments = true,
+}: {
+  availablePulls: number;
+  plannedPulls: number;
+  after: {
+    quartz: number;
+    tickets: number;
+    fragments: number;
+  };
+  autoConvertFragments?: boolean;
+}): number {
+  const netRemaining = availablePulls - plannedPulls;
+  const hasCurrencyDeficit =
+    after.quartz < 0 || after.tickets < 0 || after.fragments < 0;
+  if (hasCurrencyDeficit || plannedPulls > availablePulls) {
+    return netRemaining;
+  }
+  const fromAfter = forecastPullBudget(
+    after.quartz,
+    after.tickets,
+    autoConvertFragments ? after.fragments : 0,
+  ).total;
+  return Math.min(fromAfter, netRemaining);
 }
 
 export function remainingQuartzForTargetPulls({
