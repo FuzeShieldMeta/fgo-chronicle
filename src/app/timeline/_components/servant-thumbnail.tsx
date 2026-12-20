@@ -21,12 +21,14 @@ export function ServantThumbnail({
   name,
   size,
   priority,
+  eager = false,
   responsive = false,
 }: {
   url?: string | null;
   name?: string | null;
   size: number;
   priority?: "low" | "auto";
+  eager?: boolean;
   responsive?: boolean;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function ServantThumbnail({
           alt=""
           width={size}
           height={size}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
           decoding="async"
           fetchPriority={priority === "low" ? "low" : undefined}
           onLoad={() => setLoadedUrl(url)}

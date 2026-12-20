@@ -361,7 +361,7 @@ export function RailServantThumbnails({
             url={servant.thumbnailUrl}
             name={servant.name}
             size={space.size}
-            priority="low"
+            eager
           />
         </span>
       ))}
