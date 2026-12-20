@@ -1,12 +1,23 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-
-import type { ForecastBalances } from "~/app/timeline/_lib/player-forecast";
 import {
-  formatCalendarDay,
-  type ScheduleAvailabilityState,
-} from "../_lib/schedule-date";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+
+import type {
+  ForecastBalances,
+  ForecastResourceType,
+} from "~/app/timeline/_lib/player-forecast";
+import { formatCalendarDay } from "../_lib/schedule-date";
+import { standardSoloSsrRate } from "../_lib/summon-rate";
 import { ResourceIcon } from "./resource-label";
 import { SummonBalanceRows } from "./summon-balance-rows";
 import {
@@ -16,8 +27,8 @@ import {
   calculateSummonCost,
   fragmentsPerQuartz,
   paidSummonsPerMulti,
+  pullsForTargetProbability,
   quartzPerMulti,
-  quartzPerSingle,
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
@@ -55,11 +66,8 @@ export type SummonPlanBanner = {
   campaignKey?: string | null;
 };
 
-const multiPresets = [1, 3, 5, 10, 20, 30] as const;
-const baseOddsPresets = [
-  { label: "50% (~87)", targetPulls: 87 },
-  { label: "75% (~173)", targetPulls: 173 },
-] as const;
+const quickMultiPresets = [3, 5, 10, 15, 20] as const;
+
 const pullBudgets = [
   { label: "Quartz only", useFragments: false, useTickets: false },
   { label: "Quartz + fragments", useFragments: true, useTickets: false },
@@ -70,8 +78,37 @@ const pullBudgets = [
   },
 ] as const;
 
-function summonBreakdown(multis: number, singles: number) {
-  return `(${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"} + ${singles.toLocaleString("en-NZ")} ${singles === 1 ? "single" : "singles"})`;
+function formatPlanBreakdown({
+  multis,
+  quartzSingles,
+  tickets,
+  singleBonuses,
+}: {
+  multis: number;
+  quartzSingles: number;
+  tickets: number;
+  singleBonuses: number;
+}) {
+  const parts: string[] = [];
+  if (multis > 0) {
+    parts.push(
+      `${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"}`,
+    );
+  }
+  if (quartzSingles > 0) {
+    parts.push(
+      `${quartzSingles.toLocaleString("en-NZ")} ${quartzSingles === 1 ? "SQ single" : "SQ singles"}`,
+    );
+  }
+  if (tickets > 0) {
+    parts.push(
+      `${tickets.toLocaleString("en-NZ")} ${tickets === 1 ? "ticket" : "tickets"}`,
+    );
+  }
+  if (singleBonuses > 0) {
+    parts.push(`+${singleBonuses.toLocaleString("en-NZ")} bonus`);
+  }
+  return parts.length > 0 ? `(${parts.join(" · ")})` : "(0 summons)";
 }
 
 type SpendInputField =
@@ -88,15 +125,203 @@ function blockNonIntegerKey(event: KeyboardEvent<HTMLInputElement>) {
 function parseWholeNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (trimmed === "") return 0;
+  if (!/^\d+$/.test(trimmed)) return null;
   const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  const truncated = Math.trunc(parsed);
-  return Number.isSafeInteger(truncated) ? truncated : null;
+  if (!Number.isSafeInteger(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+function formatRatePercent(rate: number): string {
+  const pct = rate * 100;
+  if (Number.isInteger(pct)) return `${pct}%`;
+  return `${Number(pct.toFixed(2))}%`;
+}
+
+function SpendStepper({
+  id,
+  label,
+  resource,
+  before,
+  after,
+  subHint,
+  subHintTone,
+  value,
+  inputValue,
+  step = 1,
+  highlighted = false,
+  overBudget = false,
+  onStep,
+  onInputChange,
+  onInputBlur,
+}: {
+  id: string;
+  label: string;
+  resource: ForecastResourceType;
+  before: number;
+  after: number;
+  subHint?: string | null;
+  subHintTone?: "error" | "positive";
+  value: number;
+  inputValue: number | "";
+  step?: number;
+  highlighted?: boolean;
+  overBudget?: boolean;
+  onStep: (direction: -1 | 1) => void;
+  onInputChange: (raw: string) => void;
+  onInputBlur: () => void;
+}) {
+  const stepRef = useRef(onStep);
+  stepRef.current = onStep;
+  const holdTimeoutRef = useRef<number | null>(null);
+  const repeatTimeoutRef = useRef<number | null>(null);
+  const holdDirectionRef = useRef<-1 | 1 | null>(null);
+  const didRepeatRef = useRef(false);
+
+  const stopHold = useCallback(() => {
+    holdDirectionRef.current = null;
+    if (holdTimeoutRef.current !== null) {
+      window.clearTimeout(holdTimeoutRef.current);
+      holdTimeoutRef.current = null;
+    }
+    if (repeatTimeoutRef.current !== null) {
+      window.clearTimeout(repeatTimeoutRef.current);
+      repeatTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopHold, [stopHold]);
+
+  useEffect(() => {
+    if (value <= 0 && holdDirectionRef.current === -1) {
+      stopHold();
+    }
+  }, [stopHold, value]);
+
+  function startHold(direction: -1 | 1) {
+    stopHold();
+    holdDirectionRef.current = direction;
+    didRepeatRef.current = false;
+    holdTimeoutRef.current = window.setTimeout(() => {
+      didRepeatRef.current = true;
+      let delay = 135;
+      const tick = () => {
+        stepRef.current(direction);
+        delay = Math.max(55, Math.round(delay * 0.88));
+        repeatTimeoutRef.current = window.setTimeout(tick, delay);
+      };
+      tick();
+    }, 350);
+  }
+
+  function handleStepClick(direction: -1 | 1) {
+    if (didRepeatRef.current) {
+      didRepeatRef.current = false;
+      return;
+    }
+    onStep(direction);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    const pasted = event.clipboardData.getData("text");
+    if (parseWholeNumber(pasted) === null) {
+      event.preventDefault();
+    }
+  }
+
+  const changed = after !== before;
+  const shortfall = after < 0;
+
+  return (
+    <div
+      className="summon-stepper-field"
+      data-highlighted={highlighted ? "true" : undefined}
+      data-over-budget={overBudget ? "true" : undefined}
+    >
+      <div className="summon-stepper-header" data-resource={resource}>
+        <label htmlFor={id} className="summon-stepper-resource-label">
+          <ResourceIcon resource={resource} />
+          <span>{label}</span>
+        </label>
+        <span
+          key={`${before}:${after}`}
+          className="summon-stepper-balance summon-value-tick"
+          data-changed={changed ? "true" : undefined}
+        >
+          <span className="sr-only">Before: </span>
+          {before.toLocaleString("en-NZ")}
+          <span aria-hidden="true">→</span>
+          <span className="sr-only"> to After: </span>
+          <span
+            className="summon-balance-after"
+            data-changed={changed ? "true" : undefined}
+            data-shortfall={shortfall ? "true" : undefined}
+          >
+            {shortfall ? "⚠ " : ""}
+            {after.toLocaleString("en-NZ")}
+          </span>
+        </span>
+      </div>
+      <div className="summon-stepper-control">
+        <button
+          type="button"
+          className="summon-stepper-btn"
+          aria-label={`Decrease ${label.toLowerCase()}`}
+          disabled={value <= 0}
+          onPointerDown={() => {
+            if (value > 0) startHold(-1);
+          }}
+          onPointerUp={stopHold}
+          onPointerLeave={stopHold}
+          onPointerCancel={stopHold}
+          onClick={() => handleStepClick(-1)}
+        >
+          <span aria-hidden="true">−</span>
+        </button>
+        <input
+          id={id}
+          type="number"
+          min="0"
+          step={step}
+          inputMode="numeric"
+          value={inputValue}
+          onKeyDown={blockNonIntegerKey}
+          onPaste={handlePaste}
+          onFocus={(event) => {
+            try {
+              event.currentTarget.select();
+            } catch {
+              // Ignore browsers that disallow selection on number inputs.
+            }
+          }}
+          onBlur={onInputBlur}
+          onChange={(event) => onInputChange(event.target.value)}
+        />
+        <button
+          type="button"
+          className="summon-stepper-btn"
+          aria-label={`Increase ${label.toLowerCase()}`}
+          onPointerDown={() => startHold(1)}
+          onPointerUp={stopHold}
+          onPointerLeave={stopHold}
+          onPointerCancel={stopHold}
+          onClick={() => handleStepClick(1)}
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+      </div>
+      <div className="summon-stepper-subslot">
+        {subHint ? (
+          <small className="summon-stepper-subhint" data-tone={subHintTone}>
+            {subHint}
+          </small>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function SummonPlanPanel({
   day,
-  dayCountdown = null,
   banner,
   target,
   balances,
@@ -111,15 +336,19 @@ export function SummonPlanPanel({
   autoConvertFragments = true,
   originalCostIncluded = true,
   onShowOdds,
+  onMoveToDay,
+  formId = "summon-plan-form",
+  externalFooter = false,
+  highlightApplied = false,
+  summaryRef,
 }: {
   day: string;
-  dayCountdown?: { label: string; state: ScheduleAvailabilityState } | null;
   banner: SummonPlanBanner | null;
   target: SummonPlanTarget | null;
   balances: ForecastBalances;
   spending: SummonPlanSpending;
   onSpendingChange: (spending: SummonPlanSpending) => void;
-  onSave: (session: SummonSession) => void;
+  onSave: (session: SummonSession) => boolean | void;
   earliestAffordableDay?: string | null;
   editingSession?: SummonSession | null;
   onNewPlan?: () => void;
@@ -128,11 +357,25 @@ export function SummonPlanPanel({
   autoConvertFragments?: boolean;
   originalCostIncluded?: boolean;
   onShowOdds?: () => void;
+  onMoveToDay?: (nextDay: string) => void;
+  formId?: string;
+  externalFooter?: boolean;
+  highlightApplied?: boolean;
+  summaryRef?: RefObject<HTMLElement | null>;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [blankFields, setBlankFields] = useState<
     Partial<Record<SpendInputField, boolean>>
   >({});
+  const [flashedFields, setFlashedFields] = useState<
+    Partial<Record<SpendInputField, boolean>>
+  >({});
+
+  useEffect(() => {
+    if (Object.keys(flashedFields).length === 0) return;
+    const timeout = window.setTimeout(() => setFlashedFields({}), 280);
+    return () => window.clearTimeout(timeout);
+  }, [flashedFields]);
 
   function fieldValue(field: SpendInputField): number | "" {
     if (blankFields[field] && spending[field] === 0) return "";
@@ -152,6 +395,29 @@ export function SummonPlanPanel({
       current[field] ? { ...current, [field]: false } : current,
     );
     onSpendingChange({ ...spending, [field]: parsed });
+  }
+
+  function stepField(field: SpendInputField, direction: -1 | 1) {
+    setError(null);
+    setBlankFields((current) =>
+      current[field] ? { ...current, [field]: false } : current,
+    );
+    const currentVal = spending[field];
+    if (field === "fragmentsConverted") {
+      const nextVal =
+        direction === 1
+          ? (Math.floor(Math.max(0, currentVal) / fragmentsPerQuartz) + 1) *
+            fragmentsPerQuartz
+          : Math.max(
+              0,
+              (Math.ceil(Math.max(0, currentVal) / fragmentsPerQuartz) - 1) *
+                fragmentsPerQuartz,
+            );
+      onSpendingChange({ ...spending, fragmentsConverted: nextVal });
+      return;
+    }
+    const nextVal = Math.max(0, currentVal + direction);
+    onSpendingChange({ ...spending, [field]: nextVal });
   }
 
   function clearBlankField(field: SpendInputField) {
@@ -210,17 +476,31 @@ export function SummonPlanPanel({
     }
   }, [spending]);
 
-  const remaining = cost
-    ? {
-        quartz:
-          previewBalances.SAINT_QUARTZ +
-          cost.quartzFromFragments -
-          cost.quartzSpent,
-        tickets: previewBalances.SUMMON_TICKET - cost.ticketsSpent,
-        fragments:
-          previewBalances.SAINT_QUARTZ_FRAGMENT - cost.fragmentsConverted,
-      }
-    : null;
+  const remaining = useMemo(
+    () =>
+      cost
+        ? {
+            quartz:
+              previewBalances.SAINT_QUARTZ +
+              cost.quartzFromFragments -
+              cost.quartzSpent,
+            tickets: previewBalances.SUMMON_TICKET - cost.ticketsSpent,
+            fragments:
+              previewBalances.SAINT_QUARTZ_FRAGMENT - cost.fragmentsConverted,
+          }
+        : null,
+    [
+      cost,
+      previewBalances.SAINT_QUARTZ,
+      previewBalances.SAINT_QUARTZ_FRAGMENT,
+      previewBalances.SUMMON_TICKET,
+    ],
+  );
+  const isOverBudget = Boolean(
+    remaining &&
+    (remaining.quartz < 0 || remaining.tickets < 0 || remaining.fragments < 0),
+  );
+
   const shortfallFragments =
     cost && remaining && remaining.quartz < 0
       ? automaticFragmentConversion({
@@ -234,6 +514,53 @@ export function SummonPlanPanel({
   const singleBonuses = Math.floor(
     (paidSingles + spending.startingBonusCount) / paidSummonsPerMulti,
   );
+
+  const activeRate = target?.rate ?? standardSoloSsrRate;
+  const isNonStandardRate = Math.abs(activeRate - standardSoloSsrRate) > 1e-6;
+  const guaranteedEligible = target?.guaranteedEligible ?? true;
+  const remainingPityPulls = Math.max(
+    0,
+    summonPityThreshold - (target?.startingGuaranteedCount ?? 0),
+  );
+  const oddsPresets = useMemo(() => {
+    const cap = guaranteedEligible ? remainingPityPulls : null;
+    const fifty = pullsForTargetProbability({
+      probability: 0.5,
+      rate: activeRate,
+      guaranteedAt: cap,
+    });
+    const seventyFive = pullsForTargetProbability({
+      probability: 0.75,
+      rate: activeRate,
+      guaranteedAt: cap,
+    });
+    const items: Array<{ label: string; targetPulls: number }> = [
+      { label: `50% (~${fifty})`, targetPulls: fifty },
+      { label: `75% (~${seventyFive})`, targetPulls: seventyFive },
+    ];
+    if (guaranteedEligible) {
+      items.push({
+        label: `Pity (${remainingPityPulls})`,
+        targetPulls: remainingPityPulls,
+      });
+    } else {
+      const ninety = pullsForTargetProbability({
+        probability: 0.9,
+        rate: activeRate,
+        guaranteedAt: null,
+      });
+      items.push({ label: `90% (~${ninety})`, targetPulls: ninety });
+    }
+    return items;
+  }, [activeRate, guaranteedEligible, remainingPityPulls]);
+
+  const maxAffordableMultis = useMemo(() => {
+    const convertedSq = Math.floor(
+      Math.max(0, spending.fragmentsConverted) / fragmentsPerQuartz,
+    );
+    const availableSq = Math.max(0, previewBalances.SAINT_QUARTZ + convertedSq);
+    return Math.floor(availableSq / quartzPerMulti);
+  }, [previewBalances.SAINT_QUARTZ, spending.fragmentsConverted]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -275,7 +602,11 @@ export function SummonPlanPanel({
       const session = editingSession
         ? updateSummonSession([editingSession], editingSession.id, draft)[0]!
         : createSummonSession(draft);
-      onSave(session);
+      const savedOk = onSave(session);
+      if (savedOk === false) {
+        setError("Could not save to browser storage.");
+        return;
+      }
       setError(null);
     } catch (cause) {
       setError(
@@ -284,286 +615,321 @@ export function SummonPlanPanel({
     }
   }
 
+  const sqAfter = remaining?.quartz ?? previewBalances.SAINT_QUARTZ;
+  const sqShortfall = sqAfter < 0;
+  const totalAvailablePulls = availablePulls?.[2]?.total ?? null;
+  const pullsRemaining = useMemo(() => {
+    if (totalAvailablePulls === null || !cost || !remaining) return null;
+    if (cost.totalResults > totalAvailablePulls) {
+      return totalAvailablePulls - cost.totalResults;
+    }
+    try {
+      return calculateAvailablePulls({
+        quartz: Math.max(0, remaining.quartz),
+        fragments: autoConvertFragments ? Math.max(0, remaining.fragments) : 0,
+        tickets: Math.max(0, remaining.tickets),
+        startingBonusCount: 0,
+      }).total;
+    } catch {
+      return totalAvailablePulls - cost.totalResults;
+    }
+  }, [autoConvertFragments, cost, remaining, totalAvailablePulls]);
+
   return (
-    <form className="summon-plan-panel" onSubmit={submit} noValidate>
+    <form
+      id={formId}
+      className="summon-plan-panel"
+      onSubmit={submit}
+      noValidate
+    >
+      {/* Consolidated Plan summary + always-visible Balances card (above steppers) */}
       <section
-        className="summon-cost-summary summon-pull-budget"
-        aria-labelledby="summon-pull-budget-heading"
+        ref={summaryRef}
+        className="summon-cost-summary summon-plan-summary summon-unified-summary"
+        aria-labelledby="summon-plan-summary-heading"
+        data-over-budget={isOverBudget ? "true" : undefined}
       >
-        <h3
-          id="summon-pull-budget-heading"
-          className="summon-pull-budget-heading"
-        >
-          <span>
-            Pulls available on{" "}
-            <time dateTime={day}>{formatCalendarDay(day)}</time>
-          </span>
-          {dayCountdown ? (
-            <span
-              className="timeline-availability-chip"
-              data-state={dayCountdown.state}
-            >
-              {dayCountdown.label}
-            </span>
-          ) : null}
+        <h3 id="summon-plan-summary-heading" className="sr-only">
+          Plan summary
         </h3>
-        {availablePulls ? (
-          (() => {
-            const [quartzOnly, withFragments, withAll] = availablePulls;
-            if (!quartzOnly || !withFragments || !withAll) return null;
-            const fragGain = withFragments.total - quartzOnly.total;
-            const ticketGain = withAll.total - withFragments.total;
-            const parts = [
-              `${withAll.multis.toLocaleString("en-NZ")}m + ${withAll.singles.toLocaleString("en-NZ")}s`,
-              `${quartzOnly.total.toLocaleString("en-NZ")} from SQ`,
-            ];
-            if (fragGain > 0) {
-              parts.push(`+${fragGain.toLocaleString("en-NZ")} from fragments`);
-            }
-            if (ticketGain > 0) {
-              parts.push(`+${ticketGain.toLocaleString("en-NZ")} from tickets`);
-            }
-            return (
-              <div className="summon-pull-budget-headline">
-                <strong>
-                  {withAll.total.toLocaleString("en-NZ")}{" "}
-                  {withAll.total === 1 ? "pull" : "pulls"}
+        {cost && remaining ? (
+          <>
+            <div className="summon-summary-hero-row">
+              <div className="summon-summary-pulls-group">
+                <strong
+                  key={cost.totalResults}
+                  className="summon-summary-hero-pulls summon-value-tick"
+                >
+                  {cost.totalResults.toLocaleString("en-NZ")}{" "}
+                  {cost.totalResults === 1 ? "pull" : "pulls"}
                 </strong>
-                <small className="summon-pull-breakdown">
-                  {parts.join(" · ")}
-                </small>
+                <span className="summon-summary-breakdown">
+                  {formatPlanBreakdown({
+                    multis: spending.multis,
+                    quartzSingles: spending.quartzSingles,
+                    tickets: spending.tickets,
+                    singleBonuses,
+                  })}
+                </span>
               </div>
-            );
-          })()
+              <div className="summon-summary-odds-group">
+                <span
+                  key={`${cost.totalResults}:${activeRate}`}
+                  className="summon-summary-odds-value summon-value-tick"
+                >
+                  {(() => {
+                    const startingNp = target?.startingNp ?? 0;
+                    const nextNp = Math.min(6, startingNp + 1);
+                    const reachesPity =
+                      guaranteedEligible &&
+                      cost.totalResults +
+                        (target?.startingGuaranteedCount ?? 0) >=
+                        summonPityThreshold;
+                    if (reachesPity) {
+                      return startingNp > 0
+                        ? `100% · Pity (NP${nextNp})`
+                        : "100% · Pity";
+                    }
+                    const odds = standardSsrOdds(
+                      cost.totalResults,
+                      activeRate,
+                      guaranteedEligible
+                        ? summonPityThreshold
+                        : Number.POSITIVE_INFINITY,
+                    );
+                    return `~${(odds * 100).toFixed(1)}% NP${nextNp}`;
+                  })()}
+                </span>
+                {onShowOdds ? (
+                  <button
+                    type="button"
+                    className="summon-odds-link-btn"
+                    onClick={onShowOdds}
+                  >
+                    Odds <span aria-hidden="true">→</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {availablePulls ? (
+              (() => {
+                const withAll = availablePulls[2];
+                if (!withAll) return null;
+                return (
+                  <div className="summon-summary-available-row">
+                    <span className="summon-summary-available-text">
+                      <strong>
+                        Available: {withAll.total.toLocaleString("en-NZ")}{" "}
+                        {withAll.total === 1 ? "pull" : "pulls"}
+                      </strong>
+                    </span>
+                    {pullsRemaining !== null ? (
+                      <span
+                        className="summon-summary-remaining"
+                        data-shortfall={pullsRemaining < 0 ? "true" : undefined}
+                      >
+                        {pullsRemaining < 0
+                          ? `⚠ Short by ${Math.abs(pullsRemaining).toLocaleString("en-NZ")}`
+                          : `${pullsRemaining.toLocaleString("en-NZ")} left`}
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })()
+            ) : (
+              <p className="summon-helper-text">Pull totals unavailable.</p>
+            )}
+
+            <div className="summon-balance-summary summon-top-balances">
+              <h4 className="summon-balances-heading">Balances</h4>
+              <SummonBalanceRows
+                before={previewBalances}
+                after={{
+                  SAINT_QUARTZ: remaining.quartz,
+                  SUMMON_TICKET: remaining.tickets,
+                  SAINT_QUARTZ_FRAGMENT: remaining.fragments,
+                }}
+                cost={cost}
+                includeSrLabels
+              />
+            </div>
+          </>
         ) : (
-          <p className="summon-helper-text">Pull totals unavailable.</p>
+          <p className="timeline-form-error" role="alert">
+            {hasInvalidFragmentMultiple
+              ? "Convert Saint Quartz Fragments in groups of seven."
+              : "Check the summon and fragment counts."}
+          </p>
         )}
+
+        {isOverBudget ? (
+          <div className="summon-affordability-note">
+            <p role="alert">
+              <strong>Over budget.</strong> You can still save this plan.
+            </p>
+            {earliestAffordableDay === null ? (
+              <p>It is not affordable within the current forecast.</p>
+            ) : earliestAffordableDay && earliestAffordableDay !== day ? (
+              <div className="summon-affordability-row">
+                <p>
+                  Earliest affordable date:{" "}
+                  {formatCalendarDay(earliestAffordableDay)}.
+                </p>
+                {editingSession && onMoveToDay ? (
+                  <button
+                    type="button"
+                    className="summon-secondary-btn summon-move-affordable-btn"
+                    onClick={() => onMoveToDay(earliestAffordableDay)}
+                  >
+                    Move to {formatCalendarDay(earliestAffordableDay)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
+
       <h3 className="summon-section-title">Resource plan</h3>
 
-      <div
-        className="summon-quick-add"
-        role="group"
-        aria-labelledby="summon-quick-add-heading"
-      >
-        <h4 id="summon-quick-add-heading">Quick add</h4>
-        <div className="summon-preset-actions summon-quick-add-grid">
-          {(
-            [
-              {
-                key: "multi",
-                resource: "SAINT_QUARTZ" as const,
-                beforeValue: previewBalances.SAINT_QUARTZ,
-                afterValue: remaining?.quartz ?? previewBalances.SAINT_QUARTZ,
-                primary: `+${quartzPerMulti} SQ`,
-                secondary: "multi",
-                onAdd: () =>
-                  onSpendingChange({
-                    ...spending,
-                    multis: spending.multis + 1,
-                  }),
-              },
-              {
-                key: "single",
-                resource: "SAINT_QUARTZ" as const,
-                beforeValue: previewBalances.SAINT_QUARTZ,
-                afterValue: remaining?.quartz ?? previewBalances.SAINT_QUARTZ,
-                primary: `+${quartzPerSingle} SQ`,
-                secondary: "single",
-                onAdd: () =>
-                  onSpendingChange({
-                    ...spending,
-                    quartzSingles: spending.quartzSingles + 1,
-                  }),
-              },
-              {
-                key: "fragments",
-                resource: "SAINT_QUARTZ_FRAGMENT" as const,
-                beforeValue: previewBalances.SAINT_QUARTZ_FRAGMENT,
-                afterValue:
-                  remaining?.fragments ?? previewBalances.SAINT_QUARTZ_FRAGMENT,
-                primary: `+${fragmentsPerQuartz} fragments`,
-                secondary: "+1 SQ",
-                onAdd: () => {
-                  const base =
-                    Math.floor(
-                      Math.max(0, spending.fragmentsConverted) /
-                        fragmentsPerQuartz,
-                    ) * fragmentsPerQuartz;
-                  onSpendingChange({
-                    ...spending,
-                    fragmentsConverted: base + fragmentsPerQuartz,
-                  });
-                },
-              },
-              {
-                key: "ticket",
-                resource: "SUMMON_TICKET" as const,
-                beforeValue: previewBalances.SUMMON_TICKET,
-                afterValue: remaining?.tickets ?? previewBalances.SUMMON_TICKET,
-                primary: "+1",
-                secondary: "ticket",
-                onAdd: () =>
-                  onSpendingChange({
-                    ...spending,
-                    tickets: spending.tickets + 1,
-                  }),
-              },
-            ] as const
-          ).map(
-            ({
-              key,
-              resource,
-              beforeValue,
-              afterValue,
-              primary,
-              secondary,
-              onAdd,
-            }) => (
-              <div key={key} className="summon-quick-add-item">
-                <span
-                  className="summon-quick-balance"
-                  data-resource={resource}
-                  data-shortfall={afterValue < 0 ? "true" : undefined}
-                >
-                  <ResourceIcon resource={resource} />
-                  <span>
-                    {beforeValue.toLocaleString("en-NZ")} →{" "}
-                    {afterValue.toLocaleString("en-NZ")}
-                  </span>
-                </span>
-                <button type="button" onClick={onAdd}>
-                  <span>{primary}</span> <small>{secondary}</small>
-                </button>
-              </div>
-            ),
-          )}
-        </div>
-      </div>
-
-      <div className="summon-field-grid summon-spend-fields">
-        <label className="summon-field">
-          <span className="summon-field-resource" data-resource="SAINT_QUARTZ">
-            <ResourceIcon resource="SAINT_QUARTZ" />
-            Multis
-          </span>
-          <input
-            type="number"
-            min="0"
-            max="180"
-            step="1"
-            inputMode="numeric"
-            value={fieldValue("multis")}
-            onKeyDown={blockNonIntegerKey}
-            onBlur={() => clearBlankField("multis")}
-            onChange={(event) => updateSpendField("multis", event.target.value)}
-          />
-        </label>
-        <label className="summon-field">
-          <span className="summon-field-resource" data-resource="SAINT_QUARTZ">
-            <ResourceIcon resource="SAINT_QUARTZ" />
-            SQ singles
-          </span>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            inputMode="numeric"
-            value={fieldValue("quartzSingles")}
-            onKeyDown={blockNonIntegerKey}
-            onBlur={() => clearBlankField("quartzSingles")}
-            onChange={(event) =>
-              updateSpendField("quartzSingles", event.target.value)
-            }
-          />
-          {singleBonuses > 0 ? <small>+{singleBonuses} bonus</small> : null}
-        </label>
-        <label className="summon-field">
-          <span
-            className="summon-field-resource"
-            data-resource="SAINT_QUARTZ_FRAGMENT"
-          >
-            <ResourceIcon resource="SAINT_QUARTZ_FRAGMENT" />
-            Fragments
-          </span>
-          <input
-            type="number"
-            min="0"
-            step={fragmentsPerQuartz}
-            inputMode="numeric"
-            value={fieldValue("fragmentsConverted")}
-            onKeyDown={blockNonIntegerKey}
-            onBlur={() => clearBlankField("fragmentsConverted")}
-            onChange={(event) =>
-              updateSpendField("fragmentsConverted", event.target.value)
-            }
-          />
-          {spending.fragmentsConverted > 0 ? (
-            <small>
-              {!hasInvalidFragmentMultiple
-                ? `+${(spending.fragmentsConverted / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ`
-                : `Multiples of ${fragmentsPerQuartz}`}
-            </small>
-          ) : null}
-        </label>
-        <label className="summon-field">
-          <span className="summon-field-resource" data-resource="SUMMON_TICKET">
-            <ResourceIcon resource="SUMMON_TICKET" />
-            Tickets
-          </span>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            inputMode="numeric"
-            value={fieldValue("tickets")}
-            onKeyDown={blockNonIntegerKey}
-            onBlur={() => clearBlankField("tickets")}
-            onChange={(event) =>
-              updateSpendField("tickets", event.target.value)
-            }
-          />
-        </label>
-      </div>
-
-      {shortfallFragments > 0 ? (
-        <button
-          type="button"
-          className="timeline-tonal-button summon-convert-shortfall"
-          onClick={() =>
-            onSpendingChange({
-              ...spending,
-              fragmentsConverted:
-                spending.fragmentsConverted + shortfallFragments,
-            })
+      {/* Colour-coded 2×2 stepper grid with right-aligned live before → after balances */}
+      <div className="summon-stepper-grid">
+        <SpendStepper
+          id="summon-spend-multis"
+          label="Multis"
+          resource="SAINT_QUARTZ"
+          before={previewBalances.SAINT_QUARTZ}
+          after={sqAfter}
+          value={spending.multis}
+          inputValue={fieldValue("multis")}
+          highlighted={Boolean(highlightApplied || flashedFields.multis)}
+          overBudget={sqShortfall && spending.multis > 0}
+          onStep={(dir) => stepField("multis", dir)}
+          onInputChange={(raw) => updateSpendField("multis", raw)}
+          onInputBlur={() => clearBlankField("multis")}
+        />
+        <SpendStepper
+          id="summon-spend-singles"
+          label="SQ singles"
+          resource="SAINT_QUARTZ"
+          before={previewBalances.SAINT_QUARTZ}
+          after={sqAfter}
+          subHint={
+            singleBonuses > 0 &&
+            spending.quartzSingles > 0 &&
+            spending.tickets === 0
+              ? `+${singleBonuses} bonus`
+              : null
           }
-        >
-          Convert {shortfallFragments.toLocaleString("en-NZ")} fragments → +
-          {(shortfallFragments / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ
-          to cover shortfall
-        </button>
-      ) : null}
+          value={spending.quartzSingles}
+          inputValue={fieldValue("quartzSingles")}
+          highlighted={Boolean(highlightApplied || flashedFields.quartzSingles)}
+          overBudget={sqShortfall && spending.quartzSingles > 0}
+          onStep={(dir) => stepField("quartzSingles", dir)}
+          onInputChange={(raw) => updateSpendField("quartzSingles", raw)}
+          onInputBlur={() => clearBlankField("quartzSingles")}
+        />
+        <SpendStepper
+          id="summon-spend-fragments"
+          label="Fragments"
+          resource="SAINT_QUARTZ_FRAGMENT"
+          before={previewBalances.SAINT_QUARTZ_FRAGMENT}
+          after={remaining?.fragments ?? previewBalances.SAINT_QUARTZ_FRAGMENT}
+          subHint={
+            hasInvalidFragmentMultiple
+              ? `Multiples of ${fragmentsPerQuartz}`
+              : spending.fragmentsConverted > 0
+                ? `+${(spending.fragmentsConverted / fragmentsPerQuartz).toLocaleString("en-NZ")} SQ`
+                : null
+          }
+          subHintTone={
+            hasInvalidFragmentMultiple
+              ? "error"
+              : spending.fragmentsConverted > 0
+                ? "positive"
+                : undefined
+          }
+          value={spending.fragmentsConverted}
+          inputValue={fieldValue("fragmentsConverted")}
+          step={fragmentsPerQuartz}
+          highlighted={Boolean(flashedFields.fragmentsConverted)}
+          overBudget={
+            (remaining ? remaining.fragments < 0 : false) ||
+            hasInvalidFragmentMultiple
+          }
+          onStep={(dir) => stepField("fragmentsConverted", dir)}
+          onInputChange={(raw) => updateSpendField("fragmentsConverted", raw)}
+          onInputBlur={() => clearBlankField("fragmentsConverted")}
+        />
+        <SpendStepper
+          id="summon-spend-tickets"
+          label="Tickets"
+          resource="SUMMON_TICKET"
+          before={previewBalances.SUMMON_TICKET}
+          after={remaining?.tickets ?? previewBalances.SUMMON_TICKET}
+          subHint={
+            singleBonuses > 0 &&
+            spending.tickets > 0 &&
+            spending.quartzSingles === 0
+              ? `+${singleBonuses} bonus`
+              : null
+          }
+          value={spending.tickets}
+          inputValue={fieldValue("tickets")}
+          highlighted={Boolean(
+            highlightApplied || (flashedFields.tickets ?? false),
+          )}
+          overBudget={Boolean(remaining && remaining.tickets < 0)}
+          onStep={(dir) => stepField("tickets", dir)}
+          onInputChange={(raw) => updateSpendField("tickets", raw)}
+          onInputBlur={() => clearBlankField("tickets")}
+        />
+      </div>
+
+      {shortfallFragments > 0
+        ? (() => {
+            const convertedSq = shortfallFragments / fragmentsPerQuartz;
+            const sqDeficit = remaining
+              ? Math.abs(Math.min(0, remaining.quartz))
+              : 0;
+            const coversAll = convertedSq >= sqDeficit;
+            return (
+              <button
+                type="button"
+                className="summon-secondary-btn summon-convert-shortfall"
+                onClick={() => {
+                  setFlashedFields({ fragmentsConverted: true });
+                  onSpendingChange({
+                    ...spending,
+                    fragmentsConverted:
+                      spending.fragmentsConverted + shortfallFragments,
+                  });
+                }}
+              >
+                {coversAll
+                  ? `Convert ${shortfallFragments.toLocaleString("en-NZ")} fragments → +${convertedSq.toLocaleString("en-NZ")} SQ to cover shortfall`
+                  : `Convert ${shortfallFragments.toLocaleString("en-NZ")} fragments (+${convertedSq.toLocaleString("en-NZ")} SQ)`}
+              </button>
+            );
+          })()
+        : null}
 
       <div
         className="summon-quick-add"
         role="group"
         aria-labelledby="summon-odds-presets-heading"
       >
-        <h4 id="summon-odds-presets-heading">Solo SSR (0.8%) odds presets</h4>
+        <div className="summon-odds-presets-header">
+          <h4 id="summon-odds-presets-heading">Target odds</h4>
+          {isNonStandardRate ? (
+            <span className="summon-readonly-tag">
+              {formatRatePercent(activeRate)}
+            </span>
+          ) : null}
+        </div>
         <div className="summon-preset-actions">
-          {[
-            ...baseOddsPresets,
-            (() => {
-              const remainingPityPulls = Math.max(
-                0,
-                summonPityThreshold - (target?.startingGuaranteedCount ?? 0),
-              );
-              return {
-                label: `Pity (${remainingPityPulls})`,
-                targetPulls: remainingPityPulls,
-              };
-            })(),
-          ].map(({ label, targetPulls }) => {
+          {oddsPresets.map(({ label, targetPulls }) => {
             const allocation = allocatePresetPulls({
               targetPulls,
               availableTickets: previewBalances.SUMMON_TICKET,
@@ -578,15 +944,20 @@ export function SummonPlanPanel({
                   spending.quartzSingles === allocation.quartzSingles &&
                   spending.tickets === allocation.tickets
                 }
-                onClick={() =>
+                onClick={() => {
+                  setFlashedFields({
+                    multis: allocation.multis !== spending.multis,
+                    quartzSingles:
+                      allocation.quartzSingles !== spending.quartzSingles,
+                    tickets: allocation.tickets !== spending.tickets,
+                  });
                   onSpendingChange({
                     ...spending,
                     multis: allocation.multis,
                     quartzSingles: allocation.quartzSingles,
                     tickets: allocation.tickets,
-                    fragmentsConverted: 0,
-                  })
-                }
+                  });
+                }}
               >
                 {label}
               </button>
@@ -595,111 +966,60 @@ export function SummonPlanPanel({
         </div>
       </div>
 
-      <details className="summon-multi-presets">
-        <summary>Multi presets</summary>
-        <div className="summon-preset-actions">
-          {multiPresets.map((value) => (
+      <div
+        className="summon-quick-multis"
+        role="group"
+        aria-labelledby="summon-quick-multis-heading"
+      >
+        <h4 id="summon-quick-multis-heading">Quick multis</h4>
+        <div className="summon-quick-multis-grid">
+          {quickMultiPresets.map((value) => (
             <button
               key={value}
               type="button"
-              aria-pressed={spending.multis === value}
-              onClick={() => onSpendingChange({ ...spending, multis: value })}
+              aria-label={`Set ${value} multis`}
+              aria-pressed={
+                spending.multis === value &&
+                spending.quartzSingles === 0 &&
+                spending.tickets === 0
+              }
+              onClick={() => {
+                setFlashedFields({ multis: true });
+                onSpendingChange({
+                  ...spending,
+                  multis: value,
+                  quartzSingles: 0,
+                  tickets: 0,
+                });
+              }}
             >
               {value}
             </button>
           ))}
+          <button
+            type="button"
+            aria-label={`Set maximum affordable multis (${maxAffordableMultis})`}
+            aria-pressed={
+              maxAffordableMultis > 0 &&
+              spending.multis === maxAffordableMultis &&
+              spending.quartzSingles === 0 &&
+              spending.tickets === 0
+            }
+            disabled={maxAffordableMultis <= 0}
+            onClick={() => {
+              setFlashedFields({ multis: true });
+              onSpendingChange({
+                ...spending,
+                multis: maxAffordableMultis,
+                quartzSingles: 0,
+                tickets: 0,
+              });
+            }}
+          >
+            Max
+          </button>
         </div>
-      </details>
-
-      {cost && remaining ? (
-        <section
-          className="summon-cost-summary summon-plan-summary"
-          aria-labelledby="summon-plan-summary-heading"
-          aria-live="polite"
-        >
-          <h3 id="summon-plan-summary-heading">Plan summary</h3>
-          <dl>
-            <div>
-              <dt>
-                Summons{" "}
-                <small className="summon-pull-breakdown">
-                  {summonBreakdown(spending.multis, paidSingles)}
-                </small>
-              </dt>
-              <dd>
-                <strong>{cost.totalResults.toLocaleString("en-NZ")}</strong>
-              </dd>
-            </div>
-            {cost.fragmentsConverted > 0 ? (
-              <div>
-                <dt>Converted</dt>
-                <dd>
-                  {cost.fragmentsConverted.toLocaleString("en-NZ")} fragments →{" "}
-                  {cost.quartzFromFragments.toLocaleString("en-NZ")} SQ
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-          {(!target || target.guaranteedEligible) && onShowOdds ? (
-            <p className="summon-inline-odds">
-              <span>
-                {(() => {
-                  const startingNp = target?.startingNp ?? 0;
-                  const nextNp = Math.min(6, startingNp + 1);
-                  const reachesPity =
-                    cost.totalResults +
-                      (target?.startingGuaranteedCount ?? 0) >=
-                    summonPityThreshold;
-                  if (reachesPity) {
-                    return startingNp > 0
-                      ? `100% · Pity (NP${nextNp})`
-                      : "100% · Pity";
-                  }
-                  return `~${(standardSsrOdds(cost.totalResults, target?.rate) * 100).toFixed(1)}% for NP${nextNp} SSR`;
-                })()}
-              </span>
-              <button type="button" onClick={onShowOdds}>
-                Full NP1–NP6 odds
-              </button>
-            </p>
-          ) : null}
-          <div className="summon-balance-summary">
-            <h4>Balances</h4>
-            <SummonBalanceRows
-              before={previewBalances}
-              after={{
-                SAINT_QUARTZ: remaining.quartz,
-                SUMMON_TICKET: remaining.tickets,
-                SAINT_QUARTZ_FRAGMENT: remaining.fragments,
-              }}
-              cost={cost}
-            />
-          </div>
-          {remaining.quartz < 0 ||
-          remaining.tickets < 0 ||
-          remaining.fragments < 0 ? (
-            <div className="summon-affordability-note">
-              <p role="alert">
-                <strong>Over budget.</strong> You can still save this plan.
-              </p>
-              {earliestAffordableDay === null ? (
-                <p>It is not affordable within the current forecast.</p>
-              ) : earliestAffordableDay && earliestAffordableDay !== day ? (
-                <p>
-                  Earliest affordable date:{" "}
-                  {formatCalendarDay(earliestAffordableDay)}.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : (
-        <p className="timeline-form-error" role="alert">
-          {hasInvalidFragmentMultiple
-            ? "Convert Saint Quartz Fragments in groups of seven."
-            : "Check the summon and fragment counts."}
-        </p>
-      )}
+      </div>
 
       {(availabilityError ?? error) ? (
         <p className="timeline-form-error" role="alert">
@@ -707,23 +1027,25 @@ export function SummonPlanPanel({
         </p>
       ) : null}
 
-      <div className="timeline-form-actions summon-plan-actions">
-        <button
-          type="submit"
-          disabled={Boolean(availabilityError) || loadingDetails}
-        >
-          {editingSession ? "Update plan" : "Save plan"}
-        </button>
-        {editingSession && onNewPlan ? (
+      {!externalFooter ? (
+        <div className="timeline-form-actions summon-plan-actions">
           <button
-            type="button"
-            className="timeline-tonal-button"
-            onClick={onNewPlan}
+            type="submit"
+            disabled={Boolean(availabilityError) || loadingDetails}
           >
-            New plan
+            {editingSession ? "Update plan" : "Save plan"}
           </button>
-        ) : null}
-      </div>
+          {editingSession && onNewPlan ? (
+            <button
+              type="button"
+              className="summon-secondary-btn"
+              onClick={onNewPlan}
+            >
+              New plan
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </form>
   );
 }

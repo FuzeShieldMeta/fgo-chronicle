@@ -1,5 +1,6 @@
 "use client";
 import { DecimalRangeInput } from "./decimal-range-input";
+import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import {
@@ -8,7 +9,9 @@ import {
 } from "../_lib/schedule-date";
 
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,12 +29,18 @@ import {
 import type { ForecastBalances } from "~/app/timeline/_lib/player-forecast";
 import type { summonSessionBalances } from "~/app/timeline/_lib/income-ledger";
 import {
+  isEffectiveSoloRateUp,
   resolveAutomaticSummonRate,
+  standardSoloSsrRate,
   standardSummonRateEvidenceUrl,
 } from "~/app/timeline/_lib/summon-rate";
 import {
   allocatePresetPulls,
   calculateSummonCost,
+  formatSessionSpendSummary,
+  fragmentsPerQuartz,
+  standardSsrOdds,
+  summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
 import type { SummonSession } from "~/app/timeline/_lib/summon-session";
 import { pickupIncludesDay } from "../_lib/banner-campaign";
@@ -43,6 +52,8 @@ export type TimelineDayBanner = {
   name: string;
   familyId?: string | null;
   campaignKey?: string | null;
+  startDay?: string;
+  endDay?: string;
 };
 
 const initialSpending: SummonPlanSpending = {
@@ -62,8 +73,41 @@ function spendingForSession(session: SummonSession): SummonPlanSpending {
   };
 }
 
+function formatRateLabel(rate: number): string {
+  const pct = rate * 100;
+  return Number.isInteger(pct) ? `${pct}%` : `${Number(pct.toFixed(2))}%`;
+}
+
+function compactBannerTitle(bannerName: string, servantName: string): string {
+  if (!servantName) return bannerName;
+  const escaped = servantName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const trimmed = bannerName
+    .replace(new RegExp(`\\s*[:\\-–—]\\s*${escaped}\\s*$`, "i"), "")
+    .trim();
+  return trimmed || bannerName;
+}
+
+function formatSignedDelta(value: number): string {
+  const abs = Math.abs(value).toLocaleString("en-NZ");
+  return value > 0 ? `+${abs}` : `−${abs}`;
+}
+
+type StatusToast = {
+  id: number;
+  tone: "success" | "error";
+  message: string;
+  undo?: () => void;
+  viewDay?: { day: string; label: string; sessionId?: string };
+};
+
+type PendingGuardAction = {
+  label: string;
+  run: () => void;
+};
+
 const summonTabs = ["PLAN", "PROBABILITY"] as const;
 const manualTargetValue = "manual";
+const planFormId = "summon-plan-form";
 type SummonTab = (typeof summonTabs)[number];
 
 export function TimelineDayDetails({
@@ -81,6 +125,8 @@ export function TimelineDayDetails({
   onDuplicate,
   onMove,
   onDelete,
+  onRestoreSession,
+  onOpenDay,
   findAffordableDay,
   today,
   scheduleStartDay,
@@ -98,12 +144,14 @@ export function TimelineDayDetails({
   initialServantId?: number | null;
   initialSessionId?: string | null;
   sessionBalances?: ReturnType<typeof summonSessionBalances>;
-  onSave: (session: SummonSession) => void;
-  onUpdate: (session: SummonSession) => void;
+  onSave: (session: SummonSession) => boolean | void;
+  onUpdate: (session: SummonSession) => boolean | void;
   unavailableSessionIds?: ReadonlySet<string>;
   onDuplicate: (sessionId: string) => string | void;
   onMove: (sessionId: string, day: string) => string | void;
   onDelete: (sessionId: string) => void;
+  onRestoreSession?: (session: SummonSession) => boolean | void;
+  onOpenDay?: (day: string, sessionId?: string) => void;
   findAffordableDay?: (
     spending: SummonPlanSpending,
     excludedSessionId?: string,
@@ -120,16 +168,69 @@ export function TimelineDayDetails({
     (session) => session.id === initialSessionId && session.day === day,
   );
   const [tab, setTab] = useState<SummonTab>("PLAN");
+  const [summaryOutOfView, setSummaryOutOfView] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<SummonTab, HTMLButtonElement | null>>({
     PLAN: null,
     PROBABILITY: null,
   });
+  const deleteTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const cancelDeleteRef = useRef<HTMLButtonElement | null>(null);
+  const editButtonRefs = useRef(new Map<string, HTMLButtonElement | null>());
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const scroller = panelRef.current;
+    if (!header || !scroller) return;
+    const property = "--timeline-panel-header-height";
+    const previous = scroller.style.getPropertyValue(property);
+    const update = () =>
+      scroller.style.setProperty(
+        property,
+        `${header.getBoundingClientRect().height}px`,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      if (previous) scroller.style.setProperty(property, previous);
+      else scroller.style.removeProperty(property);
+    };
+  }, []);
 
   useEffect(() => {
     const panel = panelRef.current;
     if (panel) panel.scrollTop = 0;
   }, [tab]);
+
+  useEffect(() => {
+    const summaryEl = summaryRef.current;
+    const rootEl = panelRef.current;
+    if (
+      !summaryEl ||
+      !rootEl ||
+      typeof IntersectionObserver === "undefined" ||
+      tab !== "PLAN"
+    ) {
+      setSummaryOutOfView(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setSummaryOutOfView(!entry.isIntersecting);
+        }
+      },
+      { root: rootEl, threshold: 0.1 },
+    );
+    observer.observe(summaryEl);
+    return () => observer.disconnect();
+  }, [tab]);
+
   const [selectedBannerId, setSelectedBannerId] = useState(
     initialSession?.banner.id ?? initialBannerId ?? banners[0]?.id ?? "",
   );
@@ -167,19 +268,64 @@ export function TimelineDayDetails({
   const [spending, setSpending] = useState<SummonPlanSpending>(() =>
     initialSession ? spendingForSession(initialSession) : initialSpending,
   );
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [statusToast, setStatusToast] = useState<StatusToast | null>(null);
+  const [srAnnouncement, setSrAnnouncement] = useState<string>("");
+  const [justSaved, setJustSaved] = useState(false);
+  const [highlightApplied, setHighlightApplied] = useState(false);
   const [sessionActionError, setSessionActionError] = useState<string | null>(
     null,
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [movingSessionId, setMovingSessionId] = useState<string | null>(null);
+  const [moveTargetDay, setMoveTargetDay] = useState(day);
+  const [pendingGuard, setPendingGuard] = useState<PendingGuardAction | null>(
+    null,
+  );
   const [editingSessionId, setEditingSessionId] = useState<string | null>(
     initialSessionId ?? null,
   );
+  const toastCounterRef = useRef(0);
+
   const editingSession = editingSessionId
     ? (sessions.find(
         (session) => session.id === editingSessionId && session.day === day,
       ) ?? null)
     : null;
+
+  const showToast = useCallback((toast: Omit<StatusToast, "id">) => {
+    toastCounterRef.current += 1;
+    setStatusToast({ ...toast, id: toastCounterRef.current });
+  }, []);
+
+  useEffect(() => {
+    if (!statusToast || statusToast.tone === "error") return;
+    const timeout = window.setTimeout(
+      () =>
+        setStatusToast((current) =>
+          current?.id === statusToast.id ? null : current,
+        ),
+      statusToast.undo ? 5000 : 3200,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [statusToast]);
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const timeout = window.setTimeout(() => setJustSaved(false), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [justSaved]);
+
+  useEffect(() => {
+    if (!highlightApplied) return;
+    const timeout = window.setTimeout(() => setHighlightApplied(false), 400);
+    return () => window.clearTimeout(timeout);
+  }, [highlightApplied]);
+
+  useEffect(() => {
+    if (pendingDeleteId) {
+      cancelDeleteRef.current?.focus();
+    }
+  }, [pendingDeleteId]);
 
   const details = api.timeline.details.useQuery(
     { kind: "BANNER", id: selectedBannerId || "unselected" },
@@ -194,7 +340,7 @@ export function TimelineDayDetails({
       : undefined;
   const waitingForBanner =
     Boolean(selectedBannerId) && !data && !details.isError;
-  const bannerFeatured = data?.featured ?? [];
+  const bannerFeatured = useMemo(() => data?.featured ?? [], [data?.featured]);
   const lineups = data?.summonLineups ?? [];
   const activeLineups = lineups.filter((lineup) =>
     pickupIncludesDay(
@@ -245,6 +391,15 @@ export function TimelineDayDetails({
     (selectedServantId && Number.isSafeInteger(Number(selectedServantId))
       ? Number(selectedServantId)
       : null);
+
+  const thumbnailByServantId = useMemo(() => {
+    const map = new Map<number, string | null>();
+    for (const item of bannerFeatured) {
+      map.set(item.servant.id, item.servant.thumbnailUrl ?? null);
+    }
+    return map;
+  }, [bannerFeatured]);
+
   const availabilityError =
     !selectedBanner && selectedBannerId
       ? "This pickup is no longer available on this date."
@@ -261,19 +416,22 @@ export function TimelineDayDetails({
     !editingSession ||
     (!unavailableSessionIds?.has(editingSession.id) &&
       (editingSession.status !== "PLANNED" || !editingSession.muted));
-  const sharedCount = selectedFeatured?.soloRateUp
+  const selectedIsSoloRateUp = selectedFeatured
+    ? isEffectiveSoloRateUp(selectedFeatured, featured)
+    : true;
+  const sharedCount = selectedIsSoloRateUp
     ? 1
     : Math.max(
         2,
         featured.filter(
           (candidate) =>
-            !candidate.soloRateUp &&
+            !isEffectiveSoloRateUp(candidate, featured) &&
             candidate.servant.rarity === selectedServant?.rarity,
         ).length,
       );
   const automaticRate = resolveAutomaticSummonRate({
     rarity: selectedServant?.rarity,
-    soloRateUp: selectedFeatured?.soloRateUp ?? true,
+    soloRateUp: selectedIsSoloRateUp,
     sharedCount,
   });
   const effectiveRateSelection =
@@ -288,6 +446,7 @@ export function TimelineDayDetails({
       : null;
   const rate =
     savedRate?.rate ?? selectedAutomaticRate?.rate ?? customRatePercent / 100;
+  const isNonStandardRate = Math.abs(rate - standardSoloSsrRate) > 1e-6;
   const guaranteedEligible =
     savedRate?.guaranteedEligible ??
     selectedAutomaticRate?.guaranteedEligible ??
@@ -301,6 +460,9 @@ export function TimelineDayDetails({
     }),
     [startingNp, guaranteedEligible, currentGuaranteedCount, rate],
   );
+  const currentLineupKey =
+    selectedLineup?.sourceKey ??
+    (selectedBanner ? `banner:${selectedBanner.id}` : "");
   const planTarget = targetName
     ? {
         servantId: targetServantId,
@@ -332,6 +494,10 @@ export function TimelineDayDetails({
       ),
     [sessions],
   );
+  const distinctBannerCount = useMemo(
+    () => new Set(sortedSessions.map((session) => session.banner.id)).size,
+    [sortedSessions],
+  );
   const earliestAffordableDay = useMemo(
     () =>
       findAffordableDay?.(
@@ -341,47 +507,320 @@ export function TimelineDayDetails({
     [editingSession?.id, findAffordableDay, originalCostIncluded, spending],
   );
 
-  function editSession(session: SummonSession) {
-    setSelectedBannerId(session.banner.id);
-    setSelectedLineupId("");
-    setSelectedServantId(String(session.target.servantId ?? manualTargetValue));
-    setCustomTargetName(session.target.name);
-    setStartingNp(session.target.startingNp);
-    setRateSelection(
-      session.target.rateKind === "STANDARD_PRESET" ? null : "ENTERED",
+  const isDirty = useMemo(() => {
+    if (!editingSession) {
+      return (
+        spending.multis !== initialSpending.multis ||
+        spending.quartzSingles !== initialSpending.quartzSingles ||
+        spending.tickets !== initialSpending.tickets ||
+        spending.fragmentsConverted !== initialSpending.fragmentsConverted ||
+        spending.startingBonusCount !== initialSpending.startingBonusCount ||
+        rateChanged
+      );
+    }
+    const bannerChanged = selectedBannerId !== editingSession.banner.id;
+    const lineupChanged =
+      !waitingForBanner &&
+      Boolean(currentLineupKey) &&
+      currentLineupKey !== editingSession.banner.lineupKey;
+    const targetChanged =
+      targetServantId !== editingSession.target.servantId ||
+      (targetName && targetName !== editingSession.target.name);
+    const rateDiffers =
+      rateChanged &&
+      (Math.abs(rate - editingSession.target.rate) > 1e-9 ||
+        guaranteedEligible !== editingSession.target.guaranteedEligible);
+    const spendingChanged =
+      spending.multis !== editingSession.spending.multis ||
+      spending.quartzSingles !== editingSession.spending.quartzSingles ||
+      spending.tickets !== editingSession.spending.tickets ||
+      spending.fragmentsConverted !==
+        editingSession.spending.fragmentsConverted ||
+      spending.startingBonusCount !== editingSession.startingBonusCount;
+    return Boolean(
+      bannerChanged ||
+      lineupChanged ||
+      targetChanged ||
+      rateDiffers ||
+      spendingChanged,
     );
-    setCustomRatePercent(session.target.rate * 100);
-    setRateChanged(false);
-    setCustomGuaranteedEligible(session.target.guaranteedEligible);
-    setCurrentGuaranteedCount(session.startingGuaranteedCount);
-    setSpending(spendingForSession(session));
-    setEditingSessionId(session.id);
-    setTab("PLAN");
-    setSavedMessage(null);
+  }, [
+    currentLineupKey,
+    editingSession,
+    guaranteedEligible,
+    rate,
+    rateChanged,
+    selectedBannerId,
+    spending,
+    targetName,
+    targetServantId,
+    waitingForBanner,
+  ]);
+
+  useEffect(() => {
+    if (isDirty) {
+      setStatusToast((current) =>
+        current?.tone === "success" ? null : current,
+      );
+      setJustSaved(false);
+    }
+  }, [isDirty]);
+
+  const activeBalances = editingSession
+    ? (sessionBalances?.get(editingSession.id)?.after ?? balances)
+    : balances;
+  const previewBalances = useMemo(() => {
+    if (!editingSession || !originalCostIncluded) return activeBalances;
+    const originalCost = calculateSummonCost({
+      ...editingSession.spending,
+      startingBonusCount: editingSession.startingBonusCount,
+    });
+    return {
+      ...activeBalances,
+      SAINT_QUARTZ:
+        activeBalances.SAINT_QUARTZ +
+        originalCost.quartzSpent -
+        originalCost.quartzFromFragments,
+      SUMMON_TICKET: activeBalances.SUMMON_TICKET + originalCost.ticketsSpent,
+      SAINT_QUARTZ_FRAGMENT:
+        activeBalances.SAINT_QUARTZ_FRAGMENT + originalCost.fragmentsConverted,
+    };
+  }, [activeBalances, editingSession, originalCostIncluded]);
+
+  const draftCost = useMemo(() => {
+    try {
+      return calculateSummonCost({
+        ...spending,
+        startingBonusCount: spending.startingBonusCount,
+      });
+    } catch {
+      return null;
+    }
+  }, [spending]);
+
+  const savedCost = useMemo(() => {
+    if (!editingSession) return null;
+    try {
+      return calculateSummonCost({
+        ...editingSession.spending,
+        startingBonusCount: editingSession.startingBonusCount,
+      });
+    } catch {
+      return null;
+    }
+  }, [editingSession]);
+
+  const footerRemaining = draftCost
+    ? {
+        quartz:
+          previewBalances.SAINT_QUARTZ +
+          draftCost.quartzFromFragments -
+          draftCost.quartzSpent,
+        tickets: previewBalances.SUMMON_TICKET - draftCost.ticketsSpent,
+        fragments:
+          previewBalances.SAINT_QUARTZ_FRAGMENT - draftCost.fragmentsConverted,
+      }
+    : null;
+  const footerOverBudget = Boolean(
+    footerRemaining &&
+    (footerRemaining.quartz < 0 ||
+      footerRemaining.tickets < 0 ||
+      footerRemaining.fragments < 0),
+  );
+  const footerOddsLabel = useMemo(() => {
+    if (!draftCost) return null;
+    const nextNp = Math.min(6, startingNp + 1);
+    const activeRate = rate > 0 ? rate : standardSoloSsrRate;
+    const reachesPity =
+      guaranteedEligible &&
+      draftCost.totalResults + currentGuaranteedCount >= summonPityThreshold;
+    if (reachesPity) return "100% Pity";
+    const odds = standardSsrOdds(
+      draftCost.totalResults,
+      activeRate,
+      guaranteedEligible ? summonPityThreshold : Number.POSITIVE_INFINITY,
+    );
+    return `~${(odds * 100).toFixed(1)}% NP${nextNp}`;
+  }, [currentGuaranteedCount, draftCost, guaranteedEligible, rate, startingNp]);
+
+  const dirtyDeltaLabel = useMemo(() => {
+    if (!editingSession || !isDirty || !draftCost || !savedCost) return null;
+    const pullDelta = draftCost.totalResults - savedCost.totalResults;
+    const netSqDraft = draftCost.quartzSpent - draftCost.quartzFromFragments;
+    const netSqSaved = savedCost.quartzSpent - savedCost.quartzFromFragments;
+    const sqDelta = -(netSqDraft - netSqSaved);
+    const ticketDelta = -(draftCost.ticketsSpent - savedCost.ticketsSpent);
+    const fragDelta =
+      draftCost.fragmentsConverted - savedCost.fragmentsConverted;
+    const parts: string[] = [];
+    if (pullDelta !== 0) {
+      parts.push(
+        `${formatSignedDelta(pullDelta)} ${Math.abs(pullDelta) === 1 ? "pull" : "pulls"}`,
+      );
+    }
+    if (sqDelta !== 0) {
+      parts.push(`${formatSignedDelta(sqDelta)} SQ`);
+    }
+    if (ticketDelta !== 0) {
+      parts.push(
+        `${formatSignedDelta(ticketDelta)} ${Math.abs(ticketDelta) === 1 ? "ticket" : "tickets"}`,
+      );
+    }
+    if (fragDelta !== 0 && fragDelta % fragmentsPerQuartz === 0) {
+      const sqFromFrag = fragDelta / fragmentsPerQuartz;
+      parts.push(`${formatSignedDelta(sqFromFrag)} SQ from fragments`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : "Target updated";
+  }, [draftCost, editingSession, isDirty, savedCost]);
+
+  const resetDraftTo = useCallback(
+    (session: SummonSession | null, options?: { keepBannerId?: string }) => {
+      setPendingGuard(null);
+      if (session) {
+        setSelectedBannerId(session.banner.id);
+        setSelectedLineupId("");
+        setSelectedServantId(
+          String(session.target.servantId ?? manualTargetValue),
+        );
+        setCustomTargetName(session.target.name);
+        setStartingNp(session.target.startingNp);
+        setRateSelection(
+          session.target.rateKind === "STANDARD_PRESET" ? null : "ENTERED",
+        );
+        setCustomRatePercent(session.target.rate * 100);
+        setRateChanged(false);
+        setCustomGuaranteedEligible(session.target.guaranteedEligible);
+        setCurrentGuaranteedCount(session.startingGuaranteedCount);
+        setSpending(spendingForSession(session));
+        setEditingSessionId(session.id);
+      } else {
+        const nextBannerId = options?.keepBannerId ?? banners[0]?.id ?? "";
+        setEditingSessionId(null);
+        setSelectedBannerId(nextBannerId);
+        setSelectedLineupId("");
+        setSelectedServantId("");
+        setCustomTargetName("");
+        setStartingNp(0);
+        setRateSelection(null);
+        setRateChanged(false);
+        setCustomRatePercent(0.8);
+        setCustomGuaranteedEligible(true);
+        setCurrentGuaranteedCount(0);
+        setSpending(initialSpending);
+      }
+      setTab("PLAN");
+      setSessionActionError(null);
+    },
+    [banners],
+  );
+
+  function guardDirtyAction(label: string, action: () => void) {
+    if (editingSession && isDirty) {
+      setPendingGuard({ label, run: action });
+      return;
+    }
+    action();
+  }
+
+  function editSession(session: SummonSession) {
+    if (editingSessionId === session.id) return;
+    guardDirtyAction(`switch to ${session.target.name}`, () => {
+      resetDraftTo(session);
+      setStatusToast(null);
+      if (panelRef.current) panelRef.current.scrollTop = 0;
+    });
   }
 
   function startNewPlan() {
-    const plannedBannerIds = new Set(sessions.map((s) => s.banner.id));
-    const nextBanner =
-      banners.find((b) => !plannedBannerIds.has(b.id)) ??
-      banners.find((b) => b.id !== selectedBannerId) ??
-      banners[0];
-    setEditingSessionId(null);
-    if (nextBanner) {
-      setSelectedBannerId(nextBanner.id);
+    guardDirtyAction("start a new plan", () => {
+      resetDraftTo(null, {
+        keepBannerId: selectedBannerId || (banners[0]?.id ?? ""),
+      });
+      setStatusToast(null);
+      if (panelRef.current) panelRef.current.scrollTop = 0;
+    });
+  }
+
+  function handleMoveSession(session: SummonSession, nextDay: string) {
+    if (!nextDay || nextDay === session.day) return;
+    const moveError = onMove(session.id, nextDay) ?? null;
+    setSessionActionError(moveError);
+    if (moveError) {
+      showToast({ tone: "error", message: moveError });
+      return;
     }
-    setSelectedLineupId("");
-    setSelectedServantId("");
-    setCustomTargetName("");
-    setStartingNp(0);
-    setRateSelection(null);
-    setRateChanged(false);
-    setCustomRatePercent(0.8);
-    setCustomGuaranteedEligible(true);
-    setCurrentGuaranteedCount(0);
-    setSpending(initialSpending);
-    setTab("PLAN");
-    setSavedMessage(null);
+    const previousDay = session.day;
+    setMovingSessionId(null);
+    if (editingSessionId === session.id && nextDay !== day) {
+      const remainingOnDay = sortedSessions.filter((s) => s.id !== session.id);
+      resetDraftTo(null, {
+        keepBannerId: selectedBannerId || (banners[0]?.id ?? ""),
+      });
+      requestAnimationFrame(() => {
+        const nextId = remainingOnDay[0]?.id;
+        if (nextId && editButtonRefs.current.get(nextId)) {
+          editButtonRefs.current.get(nextId)?.focus();
+        } else {
+          document.getElementById("timeline-day-heading")?.focus();
+        }
+      });
+    }
+    showToast({
+      tone: "success",
+      message: `Moved ${session.target.name} to ${formatCalendarDay(nextDay)}.`,
+      viewDay:
+        onOpenDay && nextDay !== day
+          ? {
+              day: nextDay,
+              label: `View ${formatCalendarDay(nextDay)}`,
+              sessionId: session.id,
+            }
+          : undefined,
+      undo: () => {
+        const undoErr = onMove(session.id, previousDay) ?? null;
+        if (undoErr) {
+          showToast({ tone: "error", message: undoErr });
+        } else {
+          setStatusToast(null);
+        }
+      },
+    });
+  }
+
+  function handleDeleteSession(session: SummonSession) {
+    const remainingOnDay = sortedSessions.filter((s) => s.id !== session.id);
+    if (editingSessionId === session.id) {
+      resetDraftTo(null, {
+        keepBannerId: selectedBannerId || (banners[0]?.id ?? ""),
+      });
+    }
+    onDelete(session.id);
+    setPendingDeleteId(null);
+    showToast({
+      tone: "success",
+      message: `Deleted ${session.target.name} plan.`,
+      undo: onRestoreSession
+        ? () => {
+            const ok = onRestoreSession(session);
+            if (ok === false) {
+              showToast({
+                tone: "error",
+                message: "Could not save to browser storage.",
+              });
+            } else {
+              setStatusToast(null);
+            }
+          }
+        : undefined,
+    });
+    requestAnimationFrame(() => {
+      const nextId = remainingOnDay[0]?.id;
+      if (nextId && editButtonRefs.current.get(nextId)) {
+        editButtonRefs.current.get(nextId)?.focus();
+      } else {
+        document.getElementById("timeline-day-heading")?.focus();
+      }
+    });
   }
 
   function handleTabKeyDown(
@@ -444,254 +883,111 @@ export function TimelineDayDetails({
       )
     : null;
 
+  const formattedDay = formatCalendarDay(day);
+  const headerTitle = targetName || (selectedBanner?.name ?? formattedDay);
+  const headerEyebrow =
+    targetName || selectedBanner?.name
+      ? editingSession
+        ? "Editing plan"
+        : "New plan"
+      : "Summon planning";
+  const subtitleBanner =
+    selectedBanner && targetName
+      ? compactBannerTitle(selectedBanner.name, targetName)
+      : null;
+  const showCampaignSelector =
+    banners.length > 1 || savedBannerIsOutsideSchedule || banners.length === 0;
+  const showLineupSelector = activeLineups.length > 1 || savedLineupMissing;
+  const showServantSelector =
+    featured.length > 1 ||
+    savedTargetIsOutsideLineup ||
+    (Boolean(selectedBannerId) && !waitingForBanner && featured.length === 0);
+  const showInlineSelectors =
+    showCampaignSelector ||
+    showLineupSelector ||
+    showServantSelector ||
+    waitingForBanner ||
+    Boolean(details.isFetching) ||
+    Boolean(details.isError) ||
+    effectiveRateSelection === "ENTERED" ||
+    !automaticRate;
+
+  const loadingDetails = waitingForBanner;
+  const canSaveDraft =
+    !availabilityError &&
+    !loadingDetails &&
+    Boolean(selectedBanner && planTarget) &&
+    (!editingSession || isDirty);
+  const isCleanSaved = Boolean(editingSession && !isDirty);
+
   return (
     <TimelinePanel
       ref={panelRef}
       className="timeline-day-details"
       aria-labelledby="timeline-day-heading"
     >
-      <TimelinePanelHeader
-        title={formatCalendarDay(day)}
-        headingId="timeline-day-heading"
-        eyebrow="Summon planning"
-        onClose={onClose}
-        closeLabel="Close day details"
-        back={
-          onBack
-            ? { label: "Back to previous view", onClick: onBack }
-            : undefined
-        }
-      />
-      {dayCountdown ? (
-        <div className="timeline-day-countdown-bar">
-          <span
-            className="timeline-availability-chip"
-            data-state={dayCountdown.state}
-          >
-            {dayCountdown.label}
-          </span>
-        </div>
-      ) : null}
-
-      <section
-        className="summon-campaign-fields"
-        aria-labelledby="summon-campaign-heading"
+      {/* Compact Solid Sticky Identity Header (Zero Overlap) */}
+      <header
+        ref={headerRef}
+        className="timeline-panel-header summon-identity-header"
+        data-has-back={onBack ? "true" : undefined}
       >
-        <h3 id="summon-campaign-heading" className="summon-section-title">
-          Campaign and target
-        </h3>
-        {banners.length > 0 ? (
-          <label className="summon-field">
-            Summoning campaign
-            <select
-              value={selectedBannerId}
-              onChange={(event) => {
-                setSelectedBannerId(event.target.value);
-                setSelectedServantId("");
-                setCustomTargetName("");
-                setSelectedLineupId("");
-                setRateSelection(null);
-                setRateChanged(true);
-                setSavedMessage(null);
-              }}
-            >
-              {savedBannerIsOutsideSchedule && editingSession ? (
-                <option value={editingSession.banner.id}>
-                  {editingSession.banner.name} · saved snapshot
-                </option>
+        {onBack ? (
+          <button
+            type="button"
+            className="timeline-search-back summon-header-back"
+            onClick={() => guardDirtyAction("go back", onBack)}
+            aria-label="Back to previous view"
+            title="Back to previous view"
+          >
+            <span aria-hidden="true">←</span>
+          </button>
+        ) : null}
+        <div className="summon-identity-row">
+          <ServantThumbnail
+            url={
+              targetServantId !== null
+                ? (thumbnailByServantId.get(targetServantId) ?? null)
+                : null
+            }
+            name={headerTitle}
+            size={36}
+          />
+          <div className="summon-identity-copy">
+            <div className="summon-identity-eyebrow-row">
+              <span className="timeline-type-label">
+                {headerEyebrow} · {formattedDay}
+              </span>
+              {dayCountdown ? (
+                <span
+                  className="summon-readonly-tag"
+                  data-state={dayCountdown.state}
+                >
+                  {dayCountdown.label}
+                </span>
               ) : null}
-              {banners.map((banner) => (
-                <option key={banner.id} value={banner.id}>
-                  {banner.name}
-                </option>
-              ))}
-            </select>
-            {savedBannerIsOutsideSchedule ? (
-              <small>This saved campaign is not active on this date.</small>
-            ) : null}
-          </label>
-        ) : (
-          <p className="timeline-details-message">
-            No summoning campaign is active on this date.
-          </p>
-        )}
-
-        {activeLineups.length > 0 ? (
-          <label className="summon-field">
-            Summon lineup
-            <select
-              value={selectedLineup?.id ?? ""}
-              onChange={(event) => {
-                const nextLineupId = event.target.value;
-                setSelectedLineupId(nextLineupId);
-                const nextLineup = activeLineups.find(
-                  (lineup) => lineup.id === nextLineupId,
-                );
-                const stillFeatured =
-                  Boolean(selectedServantId) &&
-                  Boolean(
-                    nextLineup?.featured.some(
-                      ({ servant }) => String(servant.id) === selectedServantId,
-                    ),
-                  );
-                if (!stillFeatured) {
-                  setSelectedServantId("");
-                  setCustomTargetName("");
-                }
-                setRateSelection(null);
-                setRateChanged(true);
-                setSavedMessage(null);
-              }}
-            >
-              {activeLineups.map((lineup) => (
-                <option key={lineup.id} value={lineup.id}>
-                  {lineup.name}
-                </option>
-              ))}
-              {selectedLineup ? null : (
-                <option value="" disabled>
-                  Choose a lineup
-                </option>
-              )}
-            </select>
-          </label>
-        ) : null}
-        {waitingForBanner ? (
-          <p
-            className="timeline-details-message"
-            data-state="loading"
-            role="status"
-          >
-            Loading featured servants…
-          </p>
-        ) : null}
-        {selectedBannerId && details.isError ? (
-          <div
-            className="timeline-details-message"
-            data-state="error"
-            role="alert"
-          >
-            <p>
-              {data
-                ? "Showing the last loaded lineup. The update failed."
-                : "Featured servants could not load. You can enter a target manually."}
-            </p>
-            <button type="button" onClick={() => details.refetch()}>
-              Retry campaign details
-            </button>
+              {isNonStandardRate ? (
+                <span className="summon-readonly-tag">
+                  {formatRateLabel(rate)}
+                </span>
+              ) : null}
+            </div>
+            <h2 id="timeline-day-heading" tabIndex={-1}>
+              {headerTitle}
+            </h2>
           </div>
-        ) : data && details.isFetching ? (
-          <p
-            className="timeline-details-message"
-            data-state="refreshing"
-            role="status"
-          >
-            Updating campaign details…
-          </p>
-        ) : null}
-        {data && featured.length === 0 ? (
-          <p>No featured servants are listed for this campaign.</p>
-        ) : null}
-
-        {featured.length > 0 ? (
-          <label className="summon-field">
-            Target Servant
-            <select
-              value={selectedServantId || String(selectedServant?.id ?? "")}
-              onChange={(event) => {
-                setSelectedServantId(event.target.value);
-                setRateSelection(null);
-                setRateChanged(true);
-              }}
-            >
-              {savedTargetIsOutsideLineup ? (
-                <option value={selectedServantId}>{customTargetName}</option>
-              ) : null}
-              {selectedServantId &&
-              !matchedFeatured &&
-              !savedTargetIsOutsideLineup ? (
-                <option value={selectedServantId} disabled>
-                  Selected servant unavailable in this lineup
-                </option>
-              ) : null}
-              {featured.map(({ servant, soloRateUp }) => (
-                <option key={servant.id} value={servant.id}>
-                  {servant.name} ·{" "}
-                  {servant.rarity ? `★${servant.rarity} · ` : ""}
-                  {soloRateUp ? "solo" : "shared"}
-                </option>
-              ))}
-            </select>
-            {savedTargetIsOutsideLineup ? (
-              <small>
-                This saved target is not in the current lineup data.
-              </small>
-            ) : null}
-          </label>
-        ) : selectedBannerId && !waitingForBanner ? (
-          <label className="summon-field">
-            Target Servant
-            <input
-              type="text"
-              value={customTargetName}
-              onChange={(event) => {
-                setCustomTargetName(event.target.value);
-                setSelectedServantId(manualTargetValue);
-                setRateChanged(true);
-              }}
-              placeholder="Enter a target name"
-            />
-          </label>
-        ) : null}
-
-        <div className="summon-field-grid summon-shared-settings">
-          <label className="summon-field">
-            Target rate
-            <select
-              value={effectiveRateSelection}
-              onChange={(event) => {
-                setRateSelection(event.target.value as "AUTOMATIC" | "ENTERED");
-                setRateChanged(true);
-              }}
-            >
-              {automaticRate ? (
-                <option value="AUTOMATIC">{automaticRate.label}</option>
-              ) : null}
-              <option value="ENTERED">Enter another rate</option>
-            </select>
-            {automaticRate || waitingForBanner ? null : (
-              <small>Rarity is unavailable. Enter the target rate.</small>
-            )}
-          </label>
-          {effectiveRateSelection === "ENTERED" ? (
-            <label className="summon-field">
-              Rate percentage
-              <DecimalRangeInput
-                value={customRatePercent}
-                min={0.0001}
-                max={100}
-                onChange={(next) => {
-                  setCustomRatePercent(next);
-                  setRateChanged(true);
-                }}
-              />
-            </label>
-          ) : null}
-          {effectiveRateSelection === "ENTERED" ? (
-            <label className="summon-checkbox-field">
-              <input
-                type="checkbox"
-                checked={customGuaranteedEligible}
-                onChange={(event) => {
-                  setCustomGuaranteedEligible(event.target.checked);
-                  setRateChanged(true);
-                }}
-              />
-              Apply the 330-summon guarantee
-            </label>
-          ) : null}
         </div>
-      </section>
+        <button
+          type="button"
+          className="timeline-close-button summon-header-close"
+          onClick={() => guardDirtyAction("close", onClose)}
+          aria-label="Close day details"
+          title="Close day details"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </header>
+
       <div className="summon-tabs" role="tablist" aria-label="Summon tools">
         <button
           ref={(element) => {
@@ -725,6 +1021,292 @@ export function TimelineDayDetails({
         </button>
       </div>
 
+      {sortedSessions.length >= 2 ? (
+        <nav
+          className="summon-session-switcher"
+          aria-label="Plans on this date"
+        >
+          {sortedSessions.map((session) => {
+            const isEditing = editingSessionId === session.id;
+            const pulls = calculateSummonCost({
+              ...session.spending,
+              startingBonusCount: session.startingBonusCount,
+            }).totalResults;
+            return (
+              <button
+                key={session.id}
+                type="button"
+                className="summon-switcher-pill"
+                aria-pressed={isEditing}
+                data-active={isEditing ? "true" : undefined}
+                onClick={() => editSession(session)}
+              >
+                <span className="summon-switcher-name">
+                  {session.target.name}
+                </span>
+                <span className="summon-switcher-pulls">
+                  {pulls.toLocaleString("en-NZ")}{" "}
+                  {pulls === 1 ? "pull" : "pulls"}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="summon-secondary-btn summon-switcher-add"
+            aria-pressed={!editingSessionId}
+            data-active={!editingSessionId ? "true" : undefined}
+            onClick={startNewPlan}
+          >
+            + Add plan
+          </button>
+        </nav>
+      ) : null}
+
+      {!showCampaignSelector && subtitleBanner ? (
+        <p className="summon-single-campaign-line">{subtitleBanner}</p>
+      ) : null}
+
+      {showInlineSelectors ? (
+        <section
+          className="summon-campaign-fields summon-inline-selectors"
+          aria-labelledby="summon-campaign-heading"
+        >
+          <h3 id="summon-campaign-heading" className="sr-only">
+            Campaign and target
+          </h3>
+          {showCampaignSelector ? (
+            banners.length > 0 ? (
+              <label className="summon-field">
+                Summoning campaign
+                <select
+                  value={selectedBannerId}
+                  onChange={(event) => {
+                    setSelectedBannerId(event.target.value);
+                    setSelectedServantId("");
+                    setCustomTargetName("");
+                    setSelectedLineupId("");
+                    setRateSelection(null);
+                    setRateChanged(true);
+                    setStatusToast(null);
+                  }}
+                >
+                  {savedBannerIsOutsideSchedule && editingSession ? (
+                    <option value={editingSession.banner.id}>
+                      {editingSession.banner.name} · saved snapshot
+                    </option>
+                  ) : null}
+                  {banners.map((banner) => (
+                    <option key={banner.id} value={banner.id}>
+                      {banner.name}
+                    </option>
+                  ))}
+                </select>
+                {savedBannerIsOutsideSchedule ? (
+                  <small>This saved campaign is not active on this date.</small>
+                ) : null}
+              </label>
+            ) : (
+              <p className="timeline-details-message">
+                No summoning campaign is active on this date.
+              </p>
+            )
+          ) : null}
+
+          {showLineupSelector ? (
+            <label className="summon-field">
+              Summon lineup
+              <select
+                value={selectedLineup?.id ?? ""}
+                onChange={(event) => {
+                  const nextLineupId = event.target.value;
+                  setSelectedLineupId(nextLineupId);
+                  const nextLineup = activeLineups.find(
+                    (lineup) => lineup.id === nextLineupId,
+                  );
+                  const stillFeatured =
+                    Boolean(selectedServantId) &&
+                    Boolean(
+                      nextLineup?.featured.some(
+                        ({ servant }) =>
+                          String(servant.id) === selectedServantId,
+                      ),
+                    );
+                  if (!stillFeatured) {
+                    setSelectedServantId("");
+                    setCustomTargetName("");
+                  }
+                  setRateSelection(null);
+                  setRateChanged(true);
+                  setStatusToast(null);
+                }}
+              >
+                {activeLineups.map((lineup) => (
+                  <option key={lineup.id} value={lineup.id}>
+                    {lineup.name}
+                  </option>
+                ))}
+                {selectedLineup ? null : (
+                  <option value="" disabled>
+                    Choose a lineup
+                  </option>
+                )}
+              </select>
+            </label>
+          ) : null}
+          {waitingForBanner ? (
+            <p
+              className="timeline-details-message"
+              data-state="loading"
+              role="status"
+            >
+              Loading featured servants…
+            </p>
+          ) : null}
+          {selectedBannerId && details.isError ? (
+            <div
+              className="timeline-details-message"
+              data-state="error"
+              role="alert"
+            >
+              <p>
+                {data
+                  ? "Showing the last loaded lineup. The update failed."
+                  : "Featured servants could not load. You can enter a target manually."}
+              </p>
+              <button type="button" onClick={() => details.refetch()}>
+                Retry campaign details
+              </button>
+            </div>
+          ) : data && details.isFetching ? (
+            <p
+              className="timeline-details-message"
+              data-state="refreshing"
+              role="status"
+            >
+              Updating campaign details…
+            </p>
+          ) : null}
+          {data && featured.length === 0 ? (
+            <p>No featured servants are listed for this campaign.</p>
+          ) : null}
+
+          {showServantSelector ? (
+            featured.length > 0 ? (
+              <label className="summon-field">
+                Target Servant
+                <select
+                  value={selectedServantId || String(selectedServant?.id ?? "")}
+                  onChange={(event) => {
+                    setSelectedServantId(event.target.value);
+                    setRateSelection(null);
+                    setRateChanged(true);
+                  }}
+                >
+                  {savedTargetIsOutsideLineup ? (
+                    <option value={selectedServantId}>
+                      {customTargetName}
+                    </option>
+                  ) : null}
+                  {selectedServantId &&
+                  !matchedFeatured &&
+                  !savedTargetIsOutsideLineup ? (
+                    <option value={selectedServantId} disabled>
+                      Selected servant unavailable in this lineup
+                    </option>
+                  ) : null}
+                  {featured.map((candidate) => (
+                    <option
+                      key={candidate.servant.id}
+                      value={candidate.servant.id}
+                    >
+                      {candidate.servant.name}
+                      {candidate.servant.rarity
+                        ? ` · ★${candidate.servant.rarity}`
+                        : ""}
+                      {!isEffectiveSoloRateUp(candidate, featured)
+                        ? " · shared"
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+                {savedTargetIsOutsideLineup ? (
+                  <small>
+                    This saved target is not in the current lineup data.
+                  </small>
+                ) : null}
+              </label>
+            ) : selectedBannerId && !waitingForBanner ? (
+              <label className="summon-field">
+                Target Servant
+                <input
+                  type="text"
+                  value={customTargetName}
+                  onChange={(event) => {
+                    setCustomTargetName(event.target.value);
+                    setSelectedServantId(manualTargetValue);
+                    setRateChanged(true);
+                  }}
+                  placeholder="Enter a target name"
+                />
+              </label>
+            ) : null
+          ) : null}
+
+          {effectiveRateSelection === "ENTERED" || !automaticRate ? (
+            <div className="summon-field-grid summon-shared-settings">
+              <label className="summon-field">
+                Target rate
+                <select
+                  value={effectiveRateSelection}
+                  onChange={(event) => {
+                    setRateSelection(
+                      event.target.value as "AUTOMATIC" | "ENTERED",
+                    );
+                    setRateChanged(true);
+                  }}
+                >
+                  {automaticRate ? (
+                    <option value="AUTOMATIC">{automaticRate.label}</option>
+                  ) : null}
+                  <option value="ENTERED">Enter another rate</option>
+                </select>
+                {automaticRate || waitingForBanner ? null : (
+                  <small>Rarity is unavailable. Enter the target rate.</small>
+                )}
+              </label>
+              {effectiveRateSelection === "ENTERED" ? (
+                <label className="summon-field">
+                  Rate percentage
+                  <DecimalRangeInput
+                    value={customRatePercent}
+                    min={0.0001}
+                    max={100}
+                    onChange={(next) => {
+                      setCustomRatePercent(next);
+                      setRateChanged(true);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {effectiveRateSelection === "ENTERED" ? (
+                <label className="summon-checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={customGuaranteedEligible}
+                    onChange={(event) => {
+                      setCustomGuaranteedEligible(event.target.checked);
+                      setRateChanged(true);
+                    }}
+                  />
+                  Apply the 330-summon guarantee
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {tab === "PLAN" ? (
         <div
           id="summon-plan-panel"
@@ -732,8 +1314,12 @@ export function TimelineDayDetails({
           aria-labelledby="summon-plan-tab"
         >
           <SummonPlanPanel
+            key={editingSession?.id ?? "new"}
+            formId={planFormId}
+            externalFooter
+            summaryRef={summaryRef}
+            highlightApplied={highlightApplied}
             day={day}
-            dayCountdown={dayCountdown}
             banner={
               selectedBanner
                 ? {
@@ -745,26 +1331,43 @@ export function TimelineDayDetails({
                 : null
             }
             target={planTarget}
-            balances={
-              editingSession
-                ? (sessionBalances?.get(editingSession.id)?.after ?? balances)
-                : balances
-            }
+            balances={activeBalances}
             spending={spending}
             onSpendingChange={setSpending}
             onSave={(session) => {
-              if (editingSession) onUpdate(session);
-              else onSave(session);
+              const savedOk = editingSession
+                ? onUpdate(session)
+                : onSave(session);
+              if (savedOk === false) {
+                showToast({
+                  tone: "error",
+                  message: "Could not save to browser storage.",
+                });
+                return false;
+              }
               setEditingSessionId(session.id);
-              setSavedMessage(
-                `${editingSession ? "Plan updated" : "Plan saved"} for ${formatCalendarDay(session.day)}.`,
+              setRateChanged(false);
+              setJustSaved(true);
+              setStatusToast(null);
+              const totalPulls = calculateSummonCost({
+                ...session.spending,
+                startingBonusCount: session.startingBonusCount,
+              }).totalResults;
+              setSrAnnouncement(
+                `Plan saved, ${totalPulls.toLocaleString("en-NZ")} ${totalPulls === 1 ? "pull" : "pulls"}.`,
               );
+              return true;
             }}
             earliestAffordableDay={earliestAffordableDay}
             editingSession={editingSession}
             onNewPlan={startNewPlan}
+            onMoveToDay={
+              editingSession
+                ? (nextDay) => handleMoveSession(editingSession, nextDay)
+                : undefined
+            }
             availabilityError={availabilityError}
-            loadingDetails={waitingForBanner}
+            loadingDetails={loadingDetails}
             autoConvertFragments={autoConvertFragments}
             originalCostIncluded={originalCostIncluded}
             onShowOdds={() => setTab("PROBABILITY")}
@@ -810,118 +1413,293 @@ export function TimelineDayDetails({
                   tickets: allocation.tickets,
                 };
               });
+              setHighlightApplied(true);
               setTab("PLAN");
             }}
           />
         </div>
       )}
 
-      {savedMessage ? (
-        <p className="summon-save-message" role="status">
-          {savedMessage}
-        </p>
-      ) : null}
-
       {sortedSessions.length === 0 ? (
-        <p>No summons planned for this date.</p>
+        <p className="summon-empty-sessions-note">
+          No summons planned for this date.
+        </p>
       ) : null}
       {sortedSessions.length > 0 ? (
         <section
           className="summon-saved-sessions"
           aria-labelledby="saved-sessions-heading"
         >
-          <h3 id="saved-sessions-heading">Sessions on this day</h3>
+          <div className="summon-saved-sessions-head">
+            <h3 id="saved-sessions-heading">
+              {sortedSessions.length >= 2
+                ? (() => {
+                    const dayTotalPulls = sortedSessions.reduce(
+                      (sum, session) =>
+                        sum +
+                        calculateSummonCost({
+                          ...session.spending,
+                          startingBonusCount: session.startingBonusCount,
+                        }).totalResults,
+                      0,
+                    );
+                    return `Sessions on this day (${sortedSessions.length} · ${dayTotalPulls.toLocaleString("en-NZ")} ${dayTotalPulls === 1 ? "pull" : "pulls"} total)`;
+                  })()
+                : `Sessions on this day (${sortedSessions.length})`}
+            </h3>
+            <button
+              type="button"
+              className="summon-secondary-btn summon-add-inline-btn"
+              onClick={startNewPlan}
+            >
+              + Add plan
+            </button>
+          </div>
           <ul>
-            {sortedSessions.map((session) => (
-              <li key={session.id}>
-                <div>
-                  <strong>{session.target.name}</strong>
-                  <small>
-                    {session.spending.multis} multis ·{" "}
-                    {session.spending.tickets} tickets
-                  </small>
-                </div>
-                <div className="summon-session-actions">
-                  <button type="button" onClick={() => editSession(session)}>
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSessionActionError(onDuplicate(session.id) ?? null)
-                    }
-                  >
-                    Duplicate
-                  </button>
-                  {pendingDeleteId === session.id ? (
-                    <>
+            {sortedSessions.map((session, sessionIndex) => {
+              const isEditing = editingSessionId === session.id;
+              const isMoving = movingSessionId === session.id;
+              const duplicateCountForTarget = sortedSessions.filter(
+                (candidate) => candidate.target.name === session.target.name,
+              ).length;
+              const duplicateOrdinal =
+                duplicateCountForTarget > 1
+                  ? sortedSessions
+                      .slice(0, sessionIndex + 1)
+                      .filter(
+                        (candidate) =>
+                          candidate.target.name === session.target.name,
+                      ).length
+                  : null;
+              const sessionBanner = banners.find(
+                (candidate) => candidate.id === session.banner.id,
+              );
+              const sessionThumb =
+                session.target.servantId !== null
+                  ? (thumbnailByServantId.get(session.target.servantId) ?? null)
+                  : null;
+              const moveValid =
+                Boolean(moveTargetDay) &&
+                moveTargetDay !== session.day &&
+                (!scheduleStartDay || moveTargetDay >= scheduleStartDay) &&
+                (!scheduleEndDay || moveTargetDay <= scheduleEndDay);
+              const spendSummary = formatSessionSpendSummary(
+                session.spending,
+                session.startingBonusCount,
+              );
+              return (
+                <li
+                  key={session.id}
+                  data-editing={isEditing ? "true" : undefined}
+                  aria-current={isEditing ? "true" : undefined}
+                >
+                  <div className="summon-session-card-head">
+                    <div className="summon-session-identity">
+                      <ServantThumbnail
+                        url={sessionThumb}
+                        name={session.target.name}
+                        size={24}
+                      />
+                      <strong className="summon-session-name">
+                        {session.target.name}
+                        {duplicateOrdinal !== null
+                          ? ` #${duplicateOrdinal}`
+                          : ""}
+                      </strong>
+                    </div>
+                    {isEditing ? (
+                      <span className="summon-editing-badge">Editing</span>
+                    ) : null}
+                  </div>
+                  <p className="summon-session-spend">
+                    {spendSummary}
+                    {distinctBannerCount > 1 ? ` · ${session.banner.name}` : ""}
+                  </p>
+                  <div className="summon-session-actions">
+                    {!isEditing ? (
                       <button
-                        type="button"
-                        className="summon-danger-button"
-                        onClick={() => {
-                          if (editingSessionId === session.id) {
-                            setEditingSessionId(null);
-                            setSpending(initialSpending);
-                            setSavedMessage(null);
-                          }
-                          onDelete(session.id);
-                          setPendingDeleteId(null);
+                        ref={(el) => {
+                          editButtonRefs.current.set(session.id, el);
                         }}
-                      >
-                        Confirm delete
-                      </button>
-                      <button
                         type="button"
-                        onClick={() => setPendingDeleteId(null)}
+                        className="summon-secondary-btn"
+                        onClick={() => editSession(session)}
                       >
-                        Cancel
+                        Edit
                       </button>
-                    </>
-                  ) : (
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => setPendingDeleteId(session.id)}
+                      className="summon-secondary-btn"
+                      onClick={() => {
+                        const err = onDuplicate(session.id) ?? null;
+                        setSessionActionError(err);
+                        if (err) {
+                          showToast({ tone: "error", message: err });
+                        } else {
+                          setSrAnnouncement(
+                            `Duplicated ${session.target.name} plan.`,
+                          );
+                        }
+                      }}
                     >
-                      Delete
+                      Duplicate
                     </button>
-                  )}
-                </div>
-                <form
-                  className="summon-move-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    const nextDay = data.get("day");
-                    if (typeof nextDay === "string") {
-                      const moveError = onMove(session.id, nextDay) ?? null;
-                      setSessionActionError(moveError);
-                      if (
-                        !moveError &&
-                        editingSessionId === session.id &&
-                        nextDay !== day
-                      ) {
-                        setEditingSessionId(null);
-                        setSpending(initialSpending);
-                        setSavedMessage(null);
-                      }
-                    }
-                  }}
-                >
-                  <label className="summon-field">
-                    Move to date
-                    <input
-                      type="date"
-                      name="day"
-                      defaultValue={session.day}
-                      min={scheduleStartDay}
-                      max={scheduleEndDay}
-                      required
-                    />
-                  </label>
-                  <button type="submit">Move</button>
-                </form>
-              </li>
-            ))}
+                    <button
+                      type="button"
+                      className="summon-secondary-btn"
+                      aria-expanded={isMoving}
+                      onClick={() => {
+                        if (isMoving) {
+                          setMovingSessionId(null);
+                        } else {
+                          setMovingSessionId(session.id);
+                          setMoveTargetDay(session.day);
+                        }
+                      }}
+                    >
+                      Move
+                    </button>
+                    {pendingDeleteId === session.id ? (
+                      <div className="summon-delete-confirm-group">
+                        <button
+                          type="button"
+                          className="summon-danger-button"
+                          onClick={() => handleDeleteSession(session)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                              event.stopPropagation();
+                              setPendingDeleteId(null);
+                              deleteTriggerRefs.current
+                                .get(session.id)
+                                ?.focus();
+                            }
+                          }}
+                        >
+                          Confirm delete
+                        </button>
+                        <button
+                          ref={cancelDeleteRef}
+                          type="button"
+                          className="summon-secondary-btn"
+                          onClick={() => {
+                            setPendingDeleteId(null);
+                            deleteTriggerRefs.current.get(session.id)?.focus();
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                              event.stopPropagation();
+                              setPendingDeleteId(null);
+                              deleteTriggerRefs.current
+                                .get(session.id)
+                                ?.focus();
+                            }
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        ref={(el) => {
+                          deleteTriggerRefs.current.set(session.id, el);
+                        }}
+                        type="button"
+                        className="summon-delete-trigger"
+                        onClick={() => setPendingDeleteId(session.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                  {isMoving ? (
+                    <form
+                      className="summon-move-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (moveValid) {
+                          handleMoveSession(session, moveTargetDay);
+                        }
+                      }}
+                    >
+                      <label className="summon-field">
+                        <span>
+                          Move to date{" "}
+                          {moveTargetDay ? (
+                            <small className="summon-move-preview">
+                              · {formatCalendarDay(moveTargetDay)}
+                            </small>
+                          ) : null}
+                        </span>
+                        <input
+                          type="date"
+                          name="day"
+                          value={moveTargetDay}
+                          min={scheduleStartDay}
+                          max={scheduleEndDay}
+                          required
+                          onChange={(event) =>
+                            setMoveTargetDay(event.target.value)
+                          }
+                        />
+                      </label>
+                      <button type="submit" disabled={!moveValid}>
+                        Confirm move
+                      </button>
+                      {sessionBanner?.startDay ||
+                      sessionBanner?.endDay ||
+                      (isEditing &&
+                        earliestAffordableDay &&
+                        earliestAffordableDay !== session.day) ? (
+                        <div className="summon-move-chips">
+                          {sessionBanner?.startDay &&
+                          sessionBanner.startDay !== session.day ? (
+                            <button
+                              type="button"
+                              className="summon-move-chip"
+                              onClick={() =>
+                                setMoveTargetDay(sessionBanner.startDay!)
+                              }
+                            >
+                              Banner start (
+                              {formatCalendarDay(sessionBanner.startDay)})
+                            </button>
+                          ) : null}
+                          {sessionBanner?.endDay &&
+                          sessionBanner.endDay !== session.day &&
+                          sessionBanner.endDay !== sessionBanner.startDay ? (
+                            <button
+                              type="button"
+                              className="summon-move-chip"
+                              onClick={() =>
+                                setMoveTargetDay(sessionBanner.endDay!)
+                              }
+                            >
+                              Banner end (
+                              {formatCalendarDay(sessionBanner.endDay)})
+                            </button>
+                          ) : null}
+                          {isEditing &&
+                          earliestAffordableDay &&
+                          earliestAffordableDay !== session.day ? (
+                            <button
+                              type="button"
+                              className="summon-move-chip"
+                              onClick={() =>
+                                setMoveTargetDay(earliestAffordableDay)
+                              }
+                            >
+                              Earliest affordable (
+                              {formatCalendarDay(earliestAffordableDay)})
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </form>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
           {sessionActionError ? (
             <p role="alert" className="timeline-form-error">
@@ -930,6 +1708,148 @@ export function TimelineDayDetails({
           ) : null}
         </section>
       ) : null}
+
+      <span className="sr-only" role="status" aria-live="polite">
+        {srAnnouncement}
+      </span>
+
+      <div className="summon-sticky-footer">
+        {pendingGuard ? (
+          <div className="summon-unsaved-guard" role="alert">
+            <span>Discard unsaved changes to {pendingGuard.label}?</span>
+            <div className="summon-unsaved-guard-actions">
+              <button
+                type="button"
+                className="summon-danger-button"
+                onClick={() => {
+                  const run = pendingGuard.run;
+                  setPendingGuard(null);
+                  run();
+                }}
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                className="summon-secondary-btn"
+                onClick={() => setPendingGuard(null)}
+              >
+                Keep editing
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {statusToast ? (
+          <div
+            className="summon-status-banner"
+            data-tone={statusToast.tone}
+            role={statusToast.tone === "error" ? "alert" : "status"}
+            aria-live={statusToast.tone === "error" ? undefined : "polite"}
+          >
+            <span>{statusToast.message}</span>
+            <div className="summon-status-banner-actions">
+              {statusToast.viewDay && onOpenDay ? (
+                <button
+                  type="button"
+                  className="summon-status-action"
+                  onClick={() => {
+                    const target = statusToast.viewDay!;
+                    setStatusToast(null);
+                    onOpenDay(target.day, target.sessionId);
+                  }}
+                >
+                  {statusToast.viewDay.label}
+                </button>
+              ) : null}
+              {statusToast.undo ? (
+                <button
+                  type="button"
+                  className="summon-status-action"
+                  onClick={() => {
+                    const undo = statusToast.undo!;
+                    setStatusToast(null);
+                    undo();
+                  }}
+                >
+                  Undo
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {tab === "PLAN" ? (
+          <>
+            {editingSession && isDirty ? (
+              <div className="summon-footer-dirty-bar">
+                <span className="summon-footer-unsaved-cue">
+                  <span aria-hidden="true">●</span> Unsaved
+                  {dirtyDeltaLabel ? ` · ${dirtyDeltaLabel}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="summon-footer-discard-btn"
+                  onClick={() => resetDraftTo(editingSession)}
+                >
+                  Discard
+                </button>
+              </div>
+            ) : summaryOutOfView && draftCost && footerRemaining ? (
+              <div
+                className="summon-footer-readout"
+                data-over-budget={footerOverBudget ? "true" : undefined}
+              >
+                <span className="summon-footer-pulls">
+                  <strong
+                    key={draftCost.totalResults}
+                    className="summon-value-tick"
+                  >
+                    {draftCost.totalResults.toLocaleString("en-NZ")}{" "}
+                    {draftCost.totalResults === 1 ? "pull" : "pulls"}
+                  </strong>
+                  {footerOddsLabel ? ` · ${footerOddsLabel}` : ""}
+                </span>
+                <span className="summon-footer-balances">
+                  {footerOverBudget ? (
+                    <span className="summon-footer-over-badge">
+                      Over budget
+                    </span>
+                  ) : null}
+                  <span>
+                    SQ {footerRemaining.quartz.toLocaleString("en-NZ")} ·
+                    Tickets {footerRemaining.tickets.toLocaleString("en-NZ")}
+                    {spending.fragmentsConverted > 0
+                      ? ` · Fragments ${footerRemaining.fragments.toLocaleString("en-NZ")}`
+                      : ""}
+                  </span>
+                </span>
+              </div>
+            ) : null}
+
+            <div className="timeline-form-actions summon-footer-actions">
+              <button
+                type="submit"
+                form={planFormId}
+                className={
+                  isCleanSaved || justSaved
+                    ? "summon-save-confirmed-btn"
+                    : "timeline-primary-button summon-save-primary-btn"
+                }
+                disabled={!canSaveDraft}
+              >
+                {justSaved
+                  ? "✓ Saved"
+                  : editingSession
+                    ? isDirty
+                      ? "Save changes"
+                      : "✓ Saved"
+                    : "Save plan"}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </div>
     </TimelinePanel>
   );
 }

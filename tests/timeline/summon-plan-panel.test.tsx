@@ -38,9 +38,9 @@ it("groups large summary values without changing resource deductions", () => {
     />,
   );
   const text = html.replace(/<[^>]*>/gu, "");
-  expect(text).toContain("SQ−3,000 spent12,345→9,345");
-  expect(text).toContain("Tickets−1,000 spent10,000→9,000");
-  expect(text).toContain("Fragments123,456→123,456");
+  expect(text).toContain("SQ−3,000 spentBefore: 12,345→ to After: 9,345");
+  expect(text).toContain("Tickets−1,000 spentBefore: 10,000→ to After: 9,000");
+  expect(text).toContain("FragmentsBefore: 123,456→ to After: 123,456");
 });
 
 it("shows presets, derived results, and balance deductions", () => {
@@ -78,20 +78,16 @@ it("shows presets, derived results, and balance deductions", () => {
   );
 
   const text = html.replace(/<[^>]*>/gu, "");
-  expect(text).toContain("+1 ticket");
-  expect(text).toContain("+3 SQ single");
-  expect(text).toContain("+30 SQ multi");
-  expect(text).toContain("+7 fragments +1 SQ");
   expect(html).not.toContain("Allocate a summon count");
   expect(html).not.toContain("Current single bonus count");
   expect(html).not.toContain("Automatically convert SQ Fragments");
-  expect(html).toContain("summon-field-grid summon-spend-fields");
+  expect(html).toContain("summon-stepper-grid");
+  expect(html).toContain("Quick multis");
+  expect(html).not.toContain("Multi presets");
   expect(html).not.toContain("11 summons each");
   expect(html).not.toContain("Counts toward the single bonus");
-  expect(html).toMatch(
-    /Summons <small[^>]*>\(1 multi \+ 0 singles\)<\/small><\/dt><dd><strong>11<\/strong>/,
-  );
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ−30 spent100→70");
+  expect(text).toContain("11 pulls(1 multi)");
+  expect(text).toContain("SQ−30 spentBefore: 100→ to After: 70");
   expect(html).toContain("Save plan");
 });
 
@@ -167,8 +163,12 @@ it("shows a shortfall and offers explicit fragment conversion without auto-drain
     />,
   );
 
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ−30 spent26→-4");
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("Fragments28→28");
+  expect(html.replace(/<[^>]*>/gu, "")).toContain(
+    "SQ−30 spentBefore: 26→ to After: ⚠ -4",
+  );
+  expect(html.replace(/<[^>]*>/gu, "")).toContain(
+    "FragmentsBefore: 28→ to After: 28",
+  );
   expect(html).toContain("Convert 28 fragments → +4 SQ to cover shortfall");
 });
 
@@ -206,11 +206,12 @@ it("applies explicitly converted fragments to SQ and Fragment balances", () => {
     />,
   );
 
-  expect(html).toContain("28 fragments → 4 SQ");
   expect(html.replace(/<[^>]*>/gu, "")).toContain(
-    "SQ+4 converted · −30 spent26→0",
+    "SQ+4 converted · −30 spentBefore: 26→ to After: 0",
   );
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("Fragments−28 converted28→0");
+  expect(html.replace(/<[^>]*>/gu, "")).toContain(
+    "Fragments−28 convertedBefore: 28→ to After: 0",
+  );
 });
 
 it("keeps the pulls available header with tickets when fragments are excluded and labels pull contributions clearly", () => {
@@ -248,11 +249,8 @@ it("keeps the pulls available header with tickets when fragments are excluded an
     />,
   );
 
-  expect(html).toContain("121 pulls");
-  expect(html).toContain("110 from SQ");
-  expect(html).toContain("+11 from tickets");
-  expect(html).not.toContain("from fragments");
-  expect(html).not.toContain("110 SQ");
+  expect(html).toContain("Available: 121 pulls");
+  expect(html).not.toContain("(110 SQ");
 });
 
 it("restores the original session before previewing an edit", () => {
@@ -307,11 +305,10 @@ it("restores the original session before previewing an edit", () => {
     />,
   );
 
-  expect(html).toMatch(
-    /Summons <small[^>]*>\(30 multis \+ 0 singles\)<\/small><\/dt><dd><strong>330<\/strong>/,
-  );
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ−900 spent598→-302");
-  expect(html).not.toContain("<dd>-1202</dd>");
+  const text = html.replace(/<[^>]*>/gu, "");
+  expect(text).toContain("330 pulls(30 multis)");
+  expect(text).toContain("SQ−900 spentBefore: 598→ to After: ⚠ -302");
+  expect(html).not.toContain("-1202");
 });
 
 it("shows a shortfall without disabling save", () => {

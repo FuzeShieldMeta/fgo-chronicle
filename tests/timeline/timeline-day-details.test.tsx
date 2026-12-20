@@ -145,8 +145,7 @@ it("shows shared summon settings and accessible Plan and Probability tabs", () =
 
   expect(html).toContain("Pickup summon");
   expect(html).toContain("Target Servant");
-  expect(html).toContain("Solo SSR · 0.8%");
-  expect(html).toContain("Enter another rate");
+  expect(html).not.toContain("· solo");
   expect(html).not.toContain("Sourced rate");
   expect(html).not.toContain("View evidence");
   expect(html).not.toContain("Current NP level");

@@ -88,9 +88,11 @@ describe("mounted summon planning workflow", () => {
     const user = userEvent.setup(),
       save = vi.fn<(session: SummonSession) => void>();
     render(<PlanForm onSave={save} />);
-    await user.click(screen.getByRole("button", { name: "+30 SQ multi" }));
-    await user.click(screen.getByRole("button", { name: "+1 ticket" }));
-    await user.click(screen.getByRole("button", { name: "+3 SQ single" }));
+    await user.click(screen.getByRole("button", { name: "Increase multis" }));
+    await user.click(screen.getByRole("button", { name: "Increase tickets" }));
+    await user.click(
+      screen.getByRole("button", { name: "Increase sq singles" }),
+    );
     expect(screen.getByLabelText(/Multis/).getAttribute("value")).toBe("1");
     expect(screen.getByText("−33 spent")).toBeTruthy();
     expect(screen.getByText("−1 spent")).toBeTruthy();
@@ -135,9 +137,9 @@ describe("mounted summon planning workflow", () => {
         balances={{ ...initialBalances, SAINT_QUARTZ: 270 }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "+30 SQ multi" }));
+    await user.click(screen.getByRole("button", { name: "Increase multis" }));
     expect(screen.getByText("−60 spent")).toBeTruthy();
-    expect(screen.getByText("240")).toBeTruthy();
+    expect(screen.getAllByText("240").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Update plan" }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toMatchObject({
@@ -159,7 +161,7 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Add at least one summon.",
     );
-    await user.click(screen.getByRole("button", { name: "+1 ticket" }));
+    await user.click(screen.getByRole("button", { name: "Increase tickets" }));
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(save).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -169,7 +171,7 @@ describe("mounted summon planning workflow", () => {
     const user = userEvent.setup(),
       save = vi.fn();
     render(<PlanForm onSave={save} selectedTarget={null} />);
-    await user.click(screen.getByRole("button", { name: "+1 ticket" }));
+    await user.click(screen.getByRole("button", { name: "Increase tickets" }));
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe(
@@ -182,12 +184,12 @@ describe("mounted summon planning workflow", () => {
     const user = userEvent.setup(),
       save = vi.fn<(session: SummonSession) => void>();
     render(<PlanForm onSave={save} balances={balances} />);
-    await user.click(screen.getByRole("button", { name: "+30 SQ multi" }));
-    await user.click(screen.getByRole("button", { name: "+1 ticket" }));
+    await user.click(screen.getByRole("button", { name: "Increase multis" }));
+    await user.click(screen.getByRole("button", { name: "Increase tickets" }));
     await user.click(
-      screen.getByRole("button", { name: "+7 fragments +1 SQ" }),
+      screen.getByRole("button", { name: "Increase fragments" }),
     );
-    expect(screen.getByText("7 fragments → 1 SQ")).toBeTruthy();
+    expect(screen.getByText("+1 SQ")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(save).toHaveBeenCalledTimes(1);
     const saved = save.mock.calls[0]![0];
@@ -276,7 +278,6 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("3");
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("97");
     expect(screen.getByText("−609 spent")).toBeTruthy();
-    expect(screen.getByText("−97 spent")).toBeTruthy();
     expect(screen.queryByText(/Over budget/i)).toBeNull();
   });
 
@@ -326,7 +327,6 @@ describe("mounted summon planning workflow", () => {
     expect(screen.getByLabelText(/SQ singles/).getAttribute("value")).toBe("0");
     expect(screen.getByLabelText(/Tickets/).getAttribute("value")).toBe("10");
     expect(screen.getByText("−870 spent")).toBeTruthy();
-    expect(screen.getByText("−10 spent")).toBeTruthy();
     expect(screen.getByText(/Over budget/i)).toBeTruthy();
   });
 
@@ -394,6 +394,8 @@ describe("mounted summon planning workflow", () => {
 
     fireEvent.change(fragmentsInput, { target: { value: "14" } });
     fireEvent.change(multisInput, { target: { value: "1.5" } });
+    expect((multisInput as HTMLInputElement).value).toBe("0");
+    fireEvent.change(multisInput, { target: { value: "1" } });
     expect((multisInput as HTMLInputElement).value).toBe("1");
 
     await user.click(screen.getByRole("button", { name: "Save plan" }));

@@ -119,9 +119,11 @@ it("preselects the requested servant and their active lineup rather than the fir
       onClose={vi.fn()}
     />,
   );
-  expect(html).toContain('<option value="1" selected="">Target Servant');
+  expect(html).toContain("Target Servant");
+  expect(html).toContain("Oct 17, 2026");
+  expect(html).toContain("Pickup");
   expect(html).toContain('<option value="lineup:1" selected="">Target Servant');
-  expect(html).toContain("Solo SSR · 0.8%");
+  expect(html).not.toContain("· solo");
   expect(html).not.toContain("Session status");
   expect(html).not.toContain("Save spent session");
 });

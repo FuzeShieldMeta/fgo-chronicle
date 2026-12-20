@@ -108,9 +108,8 @@ it.each(["CUSTOM", "SOURCED"] as const)(
       />,
     );
     expect(captured.plan?.target).toMatchObject(session.target);
-    expect(html).toContain(
-      '<option value="manual" selected="">Manual target</option>',
-    );
+    expect(html).toContain("Manual target");
+    expect(html).toContain("Campaign");
   },
 );
 
@@ -225,13 +224,13 @@ it("keeps the original fragment conversion and single bonus in the real editor s
       onSave={vi.fn()}
     />,
   );
+  const text = html.replace(/<[^>]*>/gu, "");
   expect(html).toContain("Update plan");
-  expect(html).toMatch(
-    /Summons <small[^>]*>\(3 multis \+ 3 singles\)<\/small><\/dt><dd><strong>37<\/strong>/,
+  expect(text).toContain(
+    "37 pulls(3 multis · 2 SQ singles · 1 ticket · +1 bonus)",
   );
-  expect(html).toContain("−96 spent");
-  expect(html).toContain("−1 spent");
-  expect(html).toContain("14 fragments");
+  expect(text).toContain("−96 spent");
+  expect(text).toContain("+2 SQ");
 });
 
 it("keeps normal date planning in new-plan mode", () => {
@@ -347,5 +346,7 @@ it("uses the first session's balance, not the same day's final balance, when edi
     "~/app/timeline/_components/summon-plan-panel",
   );
   const html = renderToStaticMarkup(<SummonPlanPanel {...plan} />);
-  expect(html.replace(/<[^>]*>/gu, "")).toContain("SQ−30 spent100→70");
+  expect(html.replace(/<[^>]*>/gu, "")).toContain(
+    "SQ−30 spentBefore: 100→ to After: 70",
+  );
 });
