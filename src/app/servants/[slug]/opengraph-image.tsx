@@ -1,8 +1,12 @@
 import { readFile } from "node:fs/promises";
+import sharp from "sharp";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { siteName } from "~/app/_lib/site";
-import { lightPalette as colours } from "~/app/timeline/_lib/roadmap-export";
+import {
+  lightPalette as colours,
+  rarityTagColours,
+} from "~/app/timeline/_lib/roadmap-export";
 import {
   standardSsrOdds,
   summonPityThreshold,
@@ -20,6 +24,8 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 86400;
 
+const PORTRAIT_SIZE = 180;
+
 async function portrait(url: string | null) {
   if (!url) return null;
   try {
@@ -28,7 +34,15 @@ async function portrait(url: string | null) {
       signal: AbortSignal.timeout(2500),
     });
     const png = await readServantImageAsPng(response);
-    return `data:image/png;base64,${png.toString("base64")}`;
+    const crisp = await sharp(png)
+      .resize(PORTRAIT_SIZE, PORTRAIT_SIZE, {
+        fit: "cover",
+        kernel: "lanczos3",
+      })
+      .sharpen({ sigma: 0.6 })
+      .png()
+      .toBuffer();
+    return `data:image/png;base64,${crisp.toString("base64")}`;
   } catch {
     return null;
   }
@@ -44,13 +58,13 @@ async function loadAssets() {
 }
 let assets: ReturnType<typeof loadAssets> | undefined;
 
-function truncateBannerTitle(title: string, maxLength = 64) {
-  const cleaned = title.replace(/[:：,;\-–—/\s]+$/u, "").trim();
+function truncateBannerTitle(title: string, maxLength = 110) {
+  const cleaned = title.replace(/[:：,;\-–—~/\s]+$/u, "").trim();
   if (cleaned.length <= maxLength) return cleaned;
   const slice = cleaned.slice(0, maxLength);
   const boundary = slice.lastIndexOf(" ");
   const cut = boundary > maxLength * 0.6 ? slice.slice(0, boundary) : slice;
-  return cut.replace(/[:：,;\-–—/\s]+$/u, "") + "…";
+  return cut.replace(/[:：,;\-–—~/\s]+$/u, "") + "…";
 }
 
 export default async function Image({
@@ -62,7 +76,8 @@ export default async function Image({
   if (!id) notFound();
   const data = await loadServantPageData(id);
   if (!data) notFound();
-  const { servant, pulls, savingsTargetDay } = data;
+  const { servant, pulls, estimatedSq, estimatedTickets, savingsTargetDay } =
+    data;
   const {
     name,
     rarity,
@@ -84,6 +99,7 @@ export default async function Image({
   const standardCount = standardBanners.length;
   const paidCount = paidBanners.length;
   const isFiveStar = rarity === 5;
+  const rarityBadgeStyle = rarityTagColours(rarity, colours);
   const remaining = Math.max(0, summonPityThreshold - pulls);
 
   const rightEyebrow = isLiveNow
@@ -107,13 +123,13 @@ export default async function Image({
         : "No scheduled pickups";
   const pickupsSecondary =
     paidCount > 0
-      ? `Appears in ${paidCount} Paid Quartz ${paidCount === 1 ? "pickup" : "pickups"}`
-      : "Within the 2-year NA forecast window";
+      ? `Also in ${paidCount} Paid SQ ${paidCount === 1 ? "banner" : "banners"}`
+      : "In the next 2 years on NA";
 
   const pullsEyebrow =
     standard && !isLiveNow
-      ? `EST. F2P PULLS BY ${dateLabel.toUpperCase()}`
-      : "EST. F2P PULLS BY THEN";
+      ? `EST. PULLS BY ${dateLabel.toUpperCase()}`
+      : "EST. PULLS SAVED";
   const pullsPrimary = savingsTargetDay ? pullCount(pulls) : "—";
   const pullsBadge =
     isFiveStar && standard && !isLiveNow && pulls > 0
@@ -121,16 +137,17 @@ export default async function Image({
         ? "Pity ready"
         : `~${(standardSsrOdds(pulls) * 100).toFixed(1)}% NP1`
       : null;
+  const resourceSummary = `${estimatedSq.toLocaleString("en-NZ")} SQ · ${estimatedTickets.toLocaleString("en-NZ")} ${estimatedTickets === 1 ? "ticket" : "tickets"}`;
   const pullsSecondary =
     !standard || isLiveNow
       ? isLiveNow
-        ? "Banner is currently live on NA"
-        : "No upcoming standard banner in 2-year window"
+        ? "Currently live on NA"
+        : "No standard banner in the next 2 years"
       : isFiveStar
         ? remaining === 0
-          ? "Guaranteed NP1 from F2P SQ & Tickets"
-          : `${remaining.toLocaleString("en-NZ")} pulls short of ${summonPityThreshold} pity · F2P SQ & Tickets`
-        : "From today's F2P Saint Quartz & Tickets";
+          ? `${resourceSummary} · Pity ready`
+          : `${resourceSummary} · ${remaining.toLocaleString("en-NZ")} to pity`
+        : `${resourceSummary} from upcoming NA rewards`;
 
   const hairline = "1px solid #e2e8f0";
   const cardBorder = "1px solid " + colours.borderL1;
@@ -181,60 +198,56 @@ export default async function Image({
           display: "flex",
           flexDirection: "column",
           flex: 1,
-          margin: "32px 44px",
-          padding: "32px 36px",
+          margin: "36px 44px",
           border: cardBorder,
-          borderRadius: 14,
+          borderRadius: 6,
+          overflow: "hidden",
           background: colours.surfaceL1,
           justifyContent: "space-between",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", flex: 1 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            flex: 1,
+            padding: "28px 40px",
+          }}
+        >
           <div
             style={{
               display: "flex",
               alignItems: "center",
               flex: 1,
               minWidth: 0,
-              gap: 24,
-              paddingRight: 24,
+              gap: 28,
+              paddingRight: 28,
             }}
           >
             <div
               style={{
                 display: "flex",
-                width: 3,
-                height: 176,
-                background: colours.summonGold,
-                borderRadius: 2,
-                flexShrink: 0,
-              }}
-            />
-            <div
-              style={{
-                display: "flex",
-                width: 176,
-                height: 176,
+                width: PORTRAIT_SIZE + 2,
+                height: PORTRAIT_SIZE + 2,
                 flexShrink: 0,
                 border: cardBorder,
-                borderRadius: 10,
+                borderRadius: 6,
                 overflow: "hidden",
                 alignItems: "center",
                 justifyContent: "center",
                 background: colours.surfaceL2,
-                fontSize: 72,
+                fontSize: 76,
                 fontWeight: 700,
                 color: colours.summonGold,
               }}
             >
               {face ? (
-                <div
-                  style={{
-                    width: 174,
-                    height: 174,
-                    backgroundImage: `url(${face})`,
-                    backgroundSize: "174px 174px",
-                  }}
+                <img
+                  src={face}
+                  alt=""
+                  width={PORTRAIT_SIZE}
+                  height={PORTRAIT_SIZE}
+                  style={{ display: "block" }}
                 />
               ) : (
                 name.charAt(0).toUpperCase()
@@ -254,30 +267,47 @@ export default async function Image({
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 4,
-                  borderRadius: 999,
-                  background: colours.goldTagBg,
-                  color: colours.goldTagText,
-                  fontSize: 18,
-                  padding: "6px 14px",
-                  fontWeight: 700,
+                  gap: 10,
                 }}
               >
-                {Array.from({ length: rarity ?? 0 }, (_, index) => (
-                  <svg key={index} width="17" height="17" viewBox="0 0 20 20">
-                    <path
-                      fill={colours.summonGold}
-                      d="M10 0 13 6.5 20 7.5 15 12.5 16 20 10 16.5 4 20 5 12.5 0 7.5 7 6.5Z"
-                    />
-                  </svg>
-                ))}
-                <span style={{ marginLeft: 8 }}>{servant.className}</span>
+                {rarity !== null && rarity !== undefined ? (
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      borderRadius: 4,
+                      background: rarityBadgeStyle.bg,
+                      color: rarityBadgeStyle.fg,
+                      fontSize: 19,
+                      padding: "4px 10px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 20 20">
+                      <path
+                        fill={rarityBadgeStyle.fg}
+                        d="M10 0 13 6.5 20 7.5 15 12.5 16 20 10 16.5 4 20 5 12.5 0 7.5 7 6.5Z"
+                      />
+                    </svg>
+                    <span>{rarity}</span>
+                  </span>
+                ) : null}
+                <span
+                  style={{
+                    fontSize: 23,
+                    fontWeight: 400,
+                    color: colours.secondaryText,
+                  }}
+                >
+                  {servant.className}
+                </span>
               </div>
               <div
                 style={{
-                  fontSize: name.length > 20 ? 38 : 48,
+                  fontSize: name.length > 18 ? 42 : 56,
                   fontWeight: 700,
-                  lineHeight: 1.08,
+                  lineHeight: 1.06,
                   color: colours.primaryText,
                 }}
               >
@@ -291,18 +321,20 @@ export default async function Image({
               display: "flex",
               flexDirection: "column",
               justifyContent: "center",
-              width: 420,
+              width: 440,
               flexShrink: 0,
-              paddingLeft: 28,
-              borderLeft: hairline,
-              gap: 6,
+              paddingLeft: 26,
+              borderLeft:
+                "3px solid " +
+                (isLiveNow ? colours.positive : colours.summonGold),
+              gap: 8,
             }}
           >
             <span
               style={{
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: 700,
-                letterSpacing: 0.84,
+                letterSpacing: 0.9,
                 color: rightEyebrowColor,
               }}
             >
@@ -310,10 +342,10 @@ export default async function Image({
             </span>
             <span
               style={{
-                fontSize: 32,
+                fontSize: 40,
                 fontWeight: 700,
                 color: colours.primaryText,
-                lineHeight: 1.15,
+                lineHeight: 1.1,
               }}
             >
               {isLiveNow ? "Live now" : dateLabel}
@@ -321,17 +353,17 @@ export default async function Image({
             <div
               style={{
                 display: "-webkit-box",
-                WebkitLineClamp: 2,
+                WebkitLineClamp: 3,
                 WebkitBoxOrient: "vertical",
                 overflow: "hidden",
-                fontSize: 18,
+                fontSize: 21,
                 fontWeight: 400,
                 color: colours.secondaryText,
                 lineHeight: 1.35,
-                maxHeight: 50,
+                maxHeight: 86,
               }}
             >
-              {nextTitle ?? "No upcoming NA pickup in 2-year window"}
+              {nextTitle ?? "No upcoming NA banner in the next 2 years"}
             </div>
           </div>
         </div>
@@ -339,18 +371,8 @@ export default async function Image({
         <div
           style={{
             display: "flex",
-            height: 1,
-            background: "#e2e8f0",
-            margin: "24px 0",
-          }}
-        />
-
-        <div
-          style={{
-            display: "flex",
             background: colours.surfaceL2,
-            border: hairline,
-            borderRadius: 10,
+            borderTop: hairline,
           }}
         >
           <div
@@ -358,16 +380,16 @@ export default async function Image({
               display: "flex",
               flexDirection: "column",
               flex: 1,
-              padding: "20px 24px",
+              padding: "30px 32px 30px 40px",
               borderRight: hairline,
-              gap: 6,
+              gap: 8,
             }}
           >
             <span
               style={{
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: 700,
-                letterSpacing: 0.84,
+                letterSpacing: 0.9,
                 color: colours.secondaryText,
               }}
             >
@@ -377,17 +399,17 @@ export default async function Image({
               style={{
                 display: "flex",
                 alignItems: "center",
-                fontSize: 28,
+                fontSize: 34,
                 fontWeight: 700,
                 color: colours.primaryText,
-                lineHeight: 1.2,
+                lineHeight: 1.15,
               }}
             >
               {pickupsPrimary}
             </div>
             <span
               style={{
-                fontSize: 17,
+                fontSize: 19,
                 fontWeight: 400,
                 color: colours.secondaryText,
               }}
@@ -401,15 +423,15 @@ export default async function Image({
               display: "flex",
               flexDirection: "column",
               flex: 1,
-              padding: "20px 24px",
-              gap: 6,
+              padding: "30px 40px 30px 32px",
+              gap: 8,
             }}
           >
             <span
               style={{
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: 700,
-                letterSpacing: 0.84,
+                letterSpacing: 0.9,
                 color: colours.secondaryText,
               }}
             >
@@ -419,11 +441,11 @@ export default async function Image({
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 12,
-                fontSize: 28,
+                gap: 14,
+                fontSize: 34,
                 fontWeight: 700,
                 color: colours.primaryText,
-                lineHeight: 1.2,
+                lineHeight: 1.15,
               }}
             >
               <span>{pullsPrimary}</span>
@@ -438,10 +460,10 @@ export default async function Image({
                       pulls >= summonPityThreshold
                         ? colours.positiveFill
                         : colours.neutralTagBg,
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: 700,
-                    borderRadius: 8,
-                    padding: "4px 10px",
+                    borderRadius: 4,
+                    padding: "4px 12px",
                   }}
                 >
                   {pullsBadge}
@@ -450,7 +472,7 @@ export default async function Image({
             </div>
             <span
               style={{
-                fontSize: 17,
+                fontSize: 19,
                 fontWeight: 400,
                 color: colours.secondaryText,
               }}

@@ -13,7 +13,7 @@ export const defaultOgImage = {
   width: 1200,
   height: 630,
   type: "image/png",
-  alt: "FGO Chronicle – two-year FGO Global summon planner preview",
+  alt: "FGO Chronicle: two-year FGO Global summon planner preview",
 } as const;
 
 export function buildPageMetadata({

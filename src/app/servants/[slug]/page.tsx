@@ -79,13 +79,13 @@ export async function generateMetadata({
   const { servant } = data;
   const { nextStandardBanner, isLiveNow } = servant;
   const canonical = servantPath(servant.id, servant.name);
-  const title = `${servant.name} — FGO NA Banners & SQ Forecast`;
+  const title = `${servant.name} - FGO NA Banners & SQ Forecast`;
 
-  let description = `Upcoming FGO Global (NA) banners for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}), with dates and estimated free Saint Quartz you can save beforehand.`;
+  let description = `Upcoming FGO Global (NA) banners for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}), with dates and estimated Saint Quartz you can save beforehand.`;
   if (nextStandardBanner && isLiveNow) {
     description = `${servant.name} is live on FGO NA now (${formatScheduleDayRange(nextStandardBanner, "UTC")}).`;
   } else if (nextStandardBanner) {
-    description = `Next standard NA banner: ${formatMonthYearUtc(nextStandardBanner.startsAt)} · Est. ${data.estimatedSq.toLocaleString("en-NZ")} SQ & ${data.estimatedTickets.toLocaleString("en-NZ")} Summon Tickets before launch.`;
+    description = `Next NA banner: ${formatMonthYearUtc(nextStandardBanner.startsAt)} · Est. ${data.estimatedSq.toLocaleString("en-NZ")} SQ and ${data.estimatedTickets.toLocaleString("en-NZ")} tickets saved before launch.`;
   }
 
   return buildPageMetadata({
