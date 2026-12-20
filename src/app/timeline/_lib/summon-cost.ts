@@ -73,6 +73,80 @@ export function formatMultiSingleBreakdown(
   return parts.length > 0 ? parts.join(", ") : "0 pulls";
 }
 
+export function formatSessionSpendSummary(
+  spending: {
+    multis: number;
+    quartzSingles: number;
+    tickets: number;
+    fragmentsConverted: number;
+  },
+  startingBonusCount = 0,
+): string {
+  let totalPulls = 0;
+  let singleBonuses = 0;
+  try {
+    const cost = calculateSummonCost({
+      ...spending,
+      startingBonusCount,
+    });
+    totalPulls = cost.totalResults;
+    singleBonuses = Math.max(0, cost.bonusSummons - spending.multis);
+  } catch {
+    totalPulls =
+      spending.multis * (paidSummonsPerMulti + 1) +
+      spending.quartzSingles +
+      spending.tickets;
+  }
+  const components: string[] = [];
+  if (spending.multis > 0) {
+    components.push(
+      `${spending.multis.toLocaleString("en-NZ")} ${spending.multis === 1 ? "multi" : "multis"}`,
+    );
+  }
+  if (spending.quartzSingles > 0) {
+    components.push(
+      `${spending.quartzSingles.toLocaleString("en-NZ")} ${spending.quartzSingles === 1 ? "SQ single" : "SQ singles"}`,
+    );
+  }
+  if (spending.fragmentsConverted > 0) {
+    components.push(
+      `${spending.fragmentsConverted.toLocaleString("en-NZ")} ${spending.fragmentsConverted === 1 ? "fragment" : "fragments"}`,
+    );
+  }
+  if (spending.tickets > 0) {
+    components.push(
+      `${spending.tickets.toLocaleString("en-NZ")} ${spending.tickets === 1 ? "ticket" : "tickets"}`,
+    );
+  }
+  const pullLabel = `${totalPulls.toLocaleString("en-NZ")} ${totalPulls === 1 ? "pull" : "pulls"}`;
+  const bonusSuffix =
+    singleBonuses > 0
+      ? ` (+${singleBonuses.toLocaleString("en-NZ")} bonus)`
+      : "";
+  return components.length > 0
+    ? `${pullLabel} · ${components.join(", ")}${bonusSuffix}`
+    : pullLabel;
+}
+
+export function pullsForTargetProbability({
+  probability,
+  rate = standardSoloSsrRate,
+  guaranteedAt = summonPityThreshold,
+}: {
+  probability: number;
+  rate?: number;
+  guaranteedAt?: number | null;
+}): number {
+  if (probability <= 0 || rate <= 0) return 0;
+  if (rate >= 1) return 1;
+  const clamped = Math.min(0.999, Math.max(0.0001, probability));
+  const raw = Math.ceil(Math.log(1 - clamped) / Math.log1p(-rate));
+  if (guaranteedAt !== null) {
+    return Math.min(Math.max(0, guaranteedAt), Math.max(1, raw));
+  }
+  return Math.max(1, raw);
+}
+
 export function standardSsrOdds(
   pulls: number,
   rate = standardSoloSsrRate,

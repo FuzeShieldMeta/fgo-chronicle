@@ -73,6 +73,38 @@ export function compareSummonSessions(
   );
 }
 
+export function findMatchingSummonSessions(
+  sessions: readonly SummonSession[],
+  criteria: {
+    bannerId?: string | null;
+    campaignKey?: string | null;
+    servantId?: number | null;
+  },
+): SummonSession[] {
+  const { bannerId, campaignKey, servantId } = criteria;
+  if (!bannerId && !campaignKey) return [];
+  const bannerMatches = sessions
+    .filter((session) => {
+      const matchesBanner = Boolean(bannerId && session.banner.id === bannerId);
+      const matchesCampaign = Boolean(
+        campaignKey &&
+        (session.banner.campaignKey === campaignKey ||
+          `banner:${session.banner.id}` === campaignKey),
+      );
+      return matchesBanner || matchesCampaign;
+    })
+    .sort(compareSummonSessions);
+
+  if (servantId == null || bannerMatches.length === 0) {
+    return bannerMatches;
+  }
+
+  const exactServantMatches = bannerMatches.filter(
+    (session) => session.target.servantId === servantId,
+  );
+  return exactServantMatches.length > 0 ? exactServantMatches : bannerMatches;
+}
+
 export const summonSessionsStorageKey = "fgo-chronicle:summon-sessions:v1";
 
 type SessionIdentity = {
