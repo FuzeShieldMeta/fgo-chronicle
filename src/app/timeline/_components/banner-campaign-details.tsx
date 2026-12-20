@@ -87,6 +87,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   wishlistTier,
   onSetWishlistTier,
   onSearchServant,
+  plannedBannerKeys,
 }: {
   entry: CampaignEntry & { kind: "BANNER" };
   timeZone: string;
@@ -103,6 +104,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   wishlistTier?: WishlistTier | null;
   onSetWishlistTier?: (tier: WishlistTier | null) => void;
   onSearchServant?: (query: string) => void;
+  plannedBannerKeys?: ReadonlySet<string>;
 }) {
   const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
   const selectedPickupRef = useRef<HTMLLIElement>(null);
@@ -392,6 +394,12 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
               pickups.length > 1
                 ? formatScheduleDayAvailability(pickup, today, timeZone)
                 : null;
+            const isPickupPlanned = Boolean(
+              (plannedBannerKeys?.has(pickup.key) ?? false) ||
+              (plannedBannerKeys?.has(`banner:${pickup.id}`) ?? false) ||
+              (pickup.campaignKey &&
+                plannedBannerKeys?.has(pickup.campaignKey)),
+            );
 
             return (
               <li
@@ -451,6 +459,11 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                         {statusNames[pickup.status]}
                       </span>
                     ) : null}
+                    {isPickupPlanned ? (
+                      <span className="sheet-pill" data-tone="positive">
+                        Planned
+                      </span>
+                    ) : null}
                   </div>
                   <div className="timeline-pickup-row-actions">
                     {onPreview ? (
@@ -467,11 +480,16 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                     <button
                       type="button"
                       className="timeline-primary-button timeline-pickup-action-btn"
+                      data-planned={isPickupPlanned ? "true" : undefined}
                       disabled={opening || !canPlan(pickup)}
                       onClick={() => void openPlan(pickup, firstServantId)}
-                      aria-label={`Plan summons on ${pickup.name}`}
+                      aria-label={
+                        isPickupPlanned
+                          ? `Edit summon plan on ${pickup.name}`
+                          : `Plan summons on ${pickup.name}`
+                      }
                     >
-                      Plan
+                      {isPickupPlanned ? "Edit plan" : "Plan summons"}
                     </button>
                   </div>
                 </div>

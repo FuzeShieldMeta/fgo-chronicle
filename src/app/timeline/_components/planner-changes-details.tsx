@@ -825,6 +825,7 @@ function WishlistPlanRow({
   throughDay,
   pullEstimateForEntry,
   opening,
+  planned = false,
   confirmingRemove,
   onArmRemove,
   onCancelRemove,
@@ -840,6 +841,7 @@ function WishlistPlanRow({
     entry: Pick<TimelineSearchEntry, "startsAt" | "startsAtPrecision">,
   ) => string | undefined;
   opening: boolean;
+  planned?: boolean;
   confirmingRemove: boolean;
   onArmRemove: (key: string) => void;
   onCancelRemove: () => void;
@@ -951,10 +953,14 @@ function WishlistPlanRow({
                 type="button"
                 className="timeline-plans-action-btn timeline-plans-action-primary"
                 disabled={opening}
-                aria-label={`Plan summons for ${item.name}`}
+                aria-label={
+                  planned
+                    ? `Edit summon plan for ${item.name}`
+                    : `Plan summons for ${item.name}`
+                }
                 onClick={() => onPlanWishlistItem(item)}
               >
-                Plan
+                {planned ? "Edit plan" : "Plan"}
               </button>
             ) : null}
             {onOpenWishlistItem ? (
@@ -1653,6 +1659,9 @@ export function PlannerChangesDetails({
               </h3>
               <span className="timeline-plans-tz-label">{timeZoneLabel}</span>
             </div>
+            <p className="timeline-plans-section-helper">
+              Deducts SQ, tickets, and fragments from your forecast.
+            </p>
             {servantLookupFailed ? (
               <div className="timeline-details-message" role="alert">
                 <p>
@@ -1744,6 +1753,9 @@ export function PlannerChangesDetails({
                 </div>
               ) : null}
             </div>
+            <p className="timeline-plans-section-helper">
+              Bookmarks only — does not spend SQ.
+            </p>
             {filteredWishlist.length === 0 ? (
               <p className="timeline-plans-empty">
                 {wishlist.length === 0
@@ -1760,6 +1772,15 @@ export function PlannerChangesDetails({
                       events.get(item.key) ??
                       events.get(normaliseWishlistKey(item.key))
                     }
+                    planned={sessions.some(
+                      (session) =>
+                        `banner:${session.banner.id}` === item.key ||
+                        `banner:${session.banner.id}` ===
+                          normaliseWishlistKey(item.key) ||
+                        session.banner.campaignKey === item.key ||
+                        session.banner.campaignKey ===
+                          normaliseWishlistKey(item.key),
+                    )}
                     fromDay={fromDay}
                     throughDay={throughDay}
                     pullEstimateForEntry={pullEstimateForEntry}

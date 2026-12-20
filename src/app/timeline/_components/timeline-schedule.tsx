@@ -129,8 +129,10 @@ import {
   type RewardPreferences,
 } from "~/app/timeline/_lib/reward-preferences";
 import {
+  compareSummonSessions,
   deleteSummonSession,
   duplicateSummonSession,
+  findMatchingSummonSessions,
   loadSummonSessions,
   moveSummonSession,
   saveSummonSessions,
@@ -383,12 +385,22 @@ function TimelineScheduleContent({
       : searchPanelOpen
         ? "search"
         : "details";
-  const lastSidebar = useRef<{ tab: SidebarTab; key: string | null }>({
+  const lastSidebar = useRef<{
+    tab: SidebarTab;
+    key: string | null;
+    scrollTop?: number;
+  }>({
     tab: "details",
     key: null,
+    scrollTop: 0,
   });
   const sidebarContext = useRef(lastSidebar.current);
   sidebarContext.current = { tab: activeSidebar, key: selectedKey };
+  const captureSidebarContext = useCallback(() => {
+    const scrollTop =
+      document.querySelector<HTMLElement>(".timeline-details")?.scrollTop ?? 0;
+    return { ...sidebarContext.current, scrollTop };
+  }, []);
   const settingsReturnFocusRef = useRef<string | null>(null);
   const [localPlannerReady, setLocalPlannerReady] = useState(false);
   const [loadedWindows, setLoadedWindows] = useState(
@@ -407,24 +419,19 @@ function TimelineScheduleContent({
     count: 16,
     month: calendar.today.slice(0, 7),
   });
-  const [isMobileFlat, setIsMobileFlat] = useState(false);
   const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const [trackHeights, setTrackHeights] = useState<{
     EVENT: number;
     SUMMONING_CAMPAIGN: number;
   }>({ EVENT: 0, SUMMONING_CAMPAIGN: 0 });
   useEffect(() => {
-    const mobileMedia = window.matchMedia(mobileFlatMediaQuery);
     const landscapeMedia = window.matchMedia(compactLandscapeMediaQuery);
     const update = () => {
-      setIsMobileFlat(mobileMedia.matches);
       setIsCompactLandscape(landscapeMedia.matches);
     };
     update();
-    mobileMedia.addEventListener("change", update);
     landscapeMedia.addEventListener("change", update);
     return () => {
-      mobileMedia.removeEventListener("change", update);
       landscapeMedia.removeEventListener("change", update);
     };
   }, []);
@@ -1092,7 +1099,7 @@ function TimelineScheduleContent({
       endDay,
       timeZone: calendar.timeZone,
       allowSameDayHandover: true,
-      preserveChronologicalOrder: isMobileFlat,
+      preserveChronologicalOrder: isCompactLandscape,
       ...(classicStacking
         ? {}
         : {
@@ -1160,7 +1167,7 @@ function TimelineScheduleContent({
     forecastReady,
     wishlistByKey,
     classicStacking,
-    isMobileFlat,
+    isCompactLandscape,
   ]);
 
   const ribbonLayouts = useMemo(() => {
@@ -1170,7 +1177,7 @@ function TimelineScheduleContent({
     const summonItems =
       view.layouts.find(({ category }) => category === "SUMMONING_CAMPAIGN")
         ?.items ?? [];
-    const flatMode = isMobileFlat || isCompactLandscape;
+    const flatMode = isCompactLandscape;
     const flatSlotHeight = isCompactLandscape
       ? ribbonLayout.mobileLandscapeFlatSlotHeight
       : undefined;
@@ -1205,7 +1212,6 @@ function TimelineScheduleContent({
   }, [
     classicStacking,
     isCompactLandscape,
-    isMobileFlat,
     trackHeights,
     view.days.length,
     view.layouts,
@@ -1478,13 +1484,24 @@ function TimelineScheduleContent({
 
   const openPickupPlan = useCallback(
     async (pickup: CampaignPickup, servantId?: number) => {
-      const day = pickupPlanningDay(
-        pickup,
-        calendar.today,
-        scheduleEndDay,
-        calendar.timeZone,
+      const matchingSessions = findMatchingSummonSessions(summonSessions, {
+        bannerId: pickup.id,
+        campaignKey: pickup.campaignKey ?? pickup.key,
         servantId,
-      );
+      });
+      const existingSession = matchingSessions[0];
+      const day =
+        existingSession &&
+        existingSession.day >= calendar.today &&
+        existingSession.day <= scheduleEndDay
+          ? existingSession.day
+          : pickupPlanningDay(
+              pickup,
+              calendar.today,
+              scheduleEndDay,
+              calendar.timeZone,
+              servantId,
+            );
       if (!day) return false;
       if (day > loadedTimeline.throughDay) {
         entryNavigationRef.current?.abort();
@@ -1503,20 +1520,28 @@ function TimelineScheduleContent({
           return false;
         }
       }
-      lastSidebar.current = sidebarContext.current;
-      setSelectedDayBannerId(pickup.id);
+      lastSidebar.current = captureSidebarContext();
       setIsChoosingSummonDate(false);
-      setSelectedDaySessionId(null);
-      setSelectedDayServantId(servantId ?? null);
       setSelectedKey(null);
+      if (existingSession?.day === day) {
+        setSelectedDayBannerId(existingSession.banner.id);
+        setSelectedDaySessionId(existingSession.id);
+        setSelectedDayServantId(null);
+      } else {
+        setSelectedDayBannerId(pickup.id);
+        setSelectedDaySessionId(null);
+        setSelectedDayServantId(servantId ?? null);
+      }
       setSelectedDay(day);
       return true;
     },
     [
       calendar.timeZone,
       calendar.today,
+      captureSidebarContext,
       loadedTimeline.throughDay,
       scheduleEndDay,
+      summonSessions,
     ],
   );
 
@@ -1825,27 +1850,36 @@ function TimelineScheduleContent({
     }
   }
 
-  function persistSummonSessions(next: SummonSession[]) {
+  function persistSummonSessions(next: SummonSession[]): boolean {
     setSummonSessions(next);
     try {
       saveSummonSessions(window.localStorage, next);
       setSummonStorageWarning(null);
       setRewardStorageError(false);
+      return true;
     } catch {
       setRewardStorageError(true);
+      return false;
     }
   }
 
-  function addSummonSession(session: SummonSession) {
-    persistSummonSessions([...summonSessions, session]);
+  function addSummonSession(session: SummonSession): boolean {
+    return persistSummonSessions([...summonSessions, session]);
   }
 
-  function replaceSummonSession(session: SummonSession) {
-    persistSummonSessions(
+  function replaceSummonSession(session: SummonSession): boolean {
+    return persistSummonSessions(
       summonSessions.map((current) =>
         current.id === session.id ? session : current,
       ),
     );
+  }
+
+  function restoreSummonSession(session: SummonSession): boolean {
+    if (summonSessions.some((current) => current.id === session.id)) {
+      return true;
+    }
+    return persistSummonSessions([...summonSessions, session]);
   }
 
   function copySummonSession(sessionId: string) {
@@ -2136,16 +2170,23 @@ function TimelineScheduleContent({
     setIsChoosingSummonDate(true);
   }
 
-  const selectDayCell = useCallback((day: string) => {
-    lastSidebar.current = sidebarContext.current;
-    setIsChoosingSummonDate(false);
-    setSelectedKey(null);
-    setSelectedIncomeKey(null);
-    setSelectedDayBannerId(null);
-    setSelectedDaySessionId(null);
-    setSelectedDayServantId(null);
-    setSelectedDay(day);
-  }, []);
+  const selectDayCell = useCallback(
+    (day: string) => {
+      lastSidebar.current = captureSidebarContext();
+      setIsChoosingSummonDate(false);
+      setSelectedKey(null);
+      setSelectedIncomeKey(null);
+      const daySessions = summonSessions
+        .filter((session) => session.day === day)
+        .sort(compareSummonSessions);
+      const firstSession = daySessions[0] ?? null;
+      setSelectedDayBannerId(firstSession?.banner.id ?? null);
+      setSelectedDaySessionId(firstSession?.id ?? null);
+      setSelectedDayServantId(null);
+      setSelectedDay(day);
+    },
+    [captureSidebarContext, summonSessions],
+  );
 
   const selectIncomeCell = useCallback((cell: IncomeLedgerCell) => {
     lastSidebar.current = sidebarContext.current;
@@ -2228,7 +2269,7 @@ function TimelineScheduleContent({
     (category: "EVENT" | "SUMMONING_CAMPAIGN") => {
       const track = ribbonLayouts?.[category];
       if (!track) return 0;
-      if (!isMobileFlat) return track.contentHeight;
+      if (!isCompactLandscape) return track.contentHeight;
       const minX =
         Math.max(0, viewportStart - timelineLayout.railOverscanDays) *
         timelineLayout.dayWidth;
@@ -2243,7 +2284,7 @@ function TimelineScheduleContent({
       }
       return maxBottom > 0 ? Math.ceil(maxBottom + track.padding) : 0;
     },
-    [isMobileFlat, ribbonLayouts, viewportEnd, viewportStart],
+    [isCompactLandscape, ribbonLayouts, viewportEnd, viewportStart],
   );
   const timelineStyle = {
     "--day-count": view.days.length,
@@ -2285,6 +2326,8 @@ function TimelineScheduleContent({
                     name: entry.name,
                     familyId: entry.family?.id ?? null,
                     campaignKey: entry.campaignKey ?? null,
+                    startDay: start,
+                    endDay: end,
                   },
                 ]
               : [];
@@ -2599,9 +2642,15 @@ function TimelineScheduleContent({
   }, [searchBackTarget]);
 
   function returnToPreviousSidebar() {
-    const { tab, key } = lastSidebar.current;
+    const { tab, key, scrollTop } = lastSidebar.current;
     activateSidebar(tab);
     if (tab === "details") setSelectedKey(key);
+    if (typeof scrollTop === "number" && scrollTop > 0) {
+      requestAnimationFrame(() => {
+        const panel = document.querySelector<HTMLElement>(".timeline-details");
+        if (panel) panel.scrollTop = scrollTop;
+      });
+    }
   }
 
   function openStartingBalances() {
@@ -2920,7 +2969,12 @@ function TimelineScheduleContent({
               id={id}
               type="button"
               aria-label={accessibleLabel}
-              aria-current={activeSidebar === value ? "page" : undefined}
+              aria-current={
+                activeSidebar === value &&
+                (value !== "details" || hasDetailsSelection)
+                  ? "page"
+                  : undefined
+              }
               onClick={() => activateSidebar(value)}
             >
               <span>{label}</span>
@@ -3149,17 +3203,35 @@ function TimelineScheduleContent({
             setSearchResultKey(entry.key);
           }}
           onPlanSearchEntry={async (entry, servantId) => {
+            const entryBannerId = entry.key.startsWith("banner:")
+              ? entry.key.slice("banner:".length)
+              : null;
+            const matchingSessions = findMatchingSummonSessions(
+              summonSessions,
+              {
+                bannerId: entryBannerId,
+                campaignKey: entry.key,
+                servantId,
+              },
+            );
+            const existingSession = matchingSessions[0];
             const firstDay = calendarDayKey(
               entry.startsAt,
               entry.startsAtPrecision,
               calendar.timeZone,
             );
-            const day =
+            const defaultDay =
               firstDay < calendar.today
                 ? calendar.today
                 : firstDay > scheduleEndDay
                   ? scheduleEndDay
                   : firstDay;
+            const day =
+              existingSession &&
+              existingSession.day >= calendar.today &&
+              existingSession.day <= scheduleEndDay
+                ? existingSession.day
+                : defaultDay;
             const controller = new AbortController();
             entryNavigationRef.current?.abort();
             entryNavigationRef.current = controller;
@@ -3171,18 +3243,20 @@ function TimelineScheduleContent({
               return next;
             });
             setTimelineLoadError(false);
-            lastSidebar.current = sidebarContext.current;
+            lastSidebar.current = captureSidebarContext();
             setSearchPanelOpen(false);
             setChangesPanelOpen(false);
             setSelectedKey(null);
             setSelectedIncomeKey(null);
-            setSelectedDayBannerId(
-              entry.key.startsWith("banner:")
-                ? entry.key.slice("banner:".length)
-                : null,
-            );
-            setSelectedDayServantId(servantId ?? null);
-            setSelectedDaySessionId(null);
+            if (existingSession?.day === day) {
+              setSelectedDayBannerId(existingSession.banner.id);
+              setSelectedDaySessionId(existingSession.id);
+              setSelectedDayServantId(null);
+            } else {
+              setSelectedDayBannerId(entryBannerId);
+              setSelectedDayServantId(servantId ?? null);
+              setSelectedDaySessionId(null);
+            }
             setSelectedDay(day);
             requestAnimationFrame(() => scrollToDay(day, true));
           }}
@@ -3211,6 +3285,17 @@ function TimelineScheduleContent({
           onCopySummonSession={copySummonSession}
           onChangeSummonSessionDay={changeSummonSessionDay}
           onRemoveSummonSession={removeSummonSession}
+          onRestoreSummonSession={restoreSummonSession}
+          onOpenDay={(targetDay, sessionId) => {
+            const matchedSession = sessionId
+              ? summonSessions.find((s) => s.id === sessionId)
+              : null;
+            setSelectedDayBannerId(matchedSession?.banner.id ?? null);
+            setSelectedDaySessionId(sessionId ?? null);
+            setSelectedDayServantId(null);
+            setSelectedDay(targetDay);
+            requestAnimationFrame(() => scrollToDay(targetDay, true));
+          }}
           findAffordableDay={findAffordableDay}
           viewStartDay={view.days[0]}
           viewEndDay={view.days.at(-1)}

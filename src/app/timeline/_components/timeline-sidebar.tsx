@@ -226,6 +226,8 @@ export interface TimelineSidebarProps {
   onCopySummonSession: DayDetailsProps["onDuplicate"];
   onChangeSummonSessionDay: DayDetailsProps["onMove"];
   onRemoveSummonSession: DayDetailsProps["onDelete"];
+  onRestoreSummonSession?: DayDetailsProps["onRestoreSession"];
+  onOpenDay?: DayDetailsProps["onOpenDay"];
   findAffordableDay?: (
     spending: SummonPlanSpending,
     excludedSessionId?: string,
@@ -358,6 +360,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onCopySummonSession,
   onChangeSummonSessionDay,
   onRemoveSummonSession,
+  onRestoreSummonSession,
+  onOpenDay,
   findAffordableDay,
   viewStartDay,
   viewEndDay,
@@ -648,6 +652,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onDuplicate={onCopySummonSession}
           onMove={onChangeSummonSessionDay}
           onDelete={onRemoveSummonSession}
+          onRestoreSession={onRestoreSummonSession}
+          onOpenDay={onOpenDay}
           findAffordableDay={findAffordableDay}
           today={today}
           scheduleStartDay={viewStartDay}
@@ -750,6 +756,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           timeZone={timeZone}
           onPreview={onPreviewAvailability}
           onPlan={onPlanPickup}
+          plannedBannerKeys={plannedBannerKeys}
           today={today}
           endDay={scheduleEndDay}
           wishlistTier={
