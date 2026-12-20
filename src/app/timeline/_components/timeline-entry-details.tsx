@@ -112,7 +112,7 @@ export function TimelineDetailsPlaceholder({
               <strong>Set your starting point</strong>
               <p>
                 Enter your current SQ, tickets, story progress, and login count
-                in the <em>Starting balances</em> column on the left.
+                in <em>Starting balances</em>.
               </p>
             </div>
           </li>

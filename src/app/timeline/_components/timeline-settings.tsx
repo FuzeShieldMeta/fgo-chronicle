@@ -74,7 +74,12 @@ export function TimelineSettingsDetails({
     if (!targetId) return;
     returnFocusRef.current = null;
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => document.getElementById(targetId)?.focus());
+      requestAnimationFrame(() => {
+        const target = document.getElementById(targetId);
+        if (!target) return;
+        target.scrollIntoView({ block: "start" });
+        target.focus();
+      });
     });
   }, [returnFocusRef]);
   return (

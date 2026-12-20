@@ -215,7 +215,8 @@ export default async function ServantBannerPage({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Atlas Academy DB ↗
+                Atlas Academy DB <span aria-hidden="true">↗</span>
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             </div>
           </header>

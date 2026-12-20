@@ -143,7 +143,7 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
           className="timeline-tonal-button timeline-start-mobile-trigger"
           onClick={onOpenSettings}
         >
-          Quick setup
+          Balances &amp; setup
         </button>
         <button
           id="timeline-start-mobile-help"
