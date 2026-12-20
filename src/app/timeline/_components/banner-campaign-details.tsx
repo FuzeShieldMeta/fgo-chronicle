@@ -551,7 +551,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                             <Link
                               className="timeline-pickup-servant-link"
                               href={bannerPageHref}
-                              aria-label={`${servant.name} — upcoming NA banners`}
+                              aria-label={`${servant.name}: upcoming NA banners`}
                             >
                               {identityContent}
                             </Link>

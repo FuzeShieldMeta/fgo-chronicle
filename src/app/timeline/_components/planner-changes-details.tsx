@@ -1659,9 +1659,6 @@ export function PlannerChangesDetails({
               </h3>
               <span className="timeline-plans-tz-label">{timeZoneLabel}</span>
             </div>
-            <p className="timeline-plans-section-helper">
-              Deducts SQ, tickets, and fragments from your forecast.
-            </p>
             {servantLookupFailed ? (
               <div className="timeline-details-message" role="alert">
                 <p>
@@ -1753,9 +1750,6 @@ export function PlannerChangesDetails({
                 </div>
               ) : null}
             </div>
-            <p className="timeline-plans-section-helper">
-              Bookmarks only — does not spend SQ.
-            </p>
             {filteredWishlist.length === 0 ? (
               <p className="timeline-plans-empty">
                 {wishlist.length === 0

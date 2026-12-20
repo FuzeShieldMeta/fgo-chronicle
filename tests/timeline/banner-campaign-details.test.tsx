@@ -410,7 +410,7 @@ it("shows each pickup roster with Atlas links while retaining distinct pickup st
   expect(
     within(first)
       .getByRole("link", {
-        name: "Servant 1 — upcoming NA banners",
+        name: "Servant 1: upcoming NA banners",
       })
       .querySelector(".servant-thumbnail"),
   ).toBeTruthy();
@@ -421,7 +421,7 @@ it("shows each pickup roster with Atlas links while retaining distinct pickup st
   ).toBeTruthy();
   expect(
     within(second).getByRole("link", {
-      name: "Servant 2 — upcoming NA banners",
+      name: "Servant 2: upcoming NA banners",
     }),
   ).toBeTruthy();
   fireEvent.click(
@@ -656,11 +656,11 @@ it("uses the app’s servant aliases in campaign filtering and supports unknown 
   });
   expect(
     screen.getByRole("link", {
-      name: "Altria Pendragon — upcoming NA banners",
+      name: "Altria Pendragon: upcoming NA banners",
     }),
   ).toBeTruthy();
   expect(
-    screen.queryByRole("link", { name: "Unidentified — upcoming NA banners" }),
+    screen.queryByRole("link", { name: "Unidentified: upcoming NA banners" }),
   ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
   fireEvent.change(screen.getByRole("combobox", { name: "Rarity" }), {
@@ -668,11 +668,11 @@ it("uses the app’s servant aliases in campaign filtering and supports unknown 
   });
   expect(screen.getByRole("heading", { name: "Unknown rarity" })).toBeTruthy();
   expect(
-    screen.getByRole("link", { name: "Unidentified — upcoming NA banners" }),
+    screen.getByRole("link", { name: "Unidentified: upcoming NA banners" }),
   ).toBeTruthy();
   expect(
     screen.queryByRole("link", {
-      name: "Altria Pendragon — upcoming NA banners",
+      name: "Altria Pendragon: upcoming NA banners",
     }),
   ).toBeNull();
 });

@@ -101,47 +101,48 @@ export function TimelineDetailsPlaceholder({
         </div>
       </section>
 
-      <section className="timeline-overview-section timeline-detail-section">
-        <h3>Getting started</h3>
-        <ol className="timeline-overview-steps">
-          <li>
-            <span className="timeline-step-badge" aria-hidden="true">
-              1
-            </span>
-            <div>
-              <strong>Set your starting point</strong>
-              <p>
-                Enter your current SQ, tickets, story progress, and login count
-                in <em>Starting balances</em>.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="timeline-step-badge" aria-hidden="true">
-              2
-            </span>
-            <div>
-              <strong>Inspect events & banners</strong>
-              <p>
-                Click any event or summoning campaign bar to see dates, rewards,
-                and featured servants.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="timeline-step-badge" aria-hidden="true">
-              3
-            </span>
-            <div>
-              <strong>Budget your summons</strong>
-              <p>
-                Click any date column or <em>Plan summons</em> to simulate
-                spending and check pity odds.
-              </p>
-            </div>
-          </li>
-        </ol>
-      </section>
+      {!profile ? (
+        <section className="timeline-overview-section timeline-detail-section">
+          <h3>Getting started</h3>
+          <ol className="timeline-overview-steps">
+            <li>
+              <span className="timeline-step-badge" aria-hidden="true">
+                1
+              </span>
+              <div>
+                <strong>Enter your starting balances</strong>
+                <p>
+                  Add your current SQ, tickets, story progress, and login count
+                  in <em>Starting balances</em>.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="timeline-step-badge" aria-hidden="true">
+                2
+              </span>
+              <div>
+                <strong>Check events and banners</strong>
+                <p>
+                  Select any bar to view dates, rewards, and rate-up Servants.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="timeline-step-badge" aria-hidden="true">
+                3
+              </span>
+              <div>
+                <strong>Budget your rolls</strong>
+                <p>
+                  Select any date column or <em>Plan summons</em> to budget your
+                  rolls and check pity odds.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </section>
+      ) : null}
 
       <section className="timeline-overview-section timeline-detail-section">
         <h3>Pull bar colours</h3>

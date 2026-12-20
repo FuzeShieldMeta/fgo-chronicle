@@ -73,7 +73,7 @@ it("offers a separate planning action for each exact servant ID while preserving
   expect(container.querySelector("a button")).toBeNull();
   expect(
     screen
-      .getByRole("link", { name: "Target Servant — upcoming NA banners" })
+      .getByRole("link", { name: "Target Servant: upcoming NA banners" })
       .getAttribute("href"),
   ).toBe("/servants/1-target-servant");
   expect(

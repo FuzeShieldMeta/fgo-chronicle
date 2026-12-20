@@ -219,7 +219,7 @@ export const FeaturedServantList = memo(function FeaturedServantList({
                         : undefined
                     }
                     href={servantPath(servant.id, servant.name)}
-                    aria-label={`${servant.name} — upcoming NA banners`}
+                    aria-label={`${servant.name}: upcoming NA banners`}
                   >
                     <ServantIdentity
                       name={servant.name}

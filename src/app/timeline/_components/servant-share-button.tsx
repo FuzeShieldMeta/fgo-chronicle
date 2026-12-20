@@ -49,7 +49,7 @@ async function copyUrlWithFallback(
   ) {
     try {
       await navigator.share({
-        title: `${servantName} — FGO NA Banners`,
+        title: `${servantName} - FGO NA Banners`,
         url,
       });
       return true;

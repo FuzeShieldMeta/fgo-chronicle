@@ -189,7 +189,7 @@ export function TimelineSettingsDetails({
         </div>
       </section>
       <section className="timeline-detail-section">
-        <h3>About &amp; Support</h3>
+        <h3>About &amp; support</h3>
         <p>
           FGO Chronicle is an independent, ad-free planner for the FGO Global
           community. If it helps you save for your favourites, you can help
