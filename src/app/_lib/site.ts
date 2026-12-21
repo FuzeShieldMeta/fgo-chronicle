@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 
 export const siteName = "FGO Chronicle";
 export const siteTitle =
-  "FGO Chronicle - FGO NA Banner Schedule & Pull Calculator";
+  "FGO Chronicle - FGO NA Pull Planner, SQ Calculator & Schedule";
 export const siteDescription =
-  "2-year FGO NA / Global banner schedule and summon pull calculator. Forecast Saint Quartz & Summon Tickets, budget rolls, and check 330-pull pity odds.";
+  "2-year FGO NA / Global banner schedule and pull planner. Forecast Saint Quartz & Summon Tickets, budget rolls for target Servants, and plan around upcoming events.";
 export const siteThemeColorLight = "#1d3b66";
 export const siteThemeColorDark = "#0f1722";
 
