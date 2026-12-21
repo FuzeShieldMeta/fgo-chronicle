@@ -2,7 +2,10 @@ import { BANNER_SYNC_LIMITS } from "~/shared/banner-sync-config.mjs";
 import { BANNER_FAMILY_TIMING_LIMITS } from "~/shared/global-reconciliation-config";
 import { env } from "~/env";
 import { timelineWindows } from "~/app/timeline/_lib/progressive-timeline";
-import { getCachedTimelineWindow } from "~/server/api/routers/timeline";
+import {
+  getCachedTimelineWindow,
+  getCuratorRevision,
+} from "~/server/api/routers/timeline";
 import { db } from "~/server/db";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
@@ -162,8 +165,9 @@ function invalidateTimelineCache() {
 
 async function warmTimelineCache(asOf: Date) {
   const scheduleStartDay = asOf.toISOString().slice(0, 10);
+  const revision = await getCuratorRevision();
   for (const { index } of timelineWindows(scheduleStartDay)) {
-    await getCachedTimelineWindow({ scheduleStartDay, index });
+    await getCachedTimelineWindow({ scheduleStartDay, index }, revision);
   }
 }
 

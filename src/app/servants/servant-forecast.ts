@@ -131,14 +131,18 @@ function groupRotations(sorted: Pickup[]) {
   return campaigns;
 }
 
-export async function servantForecasts(servantId?: number, now = new Date()) {
+export async function servantForecasts(
+  servantId?: number,
+  now = new Date(),
+  providedRevision?: number,
+) {
   const from = new Date(now);
   from.setUTCHours(0, 0, 0, 0);
   const end = new Date(now);
   end.setUTCDate(end.getUTCDate() + 730);
   const to = new Date(end);
   to.setUTCHours(23, 59, 59, 999);
-  const revision = await getCuratorRevision();
+  const revision = providedRevision ?? (await getCuratorRevision());
   const servants = (await catalogue(revision)).filter(
     (s) => servantId === undefined || s.id === servantId,
   );
@@ -198,7 +202,8 @@ export async function servantForecasts(servantId?: number, now = new Date()) {
 
 export const loadServantPageData = cache(async (servantId: number) => {
   const now = new Date();
-  const [forecast] = await servantForecasts(servantId, now);
+  const revision = await getCuratorRevision();
+  const [forecast] = await servantForecasts(servantId, now, revision);
   if (!forecast) return null;
   const liveStandardBanner =
     forecast.standardBanners.find((b) => b.startsAt <= now) ?? null;
@@ -214,10 +219,13 @@ export const loadServantPageData = cache(async (servantId: number) => {
       .slice(0, 10);
 
     savingsTargetDay = targetDay;
-    const income = await getCachedTimelineIncome({
-      from: new Date(startDay),
-      to: nextFutureStandardBanner.startsAt,
-    });
+    const income = await getCachedTimelineIncome(
+      {
+        from: new Date(startDay),
+        to: nextFutureStandardBanner.startsAt,
+      },
+      revision,
+    );
     const days = calendarDays(startDay, targetDay);
     const profile = createDefaultPlayerForecastProfile(startDay);
     const cells = buildIncomeLedger(

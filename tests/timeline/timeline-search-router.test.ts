@@ -3,6 +3,7 @@ const { database, cache } = vi.hoisted(() => ({
   database: {
     event: { findMany: vi.fn() },
     banner: { findMany: vi.fn() },
+    servant: { findMany: vi.fn() },
     curatorChange: { count: vi.fn() },
   },
   cache: new Map<string, unknown>(),
@@ -49,6 +50,9 @@ beforeEach(() => {
   cache.clear();
   database.curatorChange.count.mockResolvedValue(0);
   database.event.findMany.mockResolvedValue([event]);
+  database.servant.findMany.mockResolvedValue([
+    { id: 2, name: "Gareth", className: "Lancer" },
+  ]);
   database.banner.findMany.mockImplementation(
     async (args: { select: { featured?: unknown; dateOverlay?: unknown } }) =>
       args.select.featured && !args.select.dateOverlay
@@ -65,16 +69,7 @@ beforeEach(() => {
                   id: "pickup",
                   startsAt: lineupStartsAt,
                   endsAt: lineupEndsAt,
-                  featured: [
-                    {
-                      servant: {
-                        id: 1,
-                        name: "Cú Chulainn",
-                        className: "Caster",
-                      },
-                    },
-                    { servant: { id: 2, name: "Gareth", className: "Lancer" } },
-                  ],
+                  featured: [{ servantId: 1 }, { servantId: 2 }],
                 },
               ],
             },
@@ -166,8 +161,20 @@ describe("public timeline search", () => {
         "servants",
       ].sort(),
     );
+    const lineupSelect: unknown = expect.objectContaining({
+      featured: { select: { servantId: true } },
+    });
+    const summonLineupsSelect: unknown = expect.objectContaining({
+      select: lineupSelect,
+    });
+    const bannerSelectMatcher: unknown = expect.objectContaining({
+      summonLineups: summonLineupsSelect,
+    });
     expect(database.banner.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ relationLoadStrategy: "join" }),
+      expect.objectContaining({
+        relationLoadStrategy: "join",
+        select: bannerSelectMatcher,
+      }),
     );
     for (const servant of response.results[0]!.servants) {
       expect(servant).toHaveProperty("thumbnailUrl");

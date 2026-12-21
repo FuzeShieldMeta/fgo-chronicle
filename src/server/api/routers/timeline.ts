@@ -192,19 +192,21 @@ const eventSelect = {
   },
 } as const;
 
+const servantSummarySelect = {
+  id: true,
+  name: true,
+  rarity: true,
+  className: true,
+  faceId: true,
+  thumbnailPath: true,
+  atlasNaAvailable: true,
+} as const;
+
 const bannerSelect = {
   featured: {
     select: {
       servant: {
-        select: {
-          id: true,
-          name: true,
-          rarity: true,
-          className: true,
-          faceId: true,
-          thumbnailPath: true,
-          atlasNaAvailable: true,
-        },
+        select: servantSummarySelect,
       },
     },
     orderBy: { servantId: "asc" },
@@ -236,17 +238,6 @@ const bannerSelect = {
       featured: {
         select: {
           servantId: true,
-          servant: {
-            select: {
-              id: true,
-              name: true,
-              rarity: true,
-              className: true,
-              faceId: true,
-              thumbnailPath: true,
-              atlasNaAvailable: true,
-            },
-          },
         },
         orderBy: { servantId: "asc" },
       },
@@ -426,7 +417,65 @@ type TimelineListInput = z.infer<typeof timelineRangeSchema>;
 type TimelineDatabase = Pick<
   typeof db,
   "banner" | "event" | "rewardDefinition" | "storyChapter"
+> &
+  Partial<Pick<typeof db, "servant">>;
+
+type ServantSummaryRow = Prisma.ServantGetPayload<{
+  select: typeof servantSummarySelect;
+}>;
+type HydratedServant = ReturnType<
+  typeof withServantThumbnail<ServantSummaryRow>
 >;
+
+async function hydrateBannerServants<
+  T extends {
+    featured?: readonly { servant: ServantSummaryRow }[];
+    summonLineups?: readonly {
+      featured: readonly { servantId: number }[];
+    }[];
+  },
+>(
+  database: Partial<Pick<typeof db, "servant">>,
+  banners: Iterable<T>,
+  includeLineups: (banner: T) => boolean = () => true,
+) {
+  const servantsById = new Map<number, HydratedServant>();
+  const lineupIds = new Set<number>();
+  for (const banner of banners) {
+    for (const { servant } of banner.featured ?? []) {
+      if (!servantsById.has(servant.id)) {
+        servantsById.set(servant.id, withServantThumbnail(servant));
+      }
+    }
+    if (!includeLineups(banner)) continue;
+    for (const lineup of banner.summonLineups ?? []) {
+      for (const { servantId } of lineup.featured) {
+        lineupIds.add(servantId);
+      }
+    }
+  }
+  const missingIds = [...lineupIds].filter((id) => !servantsById.has(id));
+  if (missingIds.length > 0 && database.servant) {
+    const rows = await database.servant.findMany({
+      where: { id: { in: missingIds } },
+      select: servantSummarySelect,
+    });
+    for (const row of rows) {
+      servantsById.set(row.id, withServantThumbnail(row));
+    }
+  }
+  return servantsById;
+}
+
+function resolveServantsByIds(
+  servantsById: ReadonlyMap<number, HydratedServant>,
+  featured: readonly { servantId: number }[],
+) {
+  return featured.flatMap(({ servantId }) => {
+    const servant = servantsById.get(servantId);
+    return servant ? [servant] : [];
+  });
+}
 
 type CachedTimelineListInput = Omit<TimelineListInput, "from" | "to"> & {
   from: string;
@@ -783,6 +832,12 @@ async function queryTimelineList(
     }
   }
 
+  const knownServantsById = await hydrateBannerServants(
+    database,
+    completeBanners.values(),
+    (banner) => isPaidBannerFormat(banner.format),
+  );
+
   return [
     ...events
       .filter((event) => !eventIsHidden(event))
@@ -893,8 +948,9 @@ async function queryTimelineList(
                 groupTag: lineup.groupTag ?? null,
                 slotIndex: lineup.slotIndex ?? null,
                 sortOrder: lineup.sortOrder ?? 0,
-                servants: lineup.featured.map(({ servant }) =>
-                  withServantThumbnail(servant),
+                servants: resolveServantsByIds(
+                  knownServantsById,
+                  lineup.featured,
                 ),
               }))
             : undefined;
@@ -1105,15 +1161,27 @@ export async function getCachedTimelineList(
   );
 }
 
-export async function getCachedTimelineIncome(input: TimelineListInput) {
+export async function getCachedTimelineIncome(
+  input: TimelineListInput,
+  revision?: number,
+) {
   return decodeCachePayload<Awaited<ReturnType<typeof queryIncome>>>(
-    await cachedIncomePayload(cacheInput(input), await getCuratorRevision()),
+    await cachedIncomePayload(
+      cacheInput(input),
+      revision ?? (await getCuratorRevision()),
+    ),
   );
 }
 
-export async function getCachedTimelineWindow(input: TimelineWindowInput) {
+export async function getCachedTimelineWindow(
+  input: TimelineWindowInput,
+  revision?: number,
+) {
   return decodeCachePayload<Awaited<ReturnType<typeof queryTimelineWindow>>>(
-    await cachedTimelineWindowPayload(input, await getCuratorRevision()),
+    await cachedTimelineWindowPayload(
+      input,
+      revision ?? (await getCuratorRevision()),
+    ),
   );
 }
 
@@ -1129,15 +1197,7 @@ const cachedSearchIndex = unstable_cache(
           featured: {
             select: {
               servant: {
-                select: {
-                  id: true,
-                  name: true,
-                  className: true,
-                  rarity: true,
-                  faceId: true,
-                  thumbnailPath: true,
-                  atlasNaAvailable: true,
-                },
+                select: servantSummarySelect,
               },
             },
           },
@@ -1148,17 +1208,7 @@ const cachedSearchIndex = unstable_cache(
               endsAt: true,
               featured: {
                 select: {
-                  servant: {
-                    select: {
-                      id: true,
-                      name: true,
-                      className: true,
-                      rarity: true,
-                      faceId: true,
-                      thumbnailPath: true,
-                      atlasNaAvailable: true,
-                    },
-                  },
+                  servantId: true,
                 },
               },
             },
@@ -1166,45 +1216,53 @@ const cachedSearchIndex = unstable_cache(
         },
       }),
     ]);
+    const searchServantsById = await hydrateBannerServants(db, banners);
     const bannerRosters = new Map(
-      banners.map((banner) => [
-        banner.id,
-        {
-          servants: [
-            ...new Map(
-              [
-                ...banner.featured,
-                ...banner.summonLineups.flatMap((lineup) => lineup.featured),
-              ].map(({ servant }) => [
-                servant.id,
-                withServantThumbnail(servant),
-              ]),
-            ).values(),
-          ],
-          pickups: banner.summonLineups.length
-            ? banner.summonLineups
-                .filter(
-                  ({ startsAt, endsAt }) =>
-                    startsAt <= input.to && (endsAt ?? startsAt) >= input.from,
-                )
-                .map(
-                  ({
-                    id,
-                    startsAt,
-                    endsAt,
-                    featured,
-                  }): TimelineSearchPickup => ({
-                    id,
-                    startsAt,
-                    endsAt,
-                    servants: featured.map(({ servant }) =>
-                      withServantThumbnail(servant),
-                    ),
-                  }),
-                )
-            : undefined,
-        },
-      ]),
+      banners.map((banner) => {
+        const rosterMap = new Map<number, HydratedServant>();
+        for (const { servant } of banner.featured) {
+          const resolved = searchServantsById.get(servant.id);
+          if (resolved) rosterMap.set(servant.id, resolved);
+        }
+        for (const lineup of banner.summonLineups) {
+          for (const resolved of resolveServantsByIds(
+            searchServantsById,
+            lineup.featured,
+          )) {
+            rosterMap.set(resolved.id, resolved);
+          }
+        }
+        return [
+          banner.id,
+          {
+            servants: [...rosterMap.values()],
+            pickups: banner.summonLineups.length
+              ? banner.summonLineups
+                  .filter(
+                    ({ startsAt, endsAt }) =>
+                      startsAt <= input.to &&
+                      (endsAt ?? startsAt) >= input.from,
+                  )
+                  .map(
+                    ({
+                      id,
+                      startsAt,
+                      endsAt,
+                      featured,
+                    }): TimelineSearchPickup => ({
+                      id,
+                      startsAt,
+                      endsAt,
+                      servants: resolveServantsByIds(
+                        searchServantsById,
+                        featured,
+                      ),
+                    }),
+                  )
+              : undefined,
+          },
+        ];
+      }),
     );
     const campaignCounts = new Map<string, number>();
     for (const entry of entries) {
