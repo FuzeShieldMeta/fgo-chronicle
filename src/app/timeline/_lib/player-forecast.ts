@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { recurringIncomeRules } from "~/app/timeline/_lib/recurring-income-rules";
-import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
+import {
+  calendarDayDistance,
+  isValidCalendarDay,
+} from "~/app/timeline/_lib/schedule-layout";
 
 export const forecastResourceTypes = [
   "SAINT_QUARTZ",
@@ -39,10 +42,7 @@ export const playerForecastProfileSchema = z.object({
     effectiveDate: z
       .string()
       .regex(calendarDayPattern)
-      .refine(
-        (value) => !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)),
-        "Enter a valid calendar date.",
-      ),
+      .refine(isValidCalendarDay, "Enter a valid calendar date."),
     balances: forecastBalancesSchema,
   }),
   cumulativeLoginCount: z.number().int().nonnegative(),

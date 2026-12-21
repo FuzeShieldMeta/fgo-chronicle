@@ -62,17 +62,21 @@ export function laneSharePercent(laneCount: number) {
   return 100 / Math.max(laneCount, DEFAULT_VISIBLE_LANES);
 }
 
-function dayNumber(dayKey: string) {
-  if (!DAY_KEY_PATTERN.test(dayKey)) {
-    throw new Error(`Invalid calendar day: ${dayKey}`);
-  }
-
+export function isValidCalendarDay(dayKey: string) {
+  if (!DAY_KEY_PATTERN.test(dayKey)) return false;
   const value = Date.parse(`${dayKey}T00:00:00.000Z`);
-  if (!Number.isFinite(value)) {
+  return (
+    Number.isFinite(value) &&
+    new Date(value).toISOString().slice(0, 10) === dayKey
+  );
+}
+
+function dayNumber(dayKey: string) {
+  if (!isValidCalendarDay(dayKey)) {
     throw new Error(`Invalid calendar day: ${dayKey}`);
   }
 
-  return Math.floor(value / DAY_MS);
+  return Math.floor(Date.parse(`${dayKey}T00:00:00.000Z`) / DAY_MS);
 }
 
 function dayKeyFromNumber(value: number) {

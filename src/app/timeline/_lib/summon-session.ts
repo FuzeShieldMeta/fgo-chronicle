@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { summonSpendInputSchema } from "~/app/timeline/_lib/summon-cost";
+import { isValidCalendarDay } from "~/app/timeline/_lib/schedule-layout";
 
 const calendarDayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const safeCount = z.number().int().nonnegative().safe();
@@ -8,10 +9,7 @@ const safeCount = z.number().int().nonnegative().safe();
 const calendarDaySchema = z
   .string()
   .regex(calendarDayPattern)
-  .refine(
-    (value) => !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)),
-    "Enter a valid calendar date.",
-  );
+  .refine(isValidCalendarDay, "Enter a valid calendar date.");
 
 const summonSpendingSchema = summonSpendInputSchema
   .omit({ startingBonusCount: true })
@@ -174,6 +172,7 @@ export function duplicateSummonSession(
     {
       day: source.day,
       status: source.status,
+      ...(source.muted !== undefined ? { muted: source.muted } : {}),
       banner: source.banner,
       target: source.target,
       startingGuaranteedCount: source.startingGuaranteedCount,

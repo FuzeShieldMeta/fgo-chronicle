@@ -85,6 +85,11 @@ describe("summon session schema", () => {
         spending: { ...session().spending, fragmentsConverted: 1 },
       }),
     ).toBeNull();
+    expect(parseSummonSession({ ...session(), day: "2026-02-29" })).toBeNull();
+    expect(parseSummonSession({ ...session(), day: "2026-02-30" })).toBeNull();
+    expect(
+      parseSummonSession({ ...session(), day: "2028-02-29" }),
+    ).not.toBeNull();
   });
 });
 
@@ -105,8 +110,12 @@ describe("summon session updates", () => {
     });
   });
 
-  it("duplicates a session with a new identity", () => {
-    const duplicated = duplicateSummonSession([session()], "session-1", {
+  it("duplicates a session with a new identity and preserves muted state", () => {
+    const mutedSource = createSummonSession(
+      { ...draft, muted: true },
+      { id: "session-muted", now: "2026-09-10T00:00:00.000Z" },
+    );
+    const duplicated = duplicateSummonSession([mutedSource], "session-muted", {
       id: "session-2",
       now: "2026-09-12T00:00:00.000Z",
     });
@@ -115,6 +124,7 @@ describe("summon session updates", () => {
     expect(duplicated[1]).toMatchObject({
       id: "session-2",
       day: "2026-10-01",
+      muted: true,
       createdAt: "2026-09-12T00:00:00.000Z",
     });
   });
