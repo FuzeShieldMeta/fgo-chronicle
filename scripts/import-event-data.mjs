@@ -2,26 +2,50 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { PrismaClient } from "../generated/prisma/index.js";
+import { isMirroredEventBannerUrl } from "../src/shared/servant-assets-config.mjs";
 import { parseApprovedEventDataset } from "./lib/event-dataset.mjs";
 
 const db = new PrismaClient();
 
-function resolveDatasetPath() {
-  const value = process.argv[2] ?? process.env.EVENT_DATA_PATH?.trim();
+function parseCliArgs(argv = process.argv.slice(2)) {
+  let dryRun = false;
+  let datasetArg = null;
+  for (const arg of argv) {
+    if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg.startsWith("-")) {
+      throw new Error(`Unknown flag: ${arg}`);
+    } else if (datasetArg === null) {
+      datasetArg = arg;
+    }
+  }
+  const value = datasetArg ?? process.env.EVENT_DATA_PATH?.trim();
   if (!value) throw new Error("EVENT_DATA_PATH is required.");
-  return path.resolve(value);
+  return { datasetPath: path.resolve(value), dryRun };
 }
 
 function toDate(value) {
   return value ? new Date(value) : null;
 }
 
-async function loadDataset() {
-  const contents = await readFile(resolveDatasetPath(), "utf8");
+async function loadDataset(datasetPath) {
+  const contents = await readFile(datasetPath, "utf8");
   return parseApprovedEventDataset(JSON.parse(contents));
 }
 
 async function importFamily(family) {
+  const existing = await db.eventFamily.findUnique({
+    where: { sourceKey: family.sourceKey },
+    select: {
+      artworkUrl: true,
+      artworkReviewedAt: true,
+    },
+  });
+  const preserveArtwork = Boolean(
+    existing &&
+      (existing.artworkReviewedAt != null ||
+        isMirroredEventBannerUrl(existing.artworkUrl)),
+  );
   return db.eventFamily.upsert({
     where: { sourceKey: family.sourceKey },
     create: {
@@ -30,10 +54,14 @@ async function importFamily(family) {
     },
     update: {
       name: family.name,
-      artworkUrl: family.artworkUrl,
-      artworkSourceUrl: family.artworkSourceUrl,
-      artworkAlt: family.artworkAlt,
-      artworkReviewedAt: toDate(family.artworkReviewedAt),
+      ...(preserveArtwork
+        ? {}
+        : {
+            artworkUrl: family.artworkUrl,
+            artworkSourceUrl: family.artworkSourceUrl,
+            artworkAlt: family.artworkAlt,
+            artworkReviewedAt: toDate(family.artworkReviewedAt),
+          }),
     },
   });
 }
@@ -50,7 +78,9 @@ async function importEvent(event, familyIds) {
     sourceUrl: event.sourceUrl,
     sourceRegion: event.sourceRegion,
     sourceStartsAt: toDate(event.sourceStartsAt),
+    sourceStartsAtPrecision: event.sourceStartsAtPrecision ?? null,
     sourceEndsAt: toDate(event.sourceEndsAt),
+    sourceEndsAtPrecision: event.sourceEndsAtPrecision ?? null,
     projectionMethod: event.projectionMethod,
     lastSyncedAt: toDate(event.lastSyncedAt),
     sourceContentHash: event.sourceContentHash,
@@ -114,6 +144,9 @@ async function importRewardSource(source, eventIds, externalEventIds) {
       where: {
         rewardSourceId: savedSource.id,
         sourceKey: { notIn: source.rewards.map(({ sourceKey }) => sourceKey) },
+        reviewedAt: null,
+        curation: { is: null },
+        reviews: { none: {} },
         globalBaseline: { is: null },
       },
     });
@@ -123,7 +156,8 @@ async function importRewardSource(source, eventIds, externalEventIds) {
 }
 
 async function main() {
-  const dataset = await loadDataset();
+  const { datasetPath, dryRun } = parseCliArgs();
+  const dataset = await loadDataset(datasetPath);
   const familyIds = new Map();
   const eventIds = new Map();
   const externalEventKeys = [
@@ -133,10 +167,12 @@ async function main() {
       ),
     ),
   ];
-  const externalEvents = await db.event.findMany({
-    where: { sourceKey: { in: externalEventKeys } },
-    select: { id: true, sourceKey: true },
-  });
+  const externalEvents = externalEventKeys.length
+    ? await db.event.findMany({
+        where: { sourceKey: { in: externalEventKeys } },
+        select: { id: true, sourceKey: true },
+      })
+    : [];
   const externalEventIds = new Map(
     externalEvents.map(({ sourceKey, id }) => [sourceKey, id]),
   );
@@ -150,21 +186,23 @@ async function main() {
   }
 
   console.log(
-    `Importing approved event dataset generated at ${dataset.generatedAt}`,
+    `${dryRun ? "[dry-run] Previewing" : "Importing"} approved event dataset generated at ${dataset.generatedAt}`,
   );
 
-  for (const family of dataset.families) {
-    const savedFamily = await importFamily(family);
-    familyIds.set(family.sourceKey, savedFamily.id);
-  }
+  if (!dryRun) {
+    for (const family of dataset.families) {
+      const savedFamily = await importFamily(family);
+      familyIds.set(family.sourceKey, savedFamily.id);
+    }
 
-  for (const event of dataset.events) {
-    const savedEvent = await importEvent(event, familyIds);
-    eventIds.set(event.sourceKey, savedEvent.id);
-  }
+    for (const event of dataset.events) {
+      const savedEvent = await importEvent(event, familyIds);
+      eventIds.set(event.sourceKey, savedEvent.id);
+    }
 
-  for (const source of dataset.rewardSources) {
-    await importRewardSource(source, eventIds, externalEventIds);
+    for (const source of dataset.rewardSources) {
+      await importRewardSource(source, eventIds, externalEventIds);
+    }
   }
 
   for (const issue of dataset.issues) {
@@ -172,7 +210,7 @@ async function main() {
   }
 
   console.log(
-    `Imported ${dataset.families.length} event family, ${dataset.events.length} events, and ${dataset.rewardSources.length} reward sources.`,
+    `${dryRun ? "[dry-run] Would import" : "Imported"} ${dataset.families.length} event families, ${dataset.events.length} events, and ${dataset.rewardSources.length} reward sources.`,
   );
 }
 
