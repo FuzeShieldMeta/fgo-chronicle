@@ -396,9 +396,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                 : null;
             const isPickupPlanned = Boolean(
               (plannedBannerKeys?.has(pickup.key) ?? false) ||
-              (plannedBannerKeys?.has(`banner:${pickup.id}`) ?? false) ||
-              (pickup.campaignKey &&
-                plannedBannerKeys?.has(pickup.campaignKey)),
+              (plannedBannerKeys?.has(`banner:${pickup.id}`) ?? false),
             );
 
             return (

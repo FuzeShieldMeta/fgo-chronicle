@@ -194,6 +194,34 @@ it("pins pickup dates, preserves the preview after pointer exit and clears it wi
   expect(onPreview).toHaveBeenLastCalledWith(null);
 });
 
+it("shows Edit plan only on the planned pickup and never on sibling pickups sharing a campaignKey", () => {
+  const a = pickup("a", "2026-11-07T12:00Z");
+  const b = pickup("b", "2026-11-25T04:00Z");
+  const entry = groupTimelineCampaigns([a, b])[0] as CampaignEntry & {
+    kind: "BANNER";
+  };
+
+  render(
+    <BannerCampaignDetails
+      entry={entry}
+      timeZone="UTC"
+      today="2026-11-11"
+      endDay="2028-11-11"
+      selectedKey={null}
+      plannedBannerKeys={new Set([a.key, entry.key])}
+      onClose={vi.fn()}
+      onPlan={vi.fn()}
+    />,
+  );
+
+  expect(
+    screen.getByRole("button", { name: "Edit summon plan on Campaign: a" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Plan summons on Campaign: b" }),
+  ).toBeTruthy();
+});
+
 it("previews a pickup interval on hover and clears it on pointer exit without opening a plan", async () => {
   const a = pickup("a", "2026-11-07T12:00Z");
   const b = pickup("b", "2026-11-25T04:00Z");

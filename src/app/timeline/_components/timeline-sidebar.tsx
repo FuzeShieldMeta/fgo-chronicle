@@ -390,10 +390,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
       new Set(
         summonSessions
           .filter((session) => session.status === "PLANNED")
-          .flatMap((session) => [
-            `banner:${session.banner.id}`,
-            ...(session.banner.campaignKey ? [session.banner.campaignKey] : []),
-          ]),
+          .map((session) => `banner:${session.banner.id}`),
       ),
     [summonSessions],
   );
