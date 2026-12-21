@@ -208,7 +208,16 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   useEffect(() => {
     setConfirmingClearDestiny(false);
     setConfirmingResetRatings(false);
-  }, [storageCampaignKey]);
+    setActiveSlotKey(null);
+    setSlotSearch("");
+    setQuery(searchQuery?.trim() ?? "");
+    setGroupFilter("ALL");
+    setGssrTab("pools");
+    setDestinyTab("build");
+    setFrozenPoolOrder(null);
+    setOrderStale(false);
+    setExportError(null);
+  }, [searchQuery, storageCampaignKey]);
 
   useEffect(() => {
     if (isDestinyOrder && controlledDestinyPicks === undefined) {
