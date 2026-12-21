@@ -3,10 +3,7 @@ import {
   railArtworkLayout,
   timelineLayout,
 } from "~/app/timeline/_lib/timeline-layout-config";
-import {
-  isAtlasEventBannerUrl,
-  isMirroredEventBannerUrl,
-} from "~/shared/servant-assets-config.mjs";
+import { isMirroredEventBannerUrl } from "~/shared/servant-assets-config.mjs";
 
 type RailArtworkCandidate = {
   category: TimelineCategory;
@@ -18,16 +15,10 @@ type RailArtworkSpace = {
   minimumWidth: number;
 };
 
-function isSupportedEventArtwork(artworkUrl: string) {
-  return (
-    isMirroredEventBannerUrl(artworkUrl) || isAtlasEventBannerUrl(artworkUrl)
-  );
-}
-
 export function eventArtworkUrl(family?: { artworkUrl: string | null } | null) {
   const artworkUrl = family?.artworkUrl?.trim();
 
-  if (!artworkUrl || !isSupportedEventArtwork(artworkUrl)) {
+  if (!artworkUrl || !isMirroredEventBannerUrl(artworkUrl)) {
     return null;
   }
 

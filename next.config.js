@@ -16,7 +16,7 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"} https://va.vercel-scripts.com`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https://static.atlasacademy.io${storageOrigin ? ` ${storageOrigin}` : ""}`,
+  `img-src 'self' data: blob:${storageOrigin ? ` ${storageOrigin}` : ""}`,
   "font-src 'self' data:",
   "connect-src 'self' https://vitals.vercel-insights.com https://va.vercel-scripts.com",
   "frame-ancestors 'none'",
@@ -71,38 +71,15 @@ const config = {
     unoptimized: true,
     formats: ["image/webp"],
     minimumCacheTTL: 31536000,
-    remotePatterns: [
-      ...(storageHostname
-        ? ["faces", "banners"].map((prefix) => ({
-            protocol: /** @type {const} */ ("https"),
-            hostname: storageHostname,
-            port: "",
-            pathname: `${servantThumbnailPublicPath}/${prefix}/**`,
-            search: "",
-          }))
-        : []),
-      {
-        protocol: "https",
-        hostname: "static.atlasacademy.io",
-        port: "",
-        pathname: "/JP/Faces/f_*.png",
-        search: "",
-      },
-      {
-        protocol: "https",
-        hostname: "static.atlasacademy.io",
-        port: "",
-        pathname: "/JP/Banner/**",
-        search: "",
-      },
-      {
-        protocol: "https",
-        hostname: "static.atlasacademy.io",
-        port: "",
-        pathname: "/NA/Banner/**",
-        search: "",
-      },
-    ],
+    remotePatterns: storageHostname
+      ? ["faces", "banners"].map((prefix) => ({
+          protocol: /** @type {const} */ ("https"),
+          hostname: storageHostname,
+          port: "",
+          pathname: `${servantThumbnailPublicPath}/${prefix}/**`,
+          search: "",
+        }))
+      : [],
   },
 };
 

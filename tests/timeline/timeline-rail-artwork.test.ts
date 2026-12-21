@@ -8,28 +8,26 @@ import {
 
 describe("railArtworkUrl", () => {
   const family = {
-    artworkUrl: "https://static.atlasacademy.io/JP/Banner/event_war_80481.png",
+    artworkUrl: `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/banners/${"a".repeat(64)}.webp`,
   };
   const availableSpace = { availableWidth: 300, minimumWidth: 260 };
 
-  it("uses family artwork for an event rail", () => {
+  it("uses mirrored family artwork for an event rail", () => {
     expect(railArtworkUrl({ category: "EVENT", family }, availableSpace)).toBe(
       family.artworkUrl,
     );
   });
 
-  it("accepts mirrored Supabase Storage event banner URLs", () => {
-    const mirroredUrl = `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/banners/${"a".repeat(64)}.webp`;
-    expect(eventArtworkUrl({ artworkUrl: mirroredUrl })).toBe(mirroredUrl);
+  it("rejects unmirrored third-party Atlas Academy banner URLs at runtime", () => {
     expect(
-      railArtworkUrl(
-        { category: "EVENT", family: { artworkUrl: mirroredUrl } },
-        availableSpace,
-      ),
-    ).toBe(mirroredUrl);
+      eventArtworkUrl({
+        artworkUrl:
+          "https://static.atlasacademy.io/JP/Banner/event_war_80481.png",
+      }),
+    ).toBeNull();
   });
 
-  it("rejects non-banner Supabase Storage paths", () => {
+  it("rejects non-banner object storage paths", () => {
     const faceUrl = `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/faces/100/${"a".repeat(64)}.webp`;
     expect(eventArtworkUrl({ artworkUrl: faceUrl })).toBeNull();
   });

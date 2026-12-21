@@ -297,7 +297,7 @@ describe("reward decision sidebars", () => {
         kind,
         family: {
           name: "Campaign artwork",
-          artworkUrl: "https://static.atlasacademy.io/NA/Banner/test.png",
+          artworkUrl: `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/banners/${"a".repeat(64)}.webp`,
           artworkReviewedAt: new Date("2026-10-16T00:00:00Z"),
           artworkAlt: "Campaign banner",
         },

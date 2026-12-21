@@ -22,6 +22,7 @@ export function withServantThumbnail<
   servant: T,
 ): Omit<T, "faceId" | "thumbnailPath"> & { thumbnailUrl: string | null } {
   const { faceId, thumbnailPath, ...details } = servant;
+  void faceId;
   const mirrored = storedServantThumbnailUrl(
     process.env.IMAGE_STORAGE_URL,
     thumbnailPath,
@@ -35,6 +36,6 @@ export function withServantThumbnail<
       : details;
   return {
     ...normalised,
-    thumbnailUrl: mirrored ?? servantThumbnailUrl(faceId),
+    thumbnailUrl: mirrored,
   };
 }

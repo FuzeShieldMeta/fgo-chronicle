@@ -79,40 +79,49 @@ beforeEach(() => {
 });
 describe("public timeline search", () => {
   it("resolves thumbnail URLs from catalogue fields in the existing joined query", async () => {
-    database.banner.findMany.mockImplementation(
-      async (args: {
-        select: { featured?: unknown; dateOverlay?: unknown };
-      }) =>
-        args.select.featured && !args.select.dateOverlay
-          ? [
-              {
-                id: "banner",
-                featured: [
-                  {
-                    servant: {
-                      id: 2,
-                      name: "Gareth",
-                      className: "Lancer",
-                      faceId: 1001000,
-                      thumbnailPath: null,
+    const previousStorageUrl = process.env.IMAGE_STORAGE_URL;
+    process.env.IMAGE_STORAGE_URL = "https://exampleproject.supabase.co";
+    const thumbnailPath = `faces/1001000/${"a".repeat(64)}.webp`;
+    try {
+      database.banner.findMany.mockImplementation(
+        async (args: {
+          select: { featured?: unknown; dateOverlay?: unknown };
+        }) =>
+          args.select.featured && !args.select.dateOverlay
+            ? [
+                {
+                  id: "banner",
+                  featured: [
+                    {
+                      servant: {
+                        id: 2,
+                        name: "Gareth",
+                        className: "Lancer",
+                        faceId: 1001000,
+                        thumbnailPath,
+                      },
                     },
-                  },
-                ],
-                summonLineups: [],
-              },
-            ]
-          : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
-    );
-    const response = await caller().search({
-      scheduleStartDay: today,
-      query: "gareth",
-    });
-    expect(response.results[0]?.servants[0]).toEqual({
-      id: 2,
-      name: "Gareth",
-      className: "Lancer",
-      thumbnailUrl: "https://static.atlasacademy.io/JP/Faces/f_1001000.png",
-    });
+                  ],
+                  summonLineups: [],
+                },
+              ]
+            : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
+      );
+      const response = await caller().search({
+        scheduleStartDay: today,
+        query: "gareth",
+      });
+      expect(response.results[0]?.servants[0]).toEqual({
+        id: 2,
+        name: "Gareth",
+        className: "Lancer",
+        thumbnailUrl: `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/${thumbnailPath}`,
+      });
+    } finally {
+      if (previousStorageUrl === undefined)
+        delete process.env.IMAGE_STORAGE_URL;
+      else process.env.IMAGE_STORAGE_URL = previousStorageUrl;
+    }
     const selection: unknown = expect.objectContaining({
       featured: {
         select: {

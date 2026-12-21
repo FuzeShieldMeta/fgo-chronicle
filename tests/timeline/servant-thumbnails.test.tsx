@@ -90,15 +90,15 @@ describe("servant thumbnails", () => {
         faceId: 1001000,
         thumbnailPath: "../private/file",
       }).thumbnailUrl,
-    ).toBe(servantThumbnailUrl(1001000));
+    ).toBeNull();
   });
-  it("exposes the URL but not the database face identifier", () => {
+  it("omits the database face identifier and returns null when unmirrored", () => {
     expect(
       withServantThumbnail({ id: 2, name: "Curated", faceId: 1001000 }),
     ).toEqual({
       id: 2,
       name: "Curated",
-      thumbnailUrl: "https://static.atlasacademy.io/JP/Faces/f_1001000.png",
+      thumbnailUrl: null,
     });
   });
   it("uses the downloaded face identity rather than the collection number", () => {
