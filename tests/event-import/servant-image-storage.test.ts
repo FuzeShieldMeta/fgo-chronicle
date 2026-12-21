@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import {
   createServantImageStore,
+  downloadEventBanner,
   encodeServantThumbnailWebp,
   readServantImageAsPng,
   servantImagePath,
@@ -134,5 +135,62 @@ describe("Storage adapter", () => {
     const pngMeta = await sharp(pngForOg).metadata();
     expect(pngMeta.format).toBe("png");
     expect(pngMeta.width).toBe(128);
+  });
+});
+
+describe("downloadEventBanner", () => {
+  const validAtlasUrl =
+    "https://static.atlasacademy.io/JP/Banner/event_war_80490.png";
+
+  it("returns not_found and cancels the response body on HTTP 404", async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue({
+      status: 404,
+      ok: false,
+      body: { cancel },
+    } as unknown as Response);
+
+    const result = await downloadEventBanner(validAtlasUrl, fetcher);
+
+    expect(result).toEqual({ status: "not_found" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledWith(
+      validAtlasUrl,
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
+
+  it.each([403, 429, 500])("throws on upstream HTTP %s", async (status) => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("error", { status }));
+
+    await expect(downloadEventBanner(validAtlasUrl, fetcher)).rejects.toThrow(
+      "Thumbnail download failed.",
+    );
+  });
+
+  it("rejects non-Atlas URLs without making a network request", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+
+    await expect(
+      downloadEventBanner("https://example.com/banner.png", fetcher),
+    ).rejects.toThrow("Invalid Atlas event banner URL.");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("downloads and validates PNG and WebP event banners with redirect error enforcement", async () => {
+    const png = await bytes();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(new Uint8Array(png), { status: 200 }));
+
+    const result = await downloadEventBanner(validAtlasUrl, fetcher);
+
+    expect(result).toEqual({ status: "ok", bytes: png });
+    expect(fetcher).toHaveBeenCalledWith(
+      validAtlasUrl,
+      expect.objectContaining({ redirect: "error" }),
+    );
   });
 });

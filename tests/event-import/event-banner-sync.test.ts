@@ -29,11 +29,13 @@ describe("syncEventBannerImages", () => {
       reused: 0,
       updated: 0,
       failed: 0,
+      notFound: 0,
+      cleared: 0,
     });
     expect(findMany).not.toHaveBeenCalled();
   });
 
-  it("deduplicates Atlas banners, encodes WebP, uploads, and updates families", async () => {
+  it("scopes Postgres query to Atlas URLs, deduplicates, encodes WebP, uploads, and updates families", async () => {
     const png = await sampleBannerPng();
     const atlasUrl =
       "https://static.atlasacademy.io/JP/Banner/event_war_80490.png";
@@ -46,7 +48,7 @@ describe("syncEventBannerImages", () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const prepare = vi.fn().mockResolvedValue(undefined);
     const upload = vi.fn().mockResolvedValue({ reused: false });
-    const download = vi.fn().mockResolvedValue(png);
+    const download = vi.fn().mockResolvedValue({ status: "ok", bytes: png });
 
     const report = await syncEventBannerImages(
       { eventFamily: { findMany, updateMany } } as never,
@@ -58,6 +60,15 @@ describe("syncEventBannerImages", () => {
       },
     );
 
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        artworkUrl: {
+          startsWith: "https://static.atlasacademy.io/",
+          mode: "insensitive",
+        },
+      },
+      select: { id: true, artworkUrl: true },
+    });
     expect(report).toEqual({
       status: "success",
       examined: 4,
@@ -66,6 +77,8 @@ describe("syncEventBannerImages", () => {
       reused: 0,
       updated: 2,
       failed: 0,
+      notFound: 0,
+      cleared: 0,
     });
     expect(prepare).toHaveBeenCalledOnce();
     expect(download).toHaveBeenCalledOnce();
@@ -115,13 +128,16 @@ describe("syncEventBannerImages", () => {
       reused: 0,
       updated: 0,
       failed: 0,
+      notFound: 0,
+      cleared: 0,
     });
     expect(download).not.toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
     expect(updateMany).not.toHaveBeenCalled();
   });
 
-  it("records failed status when download fails", async () => {
+  it("records failed status and leaves artworkUrl intact when download fails transiently", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const findMany = vi.fn().mockResolvedValue([
       {
         id: "fam-1",
@@ -129,8 +145,9 @@ describe("syncEventBannerImages", () => {
           "https://static.atlasacademy.io/JP/Banner/event_war_99999.png",
       },
     ]);
+    const updateMany = vi.fn();
     const report = await syncEventBannerImages(
-      { eventFamily: { findMany, updateMany: vi.fn() } } as never,
+      { eventFamily: { findMany, updateMany } } as never,
       false,
       {
         store: { upload: vi.fn() },
@@ -145,25 +162,28 @@ describe("syncEventBannerImages", () => {
       pending: 1,
       failed: 1,
       updated: 0,
+      notFound: 0,
+      cleared: 0,
     });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
-  it("skips permanently missing 404 banners without failing the sync", async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      {
-        id: "fam-1",
-        artworkUrl:
-          "https://static.atlasacademy.io/JP/Banner/event_war_80490.png",
-      },
-    ]);
+  it("clears permanently missing 404 banners with conditional update and reports notFound/cleared", async () => {
+    const deadUrl =
+      "https://static.atlasacademy.io/JP/Banner/event_war_80490.png";
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([{ id: "fam-1", artworkUrl: deadUrl }]);
     const upload = vi.fn();
-    const updateMany = vi.fn();
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const report = await syncEventBannerImages(
       { eventFamily: { findMany, updateMany } } as never,
       false,
       {
         store: { upload },
-        download: vi.fn().mockResolvedValue(null),
+        download: vi.fn().mockResolvedValue({ status: "not_found" }),
         storageUrl: origin,
       },
     );
@@ -176,8 +196,48 @@ describe("syncEventBannerImages", () => {
       reused: 0,
       updated: 0,
       failed: 0,
+      notFound: 1,
+      cleared: 1,
     });
     expect(upload).not.toHaveBeenCalled();
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "fam-1", artworkUrl: deadUrl },
+      data: { artworkUrl: null },
+    });
+  });
+
+  it("respects maxUploads cap per run", async () => {
+    const png = await sampleBannerPng();
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: "fam-1",
+        artworkUrl: "https://static.atlasacademy.io/JP/Banner/a.png",
+      },
+      {
+        id: "fam-2",
+        artworkUrl: "https://static.atlasacademy.io/JP/Banner/b.png",
+      },
+    ]);
+    const download = vi.fn().mockResolvedValue({ status: "ok", bytes: png });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const report = await syncEventBannerImages(
+      { eventFamily: { findMany, updateMany } } as never,
+      false,
+      {
+        store: { upload: vi.fn().mockResolvedValue({ reused: false }) },
+        download,
+        storageUrl: origin,
+        maxUploads: 1,
+      },
+    );
+
+    expect(report).toMatchObject({
+      status: "success",
+      examined: 2,
+      pending: 2,
+      uploaded: 1,
+      updated: 1,
+    });
+    expect(download).toHaveBeenCalledOnce();
   });
 });
