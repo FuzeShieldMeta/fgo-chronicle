@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
 import {
   formatCalendarRange,
+  scheduleRangeOverlapsYear,
   shortTimeZoneLabel,
   type SerialisedScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
-import { calendarDayKey } from "~/app/timeline/_lib/schedule-layout";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import { servantPath } from "~/shared/servant-slug";
 
@@ -43,25 +43,24 @@ const months = [
 ];
 
 function localSchedule(rows: ScheduleRow[], year: number, timeZone: string) {
-  const dayKey = (value: SerialisedScheduleTime) =>
-    typeof value === "number"
-      ? calendarDayKey(new Date(value), "EXACT", timeZone)
-      : value;
   return rows
     .flatMap((row, index) => {
-      const start = dayKey(row.start);
-      const end = row.end === null ? null : dayKey(row.end);
-      if (start > `${year}-12-31` || (end ?? start) < `${year}-01-01`)
-        return [];
-      const month = start.slice(0, 7);
+      const range = scheduleRangeOverlapsYear(
+        row.start,
+        row.end,
+        year,
+        timeZone,
+      );
+      if (!range) return [];
+      const month = range.start.slice(0, 7);
       const key = month < `${year}-01` ? "continuing" : month;
       return [
         {
           row,
-          date: formatCalendarRange(start, end),
+          date: formatCalendarRange(range.start, range.end),
           index,
           month: key,
-          start,
+          start: range.start,
         },
       ];
     })

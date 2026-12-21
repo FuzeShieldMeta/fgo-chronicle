@@ -135,6 +135,7 @@ describe("Timeline settings", () => {
           profile={variant.profile}
           signedIn={variant.signedIn}
           scheduleYear={2027}
+          includeNextScheduleYear={false}
           onOpenProfile={() => undefined}
           onOpenAccount={() => undefined}
         />,
@@ -143,8 +144,23 @@ describe("Timeline settings", () => {
       expect(html).toContain('href="/pity-calculator"');
       expect(html).toContain('href="/schedule/2027"');
       expect(html).toContain("2027 schedule");
+      expect(html).not.toContain('href="/schedule/2028"');
       expect(html).toContain('href="/methodology"');
       expect(html).toContain('href="/privacy"');
     }
+
+    const decemberHtml = renderToStaticMarkup(
+      <TimelineDetailsPlaceholder
+        profile={null}
+        signedIn={false}
+        scheduleYear={2026}
+        includeNextScheduleYear={true}
+        onOpenProfile={() => undefined}
+        onOpenAccount={() => undefined}
+      />,
+    );
+    expect(decemberHtml).toContain('href="/schedule/2026"');
+    expect(decemberHtml).toContain('href="/schedule/2027"');
+    expect(decemberHtml).toContain("2027 schedule");
   });
 });

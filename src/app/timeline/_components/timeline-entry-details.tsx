@@ -66,6 +66,7 @@ export function TimelineDetailsPlaceholder({
   planButtonRef,
   nextPity,
   scheduleYear,
+  includeNextScheduleYear,
 }: {
   profile: PlayerForecastProfile | null;
   signedIn?: boolean;
@@ -75,8 +76,11 @@ export function TimelineDetailsPlaceholder({
   planButtonRef?: RefObject<HTMLButtonElement | null>;
   nextPity?: NextPityInfo;
   scheduleYear?: number;
+  includeNextScheduleYear?: boolean;
 }) {
   const resolvedScheduleYear = scheduleYear ?? new Date().getUTCFullYear();
+  const showNextScheduleYear =
+    includeNextScheduleYear ?? new Date().getUTCMonth() === 11;
   const [syncPromptDismissed, setSyncPromptDismissed] = useState(false);
 
   useEffect(() => {
@@ -317,6 +321,14 @@ export function TimelineDetailsPlaceholder({
           <Link href={`/schedule/${resolvedScheduleYear}`}>
             {resolvedScheduleYear} schedule
           </Link>
+          {showNextScheduleYear ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <Link href={`/schedule/${resolvedScheduleYear + 1}`}>
+                {resolvedScheduleYear + 1} schedule
+              </Link>
+            </>
+          ) : null}
           <span aria-hidden="true">·</span>
           <Link href="/methodology">Methodology</Link>
         </nav>

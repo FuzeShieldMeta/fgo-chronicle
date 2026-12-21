@@ -88,6 +88,29 @@ export function serialiseScheduleTime(
     : date.getTime();
 }
 
+export function serialisedScheduleDayKey(
+  value: SerialisedScheduleTime,
+  timeZone: string,
+): string {
+  return typeof value === "number"
+    ? calendarDayKey(new Date(value), "EXACT", timeZone)
+    : value;
+}
+
+export function scheduleRangeOverlapsYear(
+  start: SerialisedScheduleTime,
+  end: SerialisedScheduleTime | null,
+  year: number,
+  timeZone: string,
+): { start: string; end: string | null } | null {
+  const startDay = serialisedScheduleDayKey(start, timeZone);
+  const endDay = end === null ? null : serialisedScheduleDayKey(end, timeZone);
+  if (startDay > `${year}-12-31` || (endDay ?? startDay) < `${year}-01-01`) {
+    return null;
+  }
+  return { start: startDay, end: endDay };
+}
+
 export function createMonthYearFormatter(timeZone = "UTC", locale = "en-NZ") {
   return new Intl.DateTimeFormat(locale, {
     month: "short",

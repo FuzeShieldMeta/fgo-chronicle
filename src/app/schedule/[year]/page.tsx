@@ -6,7 +6,10 @@ import { notFound } from "next/navigation";
 
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { buildPageMetadata } from "~/app/_lib/site";
-import { serialiseScheduleTime } from "~/app/timeline/_lib/schedule-date";
+import {
+  scheduleRangeOverlapsYear,
+  serialiseScheduleTime,
+} from "~/app/timeline/_lib/schedule-date";
 import { getCachedYearlySchedule } from "~/server/services/yearly-schedule";
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import {
@@ -79,6 +82,13 @@ export default async function YearlySchedulePage({
     }
     rows.push(row);
   }
+  const yearRows = rows.filter(
+    (row) =>
+      scheduleRangeOverlapsYear(row.start, row.end, year, "UTC") !== null,
+  );
+  const eventCount = yearRows.filter((row) => row.kind === "Event").length;
+  const bannerCount = yearRows.length - eventCount;
+  const paidCount = yearRows.filter((row) => row.kind === "Paid").length;
   return (
     <main className="content-page">
       <script
@@ -111,6 +121,13 @@ export default async function YearlySchedulePage({
               </Link>
             </div>
           </header>
+          <p className="sheet-schedule-intro">
+            {yearRows.length > 0
+              ? `Tracking ${eventCount} ${eventCount === 1 ? "event" : "events"} and ${bannerCount} summoning ${bannerCount === 1 ? "banner" : "banners"} for FGO NA in ${year}${paidCount > 0 ? `, including ${paidCount} Paid SQ ${paidCount === 1 ? "campaign" : "campaigns"}` : ""}. `
+              : `Scheduled FGO NA events and summoning banners for ${year}. `}
+            Official dates reflect FGO Global announcements; projected dates are
+            estimated two years ahead of JP.
+          </p>
           <ScheduleLedgerClient
             key={year}
             year={year}
