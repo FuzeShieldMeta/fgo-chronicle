@@ -53,29 +53,26 @@ beforeEach(() => {
   database.servant.findMany.mockResolvedValue([
     { id: 2, name: "Gareth", className: "Lancer" },
   ]);
-  database.banner.findMany.mockImplementation(
-    async (args: { select: { featured?: unknown; dateOverlay?: unknown } }) =>
-      args.select.featured && !args.select.dateOverlay
-        ? [
-            {
-              id: "banner",
-              featured: [
-                {
-                  servant: { id: 1, name: "Cú Chulainn", className: "Caster" },
-                },
-              ],
-              summonLineups: [
-                {
-                  id: "pickup",
-                  startsAt: lineupStartsAt,
-                  endsAt: lineupEndsAt,
-                  featured: [{ servantId: 1 }, { servantId: 2 }],
-                },
-              ],
-            },
-          ]
-        : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
-  );
+  database.banner.findMany.mockResolvedValue([
+    {
+      ...event,
+      id: "banner",
+      name: "Pickup summon",
+      featured: [
+        {
+          servant: { id: 1, name: "Cú Chulainn", className: "Caster" },
+        },
+      ],
+      summonLineups: [
+        {
+          id: "pickup",
+          startsAt: lineupStartsAt,
+          endsAt: lineupEndsAt,
+          featured: [{ servantId: 1 }, { servantId: 2 }],
+        },
+      ],
+    },
+  ]);
 });
 describe("public timeline search", () => {
   it("resolves thumbnail URLs from catalogue fields in the existing joined query", async () => {
@@ -83,30 +80,25 @@ describe("public timeline search", () => {
     process.env.IMAGE_STORAGE_URL = "https://exampleproject.supabase.co";
     const thumbnailPath = `faces/1001000/${"a".repeat(64)}.webp`;
     try {
-      database.banner.findMany.mockImplementation(
-        async (args: {
-          select: { featured?: unknown; dateOverlay?: unknown };
-        }) =>
-          args.select.featured && !args.select.dateOverlay
-            ? [
-                {
-                  id: "banner",
-                  featured: [
-                    {
-                      servant: {
-                        id: 2,
-                        name: "Gareth",
-                        className: "Lancer",
-                        faceId: 1001000,
-                        thumbnailPath,
-                      },
-                    },
-                  ],
-                  summonLineups: [],
-                },
-              ]
-            : [{ ...event, id: "banner", name: "Pickup summon", featured: [] }],
-      );
+      database.banner.findMany.mockResolvedValue([
+        {
+          ...event,
+          id: "banner",
+          name: "Pickup summon",
+          featured: [
+            {
+              servant: {
+                id: 2,
+                name: "Gareth",
+                className: "Lancer",
+                faceId: 1001000,
+                thumbnailPath,
+              },
+            },
+          ],
+          summonLineups: [],
+        },
+      ]);
       const response = await caller().search({
         scheduleStartDay: today,
         query: "gareth",
@@ -122,25 +114,27 @@ describe("public timeline search", () => {
         delete process.env.IMAGE_STORAGE_URL;
       else process.env.IMAGE_STORAGE_URL = previousStorageUrl;
     }
-    const selection: unknown = expect.objectContaining({
-      featured: {
-        select: {
-          servant: {
-            select: {
-              id: true,
-              name: true,
-              className: true,
-              rarity: true,
-              faceId: true,
-              thumbnailPath: true,
-              atlasNaAvailable: true,
-            },
-          },
-        },
-      },
-    });
+    expect(database.banner.findMany).toHaveBeenCalledTimes(1);
     expect(database.banner.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ select: selection }),
+      expect.objectContaining({
+        select: expect.objectContaining({
+          featured: expect.objectContaining({
+            select: {
+              servant: {
+                select: {
+                  id: true,
+                  name: true,
+                  className: true,
+                  rarity: true,
+                  faceId: true,
+                  thumbnailPath: true,
+                  atlasNaAvailable: true,
+                },
+              },
+            },
+          }) as unknown,
+        }) as unknown,
+      }),
     );
   });
   it("finds imported banner and lineup servants without exposing internal records", async () => {
@@ -170,19 +164,18 @@ describe("public timeline search", () => {
         "servants",
       ].sort(),
     );
-    const lineupSelect: unknown = expect.objectContaining({
-      featured: { select: { servantId: true } },
-    });
-    const summonLineupsSelect: unknown = expect.objectContaining({
-      select: lineupSelect,
-    });
-    const bannerSelectMatcher: unknown = expect.objectContaining({
-      summonLineups: summonLineupsSelect,
-    });
     expect(database.banner.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         relationLoadStrategy: "join",
-        select: bannerSelectMatcher,
+        select: expect.objectContaining({
+          summonLineups: expect.objectContaining({
+            select: expect.objectContaining({
+              featured: expect.objectContaining({
+                select: { servantId: true },
+              }) as unknown,
+            }) as unknown,
+          }) as unknown,
+        }) as unknown,
       }),
     );
     for (const servant of response.results[0]!.servants) {

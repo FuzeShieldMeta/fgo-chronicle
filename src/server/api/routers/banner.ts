@@ -8,17 +8,27 @@ import { publicBannerDateOverlaySelect } from "~/server/services/global-baseline
 
 const MAX_BANNER_RANGE_MS = 3 * 366 * 24 * 60 * 60 * 1000;
 
+const servantSummarySelect = {
+  id: true,
+  name: true,
+  className: true,
+  rarity: true,
+  faceId: true,
+  thumbnailPath: true,
+  atlasNaAvailable: true,
+} satisfies Prisma.ServantSelect;
+
 const bannerRelations = {
   dateOverlay: publicBannerDateOverlaySelect,
   featured: {
     include: {
-      servant: true,
+      servant: { select: servantSummarySelect },
     },
   },
   summonLineups: {
     include: {
       featured: {
-        include: { servant: true },
+        include: { servant: { select: servantSummarySelect } },
         orderBy: [{ servantId: "asc" }],
       },
     },
@@ -121,7 +131,7 @@ export const bannerRouter = createTRPCRouter({
   byId: publicProcedure
     .input(
       z.object({
-        id: z.string().trim().min(1),
+        id: z.string().trim().min(1).max(100),
       }),
     )
     .query(async ({ ctx, input }) => {

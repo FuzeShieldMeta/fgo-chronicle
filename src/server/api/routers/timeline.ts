@@ -100,8 +100,11 @@ const timelineRangeSchema = z
   });
 
 const timelineDetailSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("EVENT"), id: z.string().trim().min(1) }),
-  z.object({ kind: z.literal("BANNER"), id: z.string().trim().min(1) }),
+  z.object({ kind: z.literal("EVENT"), id: z.string().trim().min(1).max(100) }),
+  z.object({
+    kind: z.literal("BANNER"),
+    id: z.string().trim().min(1).max(100),
+  }),
 ]);
 
 const scheduleStartDaySchema = z
@@ -679,9 +682,10 @@ function shiftLineupRange(
 
 const CURATED_EVENT_REWARD_PADDING_MS = 60 * 24 * 60 * 60 * 1000;
 
-async function queryTimelineList(
+async function queryTimelineListWithBanners(
   database: TimelineDatabase,
   input: TimelineListInput,
+  options: { hydrateAllLineups?: boolean } = {},
 ) {
   const includeEvents =
     input.servantId === undefined &&
@@ -906,10 +910,12 @@ async function queryTimelineList(
   const knownServantsById = await hydrateBannerServants(
     database,
     completeBanners.values(),
-    (banner) => isPaidBannerFormat(banner.format),
+    options.hydrateAllLineups
+      ? () => true
+      : (banner) => isPaidBannerFormat(banner.format),
   );
 
-  return [
+  const entries = [
     ...events
       .filter((event) => !eventIsHidden(event))
       .map(effectiveEvent)
@@ -1079,6 +1085,15 @@ async function queryTimelineList(
         },
       ),
   ].sort(compareTimelineEntries);
+  return { entries, completeBanners, knownServantsById };
+}
+
+async function queryTimelineList(
+  database: TimelineDatabase,
+  input: TimelineListInput,
+) {
+  const { entries } = await queryTimelineListWithBanners(database, input);
+  return entries;
 }
 
 async function queryIncome(
@@ -1283,46 +1298,22 @@ export async function getCachedTimelineWindow(
 const cachedSearchIndex = unstable_cache(
   async (cachedInput: CachedTimelineListInput, _revision: number) => {
     const input = restoreCacheInput(cachedInput);
-    const [entries, banners] = await Promise.all([
-      queryTimelineList(db, input),
-      db.banner.findMany({
-        relationLoadStrategy: "join",
-        where: commonWhere(input),
-        select: {
-          id: true,
-          featured: {
-            select: {
-              servant: {
-                select: servantSummarySelect,
-              },
-            },
-          },
-          summonLineups: {
-            select: {
-              id: true,
-              startsAt: true,
-              endsAt: true,
-              featured: {
-                select: {
-                  servantId: true,
-                },
-              },
-            },
-          },
-        },
-      }),
-    ]);
-    const searchServantsById = await hydrateBannerServants(db, banners);
+    const { entries, completeBanners, knownServantsById } =
+      await queryTimelineListWithBanners(db, input, {
+        hydrateAllLineups: true,
+      });
     const bannerRosters = new Map(
-      banners.map((banner) => {
+      [...completeBanners.values()].map((banner) => {
         const rosterMap = new Map<number, HydratedServant>();
-        for (const { servant } of banner.featured) {
-          const resolved = searchServantsById.get(servant.id);
+        for (const { servant } of banner.featured ?? []) {
+          const resolved = knownServantsById.get(servant.id);
           if (resolved) rosterMap.set(servant.id, resolved);
         }
-        for (const lineup of banner.summonLineups) {
+        const offsetMs = bannerLineupOffset(banner);
+        const lineups = banner.summonLineups ?? [];
+        for (const lineup of lineups) {
           for (const resolved of resolveServantsByIds(
-            searchServantsById,
+            knownServantsById,
             lineup.featured,
           )) {
             rosterMap.set(resolved.id, resolved);
@@ -1332,8 +1323,12 @@ const cachedSearchIndex = unstable_cache(
           banner.id,
           {
             servants: [...rosterMap.values()],
-            pickups: banner.summonLineups.length
-              ? banner.summonLineups
+            pickups: lineups.length
+              ? lineups
+                  .map((lineup) => ({
+                    ...lineup,
+                    ...shiftLineupRange(lineup, offsetMs),
+                  }))
                   .filter(
                     ({ startsAt, endsAt }) =>
                       startsAt <= input.to &&
@@ -1350,7 +1345,7 @@ const cachedSearchIndex = unstable_cache(
                       startsAt,
                       endsAt,
                       servants: resolveServantsByIds(
-                        searchServantsById,
+                        knownServantsById,
                         featured,
                       ),
                     }),
