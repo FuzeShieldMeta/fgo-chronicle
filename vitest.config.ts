@@ -54,6 +54,15 @@ export default defineConfig({
             branches: 85,
             statements: 90,
           },
+        "src/server/api/routers/planner-state.ts": {
+          branches: 80,
+          statements: 85,
+        },
+        "src/server/services/{effective-schedule,public-reward-review,event-banner-sync,servant-image-sync}.ts":
+          {
+            branches: 75,
+            statements: 80,
+          },
       },
     },
   },
