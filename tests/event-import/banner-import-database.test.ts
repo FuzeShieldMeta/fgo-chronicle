@@ -278,21 +278,27 @@ describe.skipIf(!db)("transactional shared banner import", () => {
     ).toBe(0);
   });
 
-  it("keeps hidden banners out of discovery after reimport but preserves direct lookup for saved plans", async () => {
+  it("keeps hidden banners out of discovery and direct lookups after reimport", async () => {
     const saved = await importedBanner();
     await db!.banner.update({
       where: { id: saved.id },
       data: { hidden: true },
     });
     await importBannerDataset(db!, { banners: [banner] });
+    expect(
+      await db!.banner.findUniqueOrThrow({ where: { id: saved.id } }),
+    ).toMatchObject({ id: saved.id, hidden: true });
     const visible = await bannerRouter
       .createCaller(context())
       .upcoming({ from: new Date("2027-01-01"), to: new Date("2027-01-31") });
     expect(visible.some((entry) => entry.id === saved.id)).toBe(false);
-    expect(
-      await timelineRouter
+    await expect(
+      timelineRouter
         .createCaller(context())
         .details({ kind: "BANNER", id: saved.id }),
-    ).toMatchObject({ id: saved.id, hidden: true });
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      bannerRouter.createCaller(context()).byId({ id: saved.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
