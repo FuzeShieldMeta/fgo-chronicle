@@ -224,17 +224,40 @@ describe("public timeline search", () => {
         .results,
     ).toEqual([]);
   });
-  it("rejects invalid input before querying the index", async () => {
+  it("rejects invalid input with BAD_REQUEST before querying the index", async () => {
     await expect(
       caller().search({ scheduleStartDay: today, query: "a" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       caller().search({ scheduleStartDay: "2000-01-01", query: "name" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      caller().search({ scheduleStartDay: "2026-02-30", query: "name" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       caller().search({ scheduleStartDay: today, query: "x".repeat(101) }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(database.event.findMany).not.toHaveBeenCalled();
+  });
+
+  it("caches public timeline.list calls and canonicalises reordered filter arrays", async () => {
+    const from = new Date(`${today}T00:00:00Z`);
+    const to = new Date(`${today}T23:59:59Z`);
+    await caller().list({
+      from,
+      to,
+      categories: ["SUMMONING_CAMPAIGN", "EVENT"],
+      statuses: ["OFFICIAL", "PROJECTED"],
+      sourceRegions: ["NA", "JP_PROJECTED"],
+    });
+    await caller().list({
+      from,
+      to,
+      categories: ["EVENT", "SUMMONING_CAMPAIGN"],
+      statuses: ["PROJECTED", "OFFICIAL"],
+      sourceRegions: ["JP_PROJECTED", "NA"],
+    });
+    expect(database.event.findMany).toHaveBeenCalledTimes(1);
   });
 
   it("round-trips Dates via encodeCachePayload/decodeCachePayload and compresses a ~3 MB fixture under 500 KB", () => {

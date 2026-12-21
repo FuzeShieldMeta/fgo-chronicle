@@ -104,12 +104,10 @@ const timelineDetailSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("BANNER"), id: z.string().trim().min(1) }),
 ]);
 
-const timelineWindowSchema = z
-  .object({
-    scheduleStartDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    index: z.number().int().nonnegative(),
-  })
-  .superRefine(({ scheduleStartDay, index }, ctx) => {
+const scheduleStartDaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .superRefine((scheduleStartDay, ctx) => {
     const start = Date.parse(`${scheduleStartDay}T00:00:00.000Z`);
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
@@ -123,11 +121,16 @@ const timelineWindowSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "The schedule start date is outside the current timeline.",
-        path: ["scheduleStartDay"],
       });
-      return;
     }
+  });
 
+const timelineWindowSchema = z
+  .object({
+    scheduleStartDay: scheduleStartDaySchema,
+    index: z.number().int().nonnegative(),
+  })
+  .superRefine(({ scheduleStartDay, index }, ctx) => {
     try {
       timelineWindowAt(scheduleStartDay, index);
     } catch {
@@ -482,11 +485,25 @@ type CachedTimelineListInput = Omit<TimelineListInput, "from" | "to"> & {
   to: string;
 };
 
+function canonicaliseFilter<T extends string>(
+  values: readonly T[] | undefined,
+): T[] | undefined {
+  if (!values) return undefined;
+  return [...new Set(values)].sort();
+}
+
 function cacheInput(input: TimelineListInput): CachedTimelineListInput {
   return {
     ...input,
     from: input.from.toISOString(),
     to: input.to.toISOString(),
+    ...(input.categories
+      ? { categories: canonicaliseFilter(input.categories) }
+      : {}),
+    ...(input.statuses ? { statuses: canonicaliseFilter(input.statuses) } : {}),
+    ...(input.sourceRegions
+      ? { sourceRegions: canonicaliseFilter(input.sourceRegions) }
+      : {}),
   };
 }
 
@@ -1186,7 +1203,8 @@ export async function getCachedTimelineWindow(
 }
 
 const cachedSearchIndex = unstable_cache(
-  async (input: TimelineListInput, _revision: number) => {
+  async (cachedInput: CachedTimelineListInput, _revision: number) => {
+    const input = restoreCacheInput(cachedInput);
     const [entries, banners] = await Promise.all([
       queryTimelineList(db, input),
       db.banner.findMany({
@@ -1339,7 +1357,7 @@ const cachedSearchIndex = unstable_cache(
     }));
     return encodeCachePayload(index);
   },
-  ["timeline-search-v11-compressed"],
+  ["timeline-search-v12-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -1431,7 +1449,7 @@ export const timelineRouter = createTRPCRouter({
     .input(
       z
         .object({
-          scheduleStartDay: z.string(),
+          scheduleStartDay: scheduleStartDaySchema,
           query: z
             .string()
             .trim()
@@ -1441,17 +1459,13 @@ export const timelineRouter = createTRPCRouter({
         .strict(),
     )
     .query(async ({ input }) => {
-      timelineWindowSchema.parse({
-        scheduleStartDay: input.scheduleStartDay,
-        index: 0,
-      });
       const end = timelineWindows(input.scheduleStartDay).at(-1)!.throughDay;
       const range = {
         from: new Date(`${input.scheduleStartDay}T00:00:00Z`),
         to: new Date(`${end}T23:59:59.999Z`),
       };
       const encoded = await cachedSearchIndex(
-        range,
+        cacheInput(range),
         await getCuratorRevision(),
       );
       const entries = decodeCachePayload<TimelineSearchIndexedEntry[]>(encoded);
@@ -1464,17 +1478,21 @@ export const timelineRouter = createTRPCRouter({
       };
     }),
   stories: publicProcedure.query(async ({ ctx }) => {
-    return queryStories(ctx.db);
+    return ctx.db === db ? getCachedTimelineStories() : queryStories(ctx.db);
   }),
   list: publicProcedure
     .input(timelineRangeSchema)
     .query(async ({ ctx, input }) => {
-      return queryTimelineList(ctx.db, input);
+      return ctx.db === db
+        ? getCachedTimelineList(input)
+        : queryTimelineList(ctx.db, input);
     }),
   income: publicProcedure
     .input(timelineRangeSchema)
     .query(async ({ ctx, input }) => {
-      return queryIncome(ctx.db, input);
+      return ctx.db === db
+        ? getCachedTimelineIncome(input)
+        : queryIncome(ctx.db, input);
     }),
   details: publicProcedure
     .input(timelineDetailSchema)
