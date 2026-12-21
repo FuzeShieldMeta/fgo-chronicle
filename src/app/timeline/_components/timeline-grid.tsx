@@ -19,7 +19,7 @@ import {
 } from "~/shared/banner-format";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
-import type { RouterOutputs } from "~/trpc/react";
+import type { TimelineEntry } from "../_lib/timeline-types";
 import {
   campaignContainsEntry,
   campaignEntryKeys,
@@ -85,7 +85,6 @@ import {
 import { TimelineQuickSetup } from "./timeline-quick-setup";
 import { TimelineTooltipHost } from "./timeline-tooltip-host";
 
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 export type LedgerEntry = CampaignEntry & ScheduleInterval;
 
 const categoryNames = {
@@ -1261,7 +1260,7 @@ export interface TimelineGridProps {
   wishlistByKey?: ReadonlyMap<string, WishlistTier>;
 }
 
-export function TimelineGrid({
+export const TimelineGrid = memo(function TimelineGrid({
   scrollFrameRef,
   scrollRef,
   ledgerRef,
@@ -1331,8 +1330,6 @@ export function TimelineGrid({
   const stickyResizeObserverRef = useRef<ResizeObserver | null>(null);
   const stickySyncFrameRef = useRef<number | null>(null);
   const frozenCategoryTrackRef = useRef<HTMLDivElement>(null);
-  const ribbonLayoutsRef = useRef(ribbonLayouts);
-  ribbonLayoutsRef.current = ribbonLayouts;
 
   const syncStickyRibbons = useCallback(() => {
     const scroll = scrollRef.current;
@@ -1343,6 +1340,7 @@ export function TimelineGrid({
       scroll.getBoundingClientRect().left -
       ledger.getBoundingClientRect().left +
       timelineLayout.stickyLabelInset;
+    const viewportRightX = viewportLeftX + scroll.clientWidth;
 
     const horizontalMargin = timelineLayout.ribbonContentHorizontalMargin;
 
@@ -1357,6 +1355,13 @@ export function TimelineGrid({
 
     for (const reg of stickyRibbonsRef.current.values()) {
       const { ribbon, contentEl } = reg;
+      if (
+        !reg.dirty &&
+        (ribbon.endX < viewportLeftX - 400 ||
+          ribbon.startX > viewportRightX + 400)
+      ) {
+        continue;
+      }
       const maxUsableWidth = Math.max(0, ribbon.width - horizontalMargin * 2);
       if (reg.dirty || reg.cachedWidth === 0) {
         reg.cachedWidth = contentEl.offsetWidth || 0;
@@ -1524,6 +1529,14 @@ export function TimelineGrid({
     frame: number | null;
     targetLeft: number;
   } | null>(null);
+  useEffect(() => {
+    return () => {
+      if (pan.current?.frame !== null && pan.current?.frame !== undefined) {
+        cancelAnimationFrame(pan.current.frame);
+      }
+      pan.current = null;
+    };
+  }, []);
   const stopPan = (element: HTMLDivElement) => {
     const moved = pan.current?.moved === true;
     if (pan.current?.frame !== null && pan.current?.frame !== undefined) {
@@ -1599,18 +1612,27 @@ export function TimelineGrid({
           });
         }}
         onPointerUp={(event) => {
-          stopPan(event.currentTarget);
+          if (pan.current?.pointerId === event.pointerId) {
+            stopPan(event.currentTarget);
+          }
         }}
         onPointerCancel={(event) => {
-          stopPan(event.currentTarget);
+          if (pan.current?.pointerId === event.pointerId) {
+            stopPan(event.currentTarget);
+          }
         }}
         onPointerLeave={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          if (
+            pan.current?.pointerId === event.pointerId &&
+            !event.currentTarget.hasPointerCapture(event.pointerId)
+          ) {
             stopPan(event.currentTarget);
           }
         }}
         onLostPointerCapture={(event) => {
-          stopPan(event.currentTarget);
+          if (pan.current?.pointerId === event.pointerId) {
+            stopPan(event.currentTarget);
+          }
         }}
       >
         <div ref={ledgerRef} className="timeline-ledger" style={gridStyle}>
@@ -1890,4 +1912,4 @@ export function TimelineGrid({
       </div>
     </TimelineTooltipHost>
   );
-}
+});

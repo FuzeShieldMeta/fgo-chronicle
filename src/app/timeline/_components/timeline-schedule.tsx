@@ -169,9 +169,7 @@ import {
   type PublicTimelineWindow,
 } from "~/app/timeline/_lib/timeline-window-client";
 import { horizontalWheelDelta } from "~/app/timeline/_lib/timeline-wheel";
-import type { RouterOutputs } from "~/trpc/react";
-
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
+import type { TimelineEntry } from "~/app/timeline/_lib/timeline-types";
 type TimelineWindow = PublicTimelineWindow;
 
 const pullResources = [
@@ -2218,7 +2216,7 @@ function TimelineScheduleContent({
         document
           .getElementById("timeline-details-heading")
           ?.focus({ preventScroll: true });
-        const index = calendarDays(calendar.today, day).length - 1;
+        const index = calendarDayDistance(calendar.today, day);
         const scroll = scrollRef.current;
         scroll?.scrollTo({
           left: Math.max(
@@ -2758,74 +2756,63 @@ function TimelineScheduleContent({
     );
   }
 
+  function updateProfile(
+    patch:
+      | Partial<PlayerForecastProfile>
+      | ((current: PlayerForecastProfile) => PlayerForecastProfile),
+  ) {
+    const profile =
+      inlineProfileRef.current ??
+      createDefaultPlayerForecastProfile(calendar.today);
+    saveProfile(
+      typeof patch === "function" ? patch(profile) : { ...profile, ...patch },
+    );
+  }
+
   function changeFragmentPreference(enabled: boolean) {
     setPullFragments(enabled);
     saveTimelinePreference(timelineDisplayStorageKeys.pullFragments, enabled);
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, autoConvertFragments: enabled });
+    updateProfile({ autoConvertFragments: enabled });
   }
 
   function changeMainStory(mainWarId: number | null) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({
+    updateProfile((profile) => ({
       ...profile,
       storyProgress: {
         mainWarId,
         optionalWarIds: profile.storyProgress?.optionalWarIds ?? [],
       },
-    });
+    }));
   }
 
   function changeOptionalStories(optionalWarIds: number[]) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({
+    updateProfile((profile) => ({
       ...profile,
       storyProgress: {
         mainWarId: profile.storyProgress?.mainWarId ?? null,
         optionalWarIds,
       },
-    });
+    }));
   }
 
   function changeConsecutiveLoginDay(consecutiveLoginDay: number | null) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, consecutiveLoginDay });
+    updateProfile({ consecutiveLoginDay });
   }
 
   function changeTotalLogins(cumulativeLoginCount: number) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, cumulativeLoginCount });
+    updateProfile({ cumulativeLoginCount });
   }
 
   function changeMonthlyTickets(includeMonthlyManaPrismTickets: boolean) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, includeMonthlyManaPrismTickets });
+    updateProfile({ includeMonthlyManaPrismTickets });
   }
 
   function changeWeeklyMissions(includeWeeklyMasterMissions: boolean) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, includeWeeklyMasterMissions });
+    updateProfile({ includeWeeklyMasterMissions });
   }
 
   function changeReservePulls(reservePulls: number) {
-    const profile =
-      inlineProfileRef.current ??
-      createDefaultPlayerForecastProfile(calendar.today);
-    saveProfile({ ...profile, reservePulls });
+    updateProfile({ reservePulls });
   }
 
   const currentTotalLogins =
