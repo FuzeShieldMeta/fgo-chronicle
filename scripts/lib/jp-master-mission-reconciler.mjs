@@ -1,6 +1,9 @@
 import { parseEventDataset } from "./event-dataset.mjs";
 import { rewardDateBasisChanged } from "./reward-reconciliation.mjs";
-import { countImportIssues } from "./event-schedule-monitoring.mjs";
+import {
+  countImportIssues,
+  safeSyncFailure,
+} from "./event-schedule-monitoring.mjs";
 
 export const JP_MASTER_MISSION_SYNC_SOURCE = "ATLAS_JP_MASTER_MISSION_EXPORT";
 const ADVISORY_LOCK_ID = 734621907;
@@ -436,10 +439,7 @@ export async function reconcileProjectedMasterMissions(
         data: {
           status: "FAILED",
           completedAt: new Date(),
-          errorMessage: (error instanceof Error
-            ? error.message
-            : String(error)
-          ).slice(0, 2_000),
+          errorMessage: safeSyncFailure(error),
         },
       });
     } catch (auditError) {

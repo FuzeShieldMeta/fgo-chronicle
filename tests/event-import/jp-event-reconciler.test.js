@@ -290,7 +290,8 @@ describe("JP event reconciliation failure safety", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: "FAILED",
-          errorMessage: "reward write failed",
+          errorMessage:
+            "Event schedule synchronisation failed. Inspect the run stage and source availability.",
         }),
       }),
     );

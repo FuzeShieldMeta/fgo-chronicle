@@ -8,7 +8,10 @@ import {
 import { isMirroredEventBannerUrl } from "../../src/shared/servant-assets-config.mjs";
 import { parseEventDataset } from "./event-dataset.mjs";
 import { addCalendarYears, planEventReconciliation } from "./jp-event-sync.mjs";
-import { countImportIssues } from "./event-schedule-monitoring.mjs";
+import {
+  countImportIssues,
+  safeSyncFailure,
+} from "./event-schedule-monitoring.mjs";
 import { saveEventSourcePrecision } from "./event-source-precision.mjs";
 
 const SYNC_SOURCE = "ATLAS_JP_EVENT_EXPORT";
@@ -583,10 +586,7 @@ export async function reconcileProjectedJpEvents(db, inputDataset, options) {
         data: {
           status: "FAILED",
           completedAt: new Date(),
-          errorMessage:
-            error instanceof Error
-              ? error.message.slice(0, 2_000)
-              : String(error),
+          errorMessage: safeSyncFailure(error),
         },
       });
     } catch (auditError) {
