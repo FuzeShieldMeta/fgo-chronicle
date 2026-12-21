@@ -657,6 +657,28 @@ async function queryStories(database: Partial<TimelineDatabase>) {
   return chapters.length ? chapters : storyChapters;
 }
 
+function bannerLineupOffset(banner: {
+  startsAt: Date;
+  dateOverlay?: { startsAt: Date } | null;
+}) {
+  return (
+    (banner.dateOverlay?.startsAt ?? banner.startsAt).getTime() -
+    banner.startsAt.getTime()
+  );
+}
+
+function shiftLineupRange(
+  lineup: { startsAt: Date; endsAt: Date | null },
+  offsetMs: number,
+) {
+  return {
+    startsAt: new Date(lineup.startsAt.getTime() + offsetMs),
+    endsAt: lineup.endsAt ? new Date(lineup.endsAt.getTime() + offsetMs) : null,
+  };
+}
+
+const CURATED_EVENT_REWARD_PADDING_MS = 60 * 24 * 60 * 60 * 1000;
+
 async function queryTimelineList(
   database: TimelineDatabase,
   input: TimelineListInput,
@@ -678,7 +700,34 @@ async function queryTimelineList(
               intervalWhere(input.from, input.to),
               { globalBaseline: { is: intervalWhere(input.from, input.to) } },
               { dateOverlay: { is: intervalWhere(input.from, input.to) } },
-              { curation: { is: { active: true } } },
+              {
+                curation: {
+                  is: {
+                    active: true,
+                    ...intervalWhere(input.from, input.to),
+                  },
+                },
+              },
+              {
+                curation: {
+                  is: { active: true, startsAt: { lte: input.to } },
+                },
+                OR: [
+                  { endsAt: { gte: input.from } },
+                  { globalBaseline: { is: { endsAt: { gte: input.from } } } },
+                  { dateOverlay: { is: { endsAt: { gte: input.from } } } },
+                ],
+              },
+              {
+                curation: {
+                  is: { active: true, endsAt: { gte: input.from } },
+                },
+                OR: [
+                  { startsAt: { lte: input.to } },
+                  { globalBaseline: { is: { startsAt: { lte: input.to } } } },
+                  { dateOverlay: { is: { startsAt: { lte: input.to } } } },
+                ],
+              },
             ],
             ...(input.sourceRegions
               ? { AND: eventRegionWhere(input.sourceRegions) }
@@ -734,10 +783,15 @@ async function queryTimelineList(
     if (numberedBannerSeries(banner)) numberedFamilies.add(banner.family!.id);
     const campaign = campaignFor(banner);
     if (campaign) {
+      const offsetMs = bannerLineupOffset(banner);
       if (
         banner._count?.summonLineups &&
         !banner.summonLineups.some((lineup) =>
-          overlapsRange(lineup, input.from, input.to),
+          overlapsRange(
+            shiftLineupRange(lineup, offsetMs),
+            input.from,
+            input.to,
+          ),
         )
       )
         continue;
@@ -903,9 +957,7 @@ async function queryTimelineList(
             : null;
         return {
           ...effectiveBanner(banner),
-          lineupOffset:
-            (banner.dateOverlay?.startsAt ?? banner.startsAt).getTime() -
-            banner.startsAt.getTime(),
+          lineupOffset: bannerLineupOffset(banner),
           campaignName: visible?.name ?? null,
           campaignKey: visible?.key ?? null,
           usesPublisherLineups: Boolean(
@@ -1004,9 +1056,10 @@ async function queryTimelineList(
           };
           if (!usesPublisherLineups) return [base];
           return summonLineups.flatMap((lineup, index) => {
+            const shifted = shiftLineupRange(lineup, lineupOffset);
             if (
-              !lineup.endsAt ||
-              (!campaignKey && !overlapsRange(lineup, input.from, input.to))
+              !shifted.endsAt ||
+              (!campaignKey && !overlapsRange(shifted, input.from, input.to))
             )
               return [];
             return [
@@ -1016,10 +1069,10 @@ async function queryTimelineList(
                 lineupId: lineup.id,
                 key: `banner:${banner.id}:${lineup.id}`,
                 campaignKey: campaignKey
-                  ? `${campaignKey}:${lineup.startsAt.toISOString()}:${lineup.endsAt.toISOString()}`
+                  ? `${campaignKey}:${shifted.startsAt.toISOString()}:${shifted.endsAt.toISOString()}`
                   : null,
-                startsAt: lineup.startsAt,
-                endsAt: lineup.endsAt,
+                startsAt: shifted.startsAt,
+                endsAt: shifted.endsAt,
               },
             ];
           });
@@ -1032,6 +1085,12 @@ async function queryIncome(
   database: TimelineDatabase,
   input: TimelineListInput,
 ) {
+  const curatedEventFrom = new Date(
+    input.from.getTime() - CURATED_EVENT_REWARD_PADDING_MS,
+  );
+  const curatedEventTo = new Date(
+    input.to.getTime() + CURATED_EVENT_REWARD_PADDING_MS,
+  );
   const contributions = await database.rewardDefinition.findMany({
     relationLoadStrategy: "join",
     where: {
@@ -1047,8 +1106,27 @@ async function queryIncome(
             is: { expectedAt: { gte: input.from, lte: input.to } },
           },
         },
-        { curation: { is: { active: true } } },
-        { rewardSource: { event: { curation: { is: { active: true } } } } },
+        {
+          curation: {
+            is: {
+              active: true,
+              expectedAt: { gte: input.from, lte: input.to },
+            },
+          },
+        },
+        {
+          rewardSource: {
+            event: {
+              curation: {
+                is: {
+                  active: true,
+                  shiftRewardDates: true,
+                  ...intervalWhere(curatedEventFrom, curatedEventTo),
+                },
+              },
+            },
+          },
+        },
       ],
     },
     select: incomeContributionSelect,
