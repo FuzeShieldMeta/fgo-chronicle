@@ -221,6 +221,44 @@ type LocalCalendar = {
   timeZone: string;
 };
 
+function isAbortError(error: unknown) {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function createAbortError() {
+  const error = new Error("The operation was aborted.");
+  error.name = "AbortError";
+  return error;
+}
+
+function awaitWithAbortSignal<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) return Promise.reject(createAbortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) reject(createAbortError());
+        else resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(
+          signal.aborted
+            ? createAbortError()
+            : error instanceof Error
+              ? error
+              : new Error(String(error)),
+        );
+      },
+    );
+  });
+}
+
 function readLocalCalendar(): LocalCalendar {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   return {
@@ -406,6 +444,40 @@ function TimelineScheduleContent({
   const [loadedWindows, setLoadedWindows] = useState(
     () =>
       new Map<number, TimelineWindow>([[initialWindow.index, initialWindow]]),
+  );
+  const loadedWindowsRef = useRef(loadedWindows);
+  loadedWindowsRef.current = loadedWindows;
+  const inFlightWindowFetchesRef = useRef(
+    new Map<number, Promise<TimelineWindow>>(),
+  );
+  const unmountControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    unmountControllerRef.current = controller;
+    return () => {
+      controller.abort();
+      unmountControllerRef.current = null;
+    };
+  }, []);
+  const fetchWindowDeduplicated = useCallback(
+    (index: number) => {
+      const existing = inFlightWindowFetchesRef.current.get(index);
+      if (existing) return existing;
+      const request = fetchTimelineWindow(
+        {
+          scheduleStartDay,
+          index,
+        },
+        { signal: unmountControllerRef.current?.signal },
+      ).finally(() => {
+        if (inFlightWindowFetchesRef.current.get(index) === request) {
+          inFlightWindowFetchesRef.current.delete(index);
+        }
+      });
+      inFlightWindowFetchesRef.current.set(index, request);
+      return request;
+    },
+    [scheduleStartDay],
   );
   const [timelineLoadError, setTimelineLoadError] = useState(false);
   const [loadingWindowIndex, setLoadingWindowIndex] = useState<number | null>(
@@ -630,19 +702,7 @@ function TimelineScheduleContent({
     };
   }, []);
 
-  useEffect(
-    () => () => entryNavigationRef.current?.abort(),
-    [
-      searchPanelOpen,
-      changesPanelOpen,
-      selectedKey,
-      selectedIncomeKey,
-      selectedDay,
-      accountPanelOpen,
-      methodologyPanelOpen,
-      settingsPanelOpen,
-    ],
-  );
+  useEffect(() => () => entryNavigationRef.current?.abort(), []);
 
   useEffect(() => {
     if (nextWindowIndex === null || timelineLoadError) return;
@@ -650,9 +710,9 @@ function TimelineScheduleContent({
     const controller = new AbortController();
     setLoadingWindowIndex(nextWindowIndex);
 
-    void fetchTimelineWindow(
-      { scheduleStartDay, index: nextWindowIndex },
-      { signal: controller.signal },
+    void awaitWithAbortSignal(
+      fetchWindowDeduplicated(nextWindowIndex),
+      controller.signal,
     )
       .then((window) => {
         if (!active) return;
@@ -666,11 +726,7 @@ function TimelineScheduleContent({
         });
       })
       .catch((error: unknown) => {
-        if (
-          !active ||
-          controller.signal.aborted ||
-          (error instanceof Error && error.name === "AbortError")
-        ) {
+        if (!active || controller.signal.aborted || isAbortError(error)) {
           return;
         }
         setTimelineLoadError(true);
@@ -681,7 +737,7 @@ function TimelineScheduleContent({
       active = false;
       controller.abort();
     };
-  }, [nextWindowIndex, scheduleStartDay, timelineLoadError]);
+  }, [fetchWindowDeduplicated, nextWindowIndex, timelineLoadError]);
 
   const lastMirroredJsonRef = useRef<string | null>(null);
   const wasMeaningfulRef = useRef(false);
@@ -1521,8 +1577,10 @@ function TimelineScheduleContent({
             for (const window of fetched) next.set(window.index, window);
             return next;
           });
-        } catch {
-          if (!controller.signal.aborted) setTimelineLoadError(true);
+        } catch (error) {
+          if (!controller.signal.aborted && !isAbortError(error)) {
+            setTimelineLoadError(true);
+          }
           return false;
         }
       }
@@ -1900,7 +1958,8 @@ function TimelineScheduleContent({
 
   function changeSummonSessionDay(sessionId: string, day: string) {
     const session = summonSessions.find(({ id }) => id === sessionId);
-    if (day < view.days[0]! || day > loadedTimeline.throughDay)
+    const firstDay = view.days[0];
+    if (!firstDay || day < firstDay || day > loadedTimeline.throughDay)
       return "Choose a date in the loaded timeline.";
     if (
       !session ||
@@ -2030,8 +2089,14 @@ function TimelineScheduleContent({
         return next;
       });
       setTimelineLoadError(false);
-    } catch {
-      if (entryNavigationRef.current === controller) setTimelineLoadError(true);
+    } catch (error) {
+      if (
+        entryNavigationRef.current === controller &&
+        !controller.signal.aborted &&
+        !isAbortError(error)
+      ) {
+        setTimelineLoadError(true);
+      }
     }
   }
 
@@ -2045,21 +2110,31 @@ function TimelineScheduleContent({
       calendarDayDistance(day, target.throughDay) <
       timelineLayout.monthJumpTrailingDays;
     const maxIndex = needsTrailingWindow ? target.index + 1 : target.index;
+    const currentLoaded = loadedWindowsRef.current;
     const missing = windows.filter(
-      (window) => window.index <= maxIndex && !loadedWindows.has(window.index),
+      (window) => window.index <= maxIndex && !currentLoaded.has(window.index),
     );
+    if (missing.length > 0) {
+      setLoadingWindowIndex(missing[0]!.index);
+    }
     const fetched = await Promise.all(
       missing.map((window) =>
-        fetchTimelineWindow(
-          { scheduleStartDay, index: window.index },
-          { signal: controller.signal },
+        awaitWithAbortSignal(
+          fetchWindowDeduplicated(window.index),
+          controller.signal,
         ),
       ),
-    ).catch((error: unknown) => {
-      controller.abort();
-      throw error;
-    });
-    const combined = new Map(loadedWindows);
+    )
+      .catch((error: unknown) => {
+        controller.abort();
+        throw error;
+      })
+      .finally(() => {
+        if (entryNavigationRef.current === controller) {
+          setLoadingWindowIndex(null);
+        }
+      });
+    const combined = new Map(loadedWindowsRef.current);
     for (const window of fetched) combined.set(window.index, window);
     return { combined, fetched };
   }
@@ -2116,7 +2191,10 @@ function TimelineScheduleContent({
     const { combined, fetched } = await loadThroughDay(day, controller);
     if (controller.signal.aborted) return;
     const mergedEntries = mergeContiguousTimelineWindows(combined).entries;
-    const groupedEntries = groupTimelineCampaigns(mergedEntries);
+    const groupedEntries = groupTimelineCampaigns(
+      mergedEntries,
+      calendar.timeZone,
+    );
     const exists =
       mergedEntries.some((item) => item.key === entry.key) ||
       groupedEntries.some((item) => item.key === entry.key);
@@ -2514,10 +2592,6 @@ function TimelineScheduleContent({
                 : selectedEntry
                   ? `entry:${selectedEntry.key}`
                   : "placeholder";
-  useEffect(
-    () => () => entryNavigationRef.current?.abort(),
-    [detailsSelectionKey, selectedKey],
-  );
   const detailsHeadingId = settingsPanelOpen
     ? "timeline-settings-heading"
     : changesPanelOpen
@@ -3082,9 +3156,9 @@ function TimelineScheduleContent({
           planShortfalls={planShortfalls}
           reserveWarningDays={reserveWarningDays}
           onOpenPlan={(session) => {
-            void navigateToSession(session).catch(() =>
-              setTimelineLoadError(true),
-            );
+            void navigateToSession(session).catch((error: unknown) => {
+              if (!isAbortError(error)) setTimelineLoadError(true);
+            });
           }}
           incomeCells={view.incomeCells}
           selectedIncomeKey={selectedIncomeKey}
