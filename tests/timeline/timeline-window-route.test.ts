@@ -28,6 +28,7 @@ describe("handleTimelineWindowRequest", () => {
       "public, max-age=0, must-revalidate",
     );
     expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(superjson.parse(await response.text())).toEqual(window);
     expect(getWindow).toHaveBeenCalledWith({
       scheduleStartDay: currentDay(),
@@ -48,6 +49,7 @@ describe("handleTimelineWindowRequest", () => {
 
     expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(getWindow).not.toHaveBeenCalled();
   });
 
@@ -63,5 +65,6 @@ describe("handleTimelineWindowRequest", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
   });
 });

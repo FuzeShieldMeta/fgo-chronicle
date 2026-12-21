@@ -14,7 +14,13 @@ type TimelineWindowGetter = typeof getCachedTimelineWindow;
 function failure(status: number, message: string) {
   return Response.json(
     { error: message },
-    { status, headers: { "cache-control": failureCacheControl } },
+    {
+      status,
+      headers: {
+        "cache-control": failureCacheControl,
+        "x-robots-tag": "noindex",
+      },
+    },
   );
 }
 
@@ -51,6 +57,7 @@ export async function handleTimelineWindowRequest(
       headers: {
         "cache-control": successCacheControl,
         "content-type": "application/json; charset=utf-8",
+        "x-robots-tag": "noindex",
       },
     });
   } catch (error) {
