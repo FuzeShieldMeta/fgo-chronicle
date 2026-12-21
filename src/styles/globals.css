@@ -1984,10 +1984,11 @@ a.timeline-tonal-button {
   left: var(--timeline-sticky-label-inset);
   display: flex;
   width: max-content;
+  max-width: 100%;
   height: 100%;
   align-items: center;
   margin: 0;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid var(--bar-border);
   border-inline-start: 3px solid var(--bar-rail);
   border-radius: 2px;
@@ -2005,6 +2006,7 @@ a.timeline-tonal-button {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -2839,6 +2841,7 @@ a.timeline-tonal-button {
 .timeline-ribbon-head[data-curved="true"] .timeline-rail-name {
   position: relative;
   left: 0;
+  max-width: none;
   will-change: transform;
 }
 
@@ -2988,7 +2991,7 @@ a.timeline-tonal-button {
 }
 
 .timeline-rail-name[data-has-artwork="true"] .timeline-rail-name-text {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   color: var(--md-on-surface);
 }
 
@@ -5993,6 +5996,10 @@ a.timeline-tonal-button {
   column-gap: 10px;
 }
 
+.timeline-settings-resource-grid label[data-resource="HOLY_GRAIL"] {
+  grid-column: 1;
+}
+
 @media (max-width: 359px) {
   .timeline-settings-balances .timeline-balance-fields-primary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7070,10 +7077,6 @@ a.timeline-tonal-button {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.timeline-backup-reset-btn {
-  margin-inline-start: auto;
 }
 
 .timeline-file-button {
@@ -9431,6 +9434,16 @@ a.timeline-pickup-servant-link:hover {
   color: #86efac;
 }
 
+.sheet-schedule-intro {
+  margin: 0;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
+  color: var(--md-on-surface-variant);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 /* Segmented year tabs */
 .sheet-tabs-bar {
   display: flex;
@@ -10204,6 +10217,100 @@ a.timeline-pickup-servant-link:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.sheet-ref-body {
+  padding: 16px 24px 20px;
+}
+
+.sheet-ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-ref-table th,
+.sheet-ref-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  text-align: left;
+  color: var(--md-on-surface);
+}
+
+.sheet-ref-table th:first-child,
+.sheet-ref-table td:first-child {
+  padding-left: 0;
+}
+
+.sheet-ref-table th:last-child,
+.sheet-ref-table td:last-child {
+  padding-right: 0;
+}
+
+.sheet-ref-table thead th {
+  color: var(--md-on-surface-variant);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sheet-ref-table tbody tr:last-child th,
+.sheet-ref-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sheet-ref-table tbody th {
+  font-weight: 600;
+}
+
+.sheet-ref-table tbody tr[data-pity="true"] th,
+.sheet-ref-table tbody tr[data-pity="true"] td {
+  font-weight: 700;
+  color: var(--md-primary);
+}
+
+.sheet-ref-table .sheet-ref-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sheet-ref-caption {
+  margin: 12px 0 0;
+  color: var(--md-on-surface-variant);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.sheet-ref-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  color: var(--md-on-surface);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.sheet-faq-list {
+  margin: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.sheet-faq-item dt {
+  color: var(--md-on-surface);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.sheet-faq-item dd {
+  margin: 4px 0 0;
+  color: var(--md-on-surface-variant);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
 .sheet-filter-tabs {
   display: inline-flex;
   border: 1px solid var(--md-outline);
@@ -10400,10 +10507,8 @@ a.timeline-pickup-servant-link:hover {
 }
 
 .timeline-matched-servant-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 8px;
+  display: grid;
+  gap: 3px;
 }
 
 .timeline-matched-servant-name {
@@ -11633,8 +11738,22 @@ a.timeline-pickup-servant-link:hover {
   .sheet-tabs-bar,
   .sheet-cta-bar,
   .sheet-section-bar,
-  .sheet-callout {
+  .sheet-callout,
+  .sheet-schedule-intro {
     padding-inline: 16px;
+  }
+
+  .sheet-ref-body {
+    padding: 14px 16px 18px;
+  }
+
+  .sheet-ref-table {
+    font-size: 0.8125rem;
+  }
+
+  .sheet-ref-table th,
+  .sheet-ref-table td {
+    padding: 8px 4px;
   }
 
   .sheet-kpi-cell {

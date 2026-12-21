@@ -248,7 +248,7 @@ export function PlannerBackupControls({
         {onReset ? (
           <button
             type="button"
-            className="timeline-tonal-button timeline-danger-button timeline-backup-reset-btn"
+            className="timeline-tonal-button timeline-danger-button"
             onClick={() => {
               setPending(null);
               setNotice("");

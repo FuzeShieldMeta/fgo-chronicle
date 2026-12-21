@@ -2780,7 +2780,11 @@ function TimelineScheduleContent({
   }
 
   const resourceRowOptions = forecastResourceTypes.map((resource) => (
-    <label className="summon-checkbox-field" key={resource}>
+    <label
+      className="summon-checkbox-field"
+      key={resource}
+      data-resource={resource}
+    >
       <input
         type="checkbox"
         checked={!hiddenResources.includes(resource)}
