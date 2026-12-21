@@ -4,8 +4,8 @@ import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
 
 export const forecastResourceTypes = [
   "SAINT_QUARTZ",
-  "SUMMON_TICKET",
   "SAINT_QUARTZ_FRAGMENT",
+  "SUMMON_TICKET",
   "HOLY_GRAIL",
   "CRYSTALLIZED_LORE",
 ] as const;

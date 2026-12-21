@@ -15,8 +15,8 @@ export const timelineDisplayStorageKeys = {
 
 export const defaultVisibleResources = [
   "SAINT_QUARTZ",
-  "SUMMON_TICKET",
   "SAINT_QUARTZ_FRAGMENT",
+  "SUMMON_TICKET",
 ] as const satisfies readonly ForecastResourceType[];
 
 const defaultVisibleResourceSet = new Set<ForecastResourceType>(

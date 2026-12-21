@@ -190,10 +190,10 @@ describe("whole-event reward summary", () => {
     expect(html).toContain(row("Saint Quartz", "12,345", 0));
     expect(html).toContain(row("SQ Fragments", 7, 0));
     expect(html.indexOf('scope="row">Saint Quartz')).toBeLessThan(
-      html.indexOf('scope="row">Summon Tickets'),
-    );
-    expect(html.indexOf('scope="row">Summon Tickets')).toBeLessThan(
       html.indexOf('scope="row">SQ Fragments'),
+    );
+    expect(html.indexOf('scope="row">SQ Fragments')).toBeLessThan(
+      html.indexOf('scope="row">Summon Tickets'),
     );
   });
 
