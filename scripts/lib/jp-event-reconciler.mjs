@@ -8,10 +8,11 @@ import {
 import { isMirroredEventBannerUrl } from "../../src/shared/servant-assets-config.mjs";
 import { parseEventDataset } from "./event-dataset.mjs";
 import { addCalendarYears, planEventReconciliation } from "./jp-event-sync.mjs";
+import { countImportIssues } from "./event-schedule-monitoring.mjs";
 import {
-  countImportIssues,
-  safeSyncFailure,
-} from "./event-schedule-monitoring.mjs";
+  acquireReconcilerLock,
+  recordFailedSyncRun,
+} from "./reconciler-lifecycle.mjs";
 import { saveEventSourcePrecision } from "./event-source-precision.mjs";
 
 const SYNC_SOURCE = "ATLAS_JP_EVENT_EXPORT";
@@ -413,12 +414,11 @@ export async function reconcileProjectedJpEvents(db, inputDataset, options) {
 
     await db.$transaction(
       async (/** @type {Record<string, any>} */ transaction) => {
-        const [lock] = await transaction.$queryRawUnsafe(
-          "SELECT pg_try_advisory_xact_lock(734621905) AS acquired",
+        await acquireReconcilerLock(
+          transaction,
+          734621905,
+          "Another JP event synchronisation is running.",
         );
-        if (!lock?.acquired) {
-          throw new Error("Another JP event synchronisation is running.");
-        }
         for (const event of plan.sourcePrecisionUpdates)
           await saveEventSourcePrecision(
             transaction,
@@ -580,27 +580,13 @@ export async function reconcileProjectedJpEvents(db, inputDataset, options) {
     );
     return report;
   } catch (error) {
-    try {
-      await db.syncRun.update({
-        where: { id: syncRun.id },
-        data: {
-          status: "FAILED",
-          completedAt: new Date(),
-          errorMessage: safeSyncFailure(error),
-        },
-      });
-    } catch (auditError) {
-      throw new AggregateError(
-        [error, auditError],
-        "JP event synchronisation failed and its failure could not be recorded.",
-      );
-    }
-    if (error && typeof error === "object") {
-      Object.defineProperty(error, "syncRunFailureRecorded", {
-        value: true,
-        enumerable: false,
-      });
-    }
+    await recordFailedSyncRun(
+      db,
+      syncRun.id,
+      error,
+      "JP event synchronisation failed and its failure could not be recorded.",
+      { markRecorded: true },
+    );
     throw error;
   }
 }

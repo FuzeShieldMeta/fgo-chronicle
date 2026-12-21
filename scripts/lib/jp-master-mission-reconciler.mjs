@@ -1,9 +1,10 @@
 import { parseEventDataset } from "./event-dataset.mjs";
 import { rewardDateBasisChanged } from "./reward-reconciliation.mjs";
+import { countImportIssues } from "./event-schedule-monitoring.mjs";
 import {
-  countImportIssues,
-  safeSyncFailure,
-} from "./event-schedule-monitoring.mjs";
+  acquireReconcilerLock,
+  recordFailedSyncRun,
+} from "./reconciler-lifecycle.mjs";
 
 export const JP_MASTER_MISSION_SYNC_SOURCE = "ATLAS_JP_MASTER_MISSION_EXPORT";
 const ADVISORY_LOCK_ID = 734621907;
@@ -324,14 +325,11 @@ export async function reconcileProjectedMasterMissions(
   try {
     await db.$transaction(
       async (/** @type {Record<string, any>} */ transaction) => {
-        const [lock] = await transaction.$queryRawUnsafe(
-          `SELECT pg_try_advisory_xact_lock(${ADVISORY_LOCK_ID}) AS acquired`,
+        await acquireReconcilerLock(
+          transaction,
+          ADVISORY_LOCK_ID,
+          "Another JP Master Mission synchronisation is running.",
         );
-        if (!lock?.acquired) {
-          throw new Error(
-            "Another JP Master Mission synchronisation is running.",
-          );
-        }
 
         for (const source of [...inserts, ...updates]) {
           const existing = existingByKey.get(source.sourceKey);
@@ -433,21 +431,12 @@ export async function reconcileProjectedMasterMissions(
     );
     return report;
   } catch (error) {
-    try {
-      await db.syncRun.update({
-        where: { id: syncRun.id },
-        data: {
-          status: "FAILED",
-          completedAt: new Date(),
-          errorMessage: safeSyncFailure(error),
-        },
-      });
-    } catch (auditError) {
-      throw new AggregateError(
-        [error, auditError],
-        "JP Master Mission synchronisation failed and its failure could not be recorded.",
-      );
-    }
+    await recordFailedSyncRun(
+      db,
+      syncRun.id,
+      error,
+      "JP Master Mission synchronisation failed and its failure could not be recorded.",
+    );
     throw error;
   }
 }
