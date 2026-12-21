@@ -48,6 +48,9 @@ const syncImages = vi.hoisted(() =>
 vi.mock("~/server/services/servant-image-sync", () => ({
   syncServantImages: syncImages,
 }));
+vi.mock("~/server/services/event-banner-sync", () => ({
+  syncEventBannerImages: syncImages,
+}));
 const secret = "test-import-secret-value";
 const authentication = {
   secret,

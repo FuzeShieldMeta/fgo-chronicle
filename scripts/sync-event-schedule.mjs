@@ -118,6 +118,7 @@ async function main() {
         globalSources: report.globalSources,
         servants: report.servants,
         servantImages: report.servantImages,
+        eventBannerImages: report.eventBannerImages,
         maintenance: report.maintenance,
         bannerFamilyTiming: report.bannerFamilyTiming,
         ...("banners" in report

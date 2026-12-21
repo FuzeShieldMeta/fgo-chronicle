@@ -2,11 +2,15 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import {
-  servantAssets,
+  eventBannerAssets,
+  isAtlasEventBannerUrl,
+  isEventBannerPath,
   isServantThumbnailPath,
+  servantAssets,
 } from "../../shared/servant-assets-config.mjs";
 import {
   servantThumbnailBucket,
+  storedEventBannerUrl,
   storedServantThumbnailUrl,
   servantStorageOrigin,
 } from "./servant-storage-config.mjs";
@@ -15,11 +19,14 @@ const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 const RIFF_SIGNATURE = Buffer.from("52494646", "hex");
 const WEBP_SIGNATURE = Buffer.from("57454250", "hex");
 
-async function readResponseBytes(response: Response): Promise<Buffer> {
+async function readResponseBytes(
+  response: Response,
+  maxBytes = servantAssets.maxBytes,
+): Promise<Buffer> {
   if (!response.ok || !response.body)
     throw new Error("Thumbnail download failed.");
   const declared = response.headers.get("content-length");
-  if (declared && Number(declared) > servantAssets.maxBytes) {
+  if (declared && Number(declared) > maxBytes) {
     await response.body.cancel();
     throw new Error("Thumbnail exceeds the byte limit.");
   }
@@ -31,8 +38,7 @@ async function readResponseBytes(response: Response): Promise<Buffer> {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > servantAssets.maxBytes)
-        throw new Error("Thumbnail exceeds the byte limit.");
+      if (size > maxBytes) throw new Error("Thumbnail exceeds the byte limit.");
       chunks.push(value);
     }
   } catch (error) {
@@ -55,6 +61,7 @@ function isWebpSignature(bytes: Buffer): boolean {
 async function decodeValidatedImage(
   bytes: Buffer,
   allowedFormats: readonly ("png" | "webp")[],
+  maxDimension = servantAssets.maxDimension,
 ) {
   const isPng = bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
   const isWebp = isWebpSignature(bytes);
@@ -65,7 +72,7 @@ async function decodeValidatedImage(
     throw new Error("Invalid servant PNG.");
   }
   const image = sharp(bytes, {
-    limitInputPixels: servantAssets.maxDimension ** 2,
+    limitInputPixels: maxDimension ** 2,
   });
   const metadata = await image.metadata();
   if (
@@ -73,8 +80,8 @@ async function decodeValidatedImage(
     !(allowedFormats as readonly string[]).includes(metadata.format) ||
     !metadata.width ||
     !metadata.height ||
-    metadata.width > servantAssets.maxDimension ||
-    metadata.height > servantAssets.maxDimension ||
+    metadata.width > maxDimension ||
+    metadata.height > maxDimension ||
     (metadata.pages ?? 1) !== 1
   ) {
     throw new Error("Invalid servant PNG.");
@@ -132,6 +139,46 @@ export async function downloadServantFace(faceId: number, fetcher = fetch) {
   );
 }
 
+export async function downloadEventBanner(artworkUrl: string, fetcher = fetch) {
+  if (!isAtlasEventBannerUrl(artworkUrl)) {
+    throw new Error("Invalid Atlas event banner URL.");
+  }
+  const response = await fetcher(artworkUrl.trim(), {
+    redirect: "error",
+    signal: AbortSignal.timeout(eventBannerAssets.timeoutMs),
+  });
+  const bytes = await readResponseBytes(response, eventBannerAssets.maxBytes);
+  await decodeValidatedImage(
+    bytes,
+    ["png", "webp"],
+    eventBannerAssets.maxDimension,
+  );
+  return bytes;
+}
+
+export async function encodeEventBannerWebp(bytes: Buffer) {
+  return sharp(bytes, {
+    limitInputPixels: eventBannerAssets.maxDimension ** 2,
+  })
+    .resize(eventBannerAssets.maxWidth, undefined, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: eventBannerAssets.webpQuality, effort: 6 })
+    .toBuffer();
+}
+
+function sha256Hex(bytes: Buffer) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function eventBannerImagePath(
+  bytes: Buffer,
+  format: "webp" | "png" = "webp",
+) {
+  return `banners/${sha256Hex(bytes)}.${format}`;
+}
+
 export type ServantImageStore = {
   prepare?: () => Promise<void>;
   upload: (path: string, bytes: Buffer) => Promise<{ reused: boolean }>;
@@ -177,13 +224,15 @@ export function createServantImageStore(
   return {
     prepare,
     async upload(path, bytes) {
-      if (!isServantThumbnailPath(path))
+      const isBanner = isEventBannerPath(path);
+      if (!isServantThumbnailPath(path) && !isBanner)
         throw new Error("Invalid thumbnail object path.");
+      const limits = isBanner ? eventBannerAssets : servantAssets;
       await prepare();
       const contentType = path.endsWith(".webp") ? "image/webp" : "image/png";
       const { error } = await bucket.upload(path, bytes, {
         contentType,
-        cacheControl: String(servantAssets.cacheSeconds),
+        cacheControl: String(limits.cacheSeconds),
         upsert: false,
       });
       if (!error) return { reused: false };
@@ -192,9 +241,17 @@ export function createServantImageStore(
         !["409", "400"].includes(String(error.statusCode))
       )
         throw new Error("Thumbnail Storage upload failed.");
-      // A retry may find the object left by an earlier successful upload. Verify it.
-      const { bytes: existing } = await readServantImage(
-        await timedFetch(storedServantThumbnailUrl(origin, path)!),
+      const existingUrl = isBanner
+        ? storedEventBannerUrl(origin, path)!
+        : storedServantThumbnailUrl(origin, path)!;
+      const existingBytes = await readResponseBytes(
+        await timedFetch(existingUrl),
+        limits.maxBytes,
+      );
+      const { bytes: existing } = await decodeValidatedImage(
+        existingBytes,
+        ["png", "webp"],
+        limits.maxDimension,
       );
       if (!existing.equals(bytes))
         throw new Error("Existing thumbnail object does not match.");
@@ -208,5 +265,5 @@ export function servantImagePath(
   bytes: Buffer,
   format: "webp" | "png" = "webp",
 ) {
-  return `faces/${faceId}/${createHash("sha256").update(bytes).digest("hex")}.${format}`;
+  return `faces/${faceId}/${sha256Hex(bytes)}.${format}`;
 }

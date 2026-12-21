@@ -5,6 +5,7 @@ import {
   checkReconciliationLimits,
   isProtectedRewardSource,
 } from "./reward-reconciliation.mjs";
+import { isMirroredEventBannerUrl } from "../../src/shared/servant-assets-config.mjs";
 import { parseEventDataset } from "./event-dataset.mjs";
 import { addCalendarYears, planEventReconciliation } from "./jp-event-sync.mjs";
 import { countImportIssues } from "./event-schedule-monitoring.mjs";
@@ -64,9 +65,14 @@ function rewardData(reward, rewardSourceId) {
  * @param {Record<string, any> | null | undefined} existingFamily
  */
 async function saveFamily(transaction, family, existingFamily) {
+  const preservedArtworkUrl = isMirroredEventBannerUrl(
+    existingFamily?.artworkUrl,
+  )
+    ? existingFamily?.artworkUrl
+    : family.artworkUrl;
   const data = {
     name: family.name,
-    artworkUrl: family.artworkUrl,
+    artworkUrl: preservedArtworkUrl,
     artworkSourceUrl: family.artworkSourceUrl,
     artworkAlt: family.artworkAlt,
     artworkReviewedAt: toDate(family.artworkReviewedAt),

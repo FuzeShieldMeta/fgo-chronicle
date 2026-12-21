@@ -10,6 +10,7 @@ type Stage =
   | "banner_publication"
   | "servant_catalogue"
   | "servant_images"
+  | "event_banner_images"
   | "maintenance_compensation"
   | "reviewed_family_timing"
   | "jp_banner_initialization"

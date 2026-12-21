@@ -46,6 +46,9 @@ vi.mock("~/server/services/banner-import", () => ({
 vi.mock("~/server/services/servant-image-sync", () => ({
   syncServantImages: defaultSyncImages,
 }));
+vi.mock("~/server/services/event-banner-sync", () => ({
+  syncEventBannerImages: defaultSyncImages,
+}));
 vi.mock("~/server/services/servant-catalogue-sync", () => ({
   syncServantCatalogue: vi.fn().mockResolvedValue({ examined: 2, updated: 1 }),
 }));

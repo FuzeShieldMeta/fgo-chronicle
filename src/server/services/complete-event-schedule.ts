@@ -19,6 +19,10 @@ import {
   syncServantImages,
   type ServantImageReport,
 } from "./servant-image-sync";
+import {
+  syncEventBannerImages,
+  type EventBannerImageReport,
+} from "./event-banner-sync";
 
 import {
   syncBannerFamilyTiming,
@@ -38,6 +42,7 @@ type Dependencies = {
   syncServants?: typeof syncServantCatalogue;
   downloadServants?: typeof downloadAtlasServantCatalogues;
   syncImages?: typeof syncServantImages;
+  syncEventBanners?: typeof syncEventBannerImages;
   syncMaintenance?: typeof syncMaintenanceCompensation;
   syncBannerFamilies?: typeof syncBannerFamilyTiming;
 };
@@ -103,23 +108,36 @@ export async function runCompleteEventSchedule(
       }),
     );
   }
-  let servantImages: ServantImageReport;
-  try {
-    // Run after event/banner work so newly created servant records are included.
-    servantImages = await progress.stage("servant_images", () =>
-      (dependencies.syncImages ?? syncServantImages)(database, options.dryRun),
-    );
-  } catch {
-    servantImages = {
-      status: "failed",
-      examined: 0,
-      pending: 0,
-      uploaded: 0,
-      reused: 0,
-      updated: 0,
-      failed: 1,
-    };
-  }
+  const runImageSync = async (
+    stage: "servant_images" | "event_banner_images",
+    run: () => Promise<ServantImageReport>,
+  ): Promise<ServantImageReport> => {
+    try {
+      return await progress.stage(stage, run);
+    } catch {
+      return {
+        status: "failed",
+        examined: 0,
+        pending: 0,
+        uploaded: 0,
+        reused: 0,
+        updated: 0,
+        failed: 1,
+      };
+    }
+  };
+  // Run after event/banner work so newly created servant records are included.
+  const servantImages = await runImageSync("servant_images", () =>
+    (dependencies.syncImages ?? syncServantImages)(database, options.dryRun),
+  );
+  const eventBannerImages: EventBannerImageReport = await runImageSync(
+    "event_banner_images",
+    () =>
+      (dependencies.syncEventBanners ?? syncEventBannerImages)(
+        database,
+        options.dryRun,
+      ),
+  );
   let globalSources: Awaited<
     ReturnType<typeof collectGlobalSourcesWithAuthority>
   >;
@@ -218,6 +236,7 @@ export async function runCompleteEventSchedule(
     maintenance.status === "failed" ||
     servants.status === "failed" ||
     servantImages.status === "failed" ||
+    eventBannerImages.status === "failed" ||
     globalSources.atlas.status === "failed" ||
     globalSources.publisher.status === "failed" ||
     globalSources.publisher.publicationFailures > 0;
@@ -231,6 +250,7 @@ export async function runCompleteEventSchedule(
     }),
     servants,
     servantImages,
+    eventBannerImages,
     globalSources,
     maintenance,
     bannerFamilyTiming,

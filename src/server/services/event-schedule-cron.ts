@@ -20,6 +20,15 @@ import {
 } from "../../../scripts/lib/event-schedule-monitoring.mjs";
 
 const stageCount = z.number().int().nonnegative().safe();
+const imageSyncReportSchema = z.object({
+  status: z.enum(["success", "failed", "unavailable"]),
+  examined: stageCount,
+  pending: stageCount,
+  uploaded: stageCount,
+  reused: stageCount,
+  updated: stageCount,
+  failed: stageCount,
+});
 const syncReportSchema = z.object({
   runId: z.string().uuid(),
   importStatus: z.enum(["succeeded", "partial_failure"]),
@@ -97,15 +106,8 @@ const syncReportSchema = z.object({
     examined: stageCount,
     updated: stageCount,
   }),
-  servantImages: z.object({
-    status: z.enum(["success", "failed", "unavailable"]),
-    examined: stageCount,
-    pending: stageCount,
-    uploaded: stageCount,
-    reused: stageCount,
-    updated: stageCount,
-    failed: stageCount,
-  }),
+  servantImages: imageSyncReportSchema,
+  eventBannerImages: imageSyncReportSchema.optional(),
   bannerFamilyTiming: z.object({
     status: z.enum(["success", "failed"]),
     examined: stageCount,
@@ -147,6 +149,7 @@ type CronDependencies = Pick<
   | "collectGlobalSources"
   | "syncServants"
   | "syncImages"
+  | "syncEventBanners"
   | "syncMaintenance"
   | "syncBannerFamilies"
   | "initializeJpBanners"
@@ -218,6 +221,7 @@ export async function handleEventScheduleCron(
         collectGlobalSources: dependencies.collectGlobalSources,
         syncServants: dependencies.syncServants,
         syncImages: dependencies.syncImages,
+        syncEventBanners: dependencies.syncEventBanners,
         syncMaintenance: dependencies.syncMaintenance,
         syncBannerFamilies: dependencies.syncBannerFamilies,
         initializeJpBanners: dependencies.initializeJpBanners,
@@ -227,7 +231,14 @@ export async function handleEventScheduleCron(
     stage = "summary";
     const parsed = syncReportSchema.parse(rawReport);
     const report = summariseEventSchedule(parsed);
-    const { runId, importStatus, servants, servantImages, banners } = parsed;
+    const {
+      runId,
+      importStatus,
+      servants,
+      servantImages,
+      eventBannerImages,
+      banners,
+    } = parsed;
     const { globalSources, maintenance } = rawReport;
     const { bannerFamilyTiming, jpBanners } = parsed;
     stage = "cache";
@@ -258,7 +269,8 @@ export async function handleEventScheduleCron(
             bannerFamilyTiming.held.length > 0 ||
             jpBanners.held.length > 0 ||
             jpBanners.discoveryLimited ||
-            servantImages.status === "unavailable"
+            servantImages.status === "unavailable" ||
+            eventBannerImages?.status === "unavailable"
           ? "warning"
           : "success";
     const completion = {
@@ -275,6 +287,7 @@ export async function handleEventScheduleCron(
       jpBanners,
       servants,
       servantImages,
+      ...(eventBannerImages ? { eventBannerImages } : {}),
       banners,
     };
     const log =

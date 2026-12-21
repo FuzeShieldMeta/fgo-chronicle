@@ -66,6 +66,15 @@ function dependencies() {
       updated: 0,
       failed: 0,
     }),
+    syncEventBanners: vi.fn().mockResolvedValue({
+      status: "unavailable",
+      examined: 0,
+      pending: 0,
+      uploaded: 0,
+      reused: 0,
+      updated: 0,
+      failed: 0,
+    }),
     collectGlobalSources: vi.fn().mockResolvedValue({
       atlas: { status: "success", inserted: 0, examined: 0 },
       publisher: { status: "success", publicationFailures: 0 },

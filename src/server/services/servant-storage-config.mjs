@@ -1,8 +1,12 @@
-import { isServantThumbnailPath } from "../../shared/servant-assets-config.mjs";
+import {
+  isEventBannerPath,
+  isServantThumbnailPath,
+  servantThumbnailBucket,
+  servantThumbnailPublicPath,
+  supabaseStorageHostPattern,
+} from "../../shared/servant-assets-config.mjs";
 
-export const servantThumbnailBucket = "servant-thumbnails";
-export const servantThumbnailPublicPath =
-  `/storage/v1/object/public/${servantThumbnailBucket}`;
+export { servantThumbnailBucket, servantThumbnailPublicPath };
 
 /** @param {string | undefined} value */
 export function servantStorageOrigin(value) {
@@ -10,7 +14,7 @@ export function servantStorageOrigin(value) {
   const url = new URL(value);
   if (
     url.protocol !== "https:" ||
-    !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) ||
+    !supabaseStorageHostPattern.test(url.hostname) ||
     url.port ||
     url.username ||
     url.password ||
@@ -26,10 +30,27 @@ export function servantStorageOrigin(value) {
 /**
  * @param {string | undefined} projectUrl
  * @param {string | null | undefined} path
+ * @param {(path: string | null | undefined) => boolean} isValidPath
  */
-export function storedServantThumbnailUrl(projectUrl, path) {
+function storedPublicAssetUrl(projectUrl, path, isValidPath) {
   const origin = servantStorageOrigin(projectUrl);
-  return origin && isServantThumbnailPath(path)
+  return origin && isValidPath(path)
     ? `${origin}${servantThumbnailPublicPath}/${path}`
     : null;
+}
+
+/**
+ * @param {string | undefined} projectUrl
+ * @param {string | null | undefined} path
+ */
+export function storedServantThumbnailUrl(projectUrl, path) {
+  return storedPublicAssetUrl(projectUrl, path, isServantThumbnailPath);
+}
+
+/**
+ * @param {string | undefined} projectUrl
+ * @param {string | null | undefined} path
+ */
+export function storedEventBannerUrl(projectUrl, path) {
+  return storedPublicAssetUrl(projectUrl, path, isEventBannerPath);
 }
