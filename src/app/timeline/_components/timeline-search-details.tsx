@@ -661,14 +661,27 @@ function SaveTierMenu({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const menuItems = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitemradio"], [role="menuitem"]',
+    );
+    const preferred =
+      menuRef.current?.querySelector<HTMLButtonElement>(
+        '[aria-checked="true"]',
+      ) ?? menuItems?.[0];
+    preferred?.focus();
+
     function handleOutside(event: MouseEvent | KeyboardEvent) {
       if (event instanceof KeyboardEvent) {
         if (event.key === "Escape") {
+          event.preventDefault();
           event.stopPropagation();
           setOpen(false);
+          triggerRef.current?.focus();
         }
         return;
       }
@@ -677,12 +690,49 @@ function SaveTierMenu({
       }
     }
     document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleOutside);
+    document.addEventListener("keydown", handleOutside, true);
     return () => {
       document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleOutside);
+      document.removeEventListener("keydown", handleOutside, true);
     };
   }, [open]);
+
+  function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitemradio"], [role="menuitem"]',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    const currentIndex = items.indexOf(
+      document.activeElement as HTMLButtonElement,
+    );
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown") {
+      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+    } else if (event.key === "ArrowUp") {
+      nextIndex =
+        currentIndex < 0
+          ? items.length - 1
+          : (currentIndex - 1 + items.length) % items.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = items.length - 1;
+    } else if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    items[nextIndex]?.focus();
+  }
+
+  function chooseTier(next: WishlistTier | null) {
+    onSelectTier(next);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
 
   const label =
     tier === "MUST_PULL"
@@ -694,6 +744,7 @@ function SaveTierMenu({
   return (
     <div className="timeline-search-save-wrap" ref={wrapRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="timeline-search-save-button"
         data-tier={tier ?? "none"}
@@ -710,9 +761,11 @@ function SaveTierMenu({
       </button>
       {open ? (
         <div
+          ref={menuRef}
           className="timeline-search-save-popover"
           role="menu"
           aria-label={`Save priority for ${entryName}`}
+          onKeyDown={handleMenuKeyDown}
         >
           <button
             type="button"
@@ -720,10 +773,7 @@ function SaveTierMenu({
             aria-checked={tier === "MUST_PULL"}
             className="timeline-search-save-option"
             data-option="MUST_PULL"
-            onClick={() => {
-              onSelectTier("MUST_PULL");
-              setOpen(false);
-            }}
+            onClick={() => chooseTier("MUST_PULL")}
           >
             ★ Must-Pull
           </button>
@@ -733,10 +783,7 @@ function SaveTierMenu({
             aria-checked={tier === "MAYBE"}
             className="timeline-search-save-option"
             data-option="MAYBE"
-            onClick={() => {
-              onSelectTier("MAYBE");
-              setOpen(false);
-            }}
+            onClick={() => chooseTier("MAYBE")}
           >
             ◇ Maybe
           </button>
@@ -745,10 +792,7 @@ function SaveTierMenu({
               type="button"
               role="menuitem"
               className="timeline-search-save-option timeline-search-save-remove"
-              onClick={() => {
-                onSelectTier(null);
-                setOpen(false);
-              }}
+              onClick={() => chooseTier(null)}
             >
               Remove
             </button>
