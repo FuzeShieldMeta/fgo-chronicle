@@ -131,11 +131,14 @@ test("mobile portrait initial load scrolls past Starting balances to Today", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
-  const scrollLeft = await page.evaluate(() => {
-    const scroller = document.querySelector(".timeline-scroll");
-    return scroller ? scroller.scrollLeft : 0;
-  });
-  expect(scrollLeft).toBeGreaterThan(0);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector(".timeline-scroll");
+        return scroller ? scroller.scrollLeft : 0;
+      }),
+    )
+    .toBeGreaterThan(0);
 });
 
 test("detail sheet open/close restores scrollability and passes WCAG 2A/2AA axe smoke check", async ({
@@ -303,6 +306,7 @@ test("/timeline?error=TestError redirects cleanly to /?error=TestError", async (
     waitUntil: "domcontentloaded",
   });
 
+  await expect(page).toHaveURL(/\/\?error=TestError$/);
   const url = new URL(page.url());
   expect(url.pathname).toBe("/");
   expect(url.searchParams.get("error")).toBe("TestError");
