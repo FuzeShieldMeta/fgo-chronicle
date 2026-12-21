@@ -1504,6 +1504,9 @@ export const TimelineGrid = memo(function TimelineGrid({
       reg.dirty = true;
     }
     scheduleStickySync();
+  }, [ribbonLayouts, scheduleStickySync]);
+
+  useEffect(() => {
     const scroll = scrollRef.current;
     if (!scroll) return;
     const onPassiveScroll = () => {
@@ -1520,7 +1523,7 @@ export const TimelineGrid = memo(function TimelineGrid({
     return () => {
       scroll.removeEventListener("scroll", onPassiveScroll);
     };
-  }, [ribbonLayouts, scheduleStickySync, scrollRef]);
+  }, [scheduleStickySync, scrollRef]);
   const pan = useRef<{
     pointerId: number;
     x: number;
