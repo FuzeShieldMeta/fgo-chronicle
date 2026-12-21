@@ -74,6 +74,7 @@ export function TimelineDetailsLayer({
   const layerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const returnFocusIdRef = useRef(returnFocusId);
+  const focusRestoreTimerRef = useRef<number | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const isMobile = useMediaQuery(mobileDetailsQuery);
   const isModal = active && isMobile;
@@ -93,23 +94,39 @@ export function TimelineDetailsLayer({
   }, [selectionKey]);
 
   useEffect(() => {
+    return () => {
+      if (focusRestoreTimerRef.current !== null) {
+        window.clearTimeout(focusRestoreTimerRef.current);
+        focusRestoreTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isModal) return;
+
+    if (focusRestoreTimerRef.current !== null) {
+      window.clearTimeout(focusRestoreTimerRef.current);
+      focusRestoreTimerRef.current = null;
+    }
 
     const opener =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
     const page = document.querySelector<HTMLElement>(".timeline-page");
+    const previousInert = page?.inert ?? false;
     const previousOverflow = document.body.style.overflow;
 
     if (page) page.inert = true;
     document.body.style.overflow = "hidden";
 
     return () => {
-      if (page) page.inert = false;
+      if (page) page.inert = previousInert;
       document.body.style.overflow = previousOverflow;
       const focusId = returnFocusIdRef.current;
-      window.setTimeout(() => {
+      focusRestoreTimerRef.current = window.setTimeout(() => {
+        focusRestoreTimerRef.current = null;
         const target = focusId
           ? (document.getElementById(focusId) ??
             document.querySelector<HTMLElement>(".timeline-day"))
