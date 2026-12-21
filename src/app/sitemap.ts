@@ -4,7 +4,7 @@ import { servantForecasts } from "./servants/servant-forecast";
 import { siteUrl } from "~/app/_lib/site-url";
 import { servantPath } from "~/shared/servant-slug";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();

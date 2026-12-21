@@ -40,7 +40,7 @@ import {
   servantSlug,
 } from "~/shared/servant-slug";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 function bannerFocusHref(bannerId: string): string {
   const withoutPrefix = bannerId.startsWith("banner:")

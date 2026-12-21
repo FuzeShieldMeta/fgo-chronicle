@@ -18,7 +18,7 @@ import {
   type SchedulePortraits,
 } from "./_components/schedule-ledger-client";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 function activeScheduleYears(now = new Date()): number[] {
   const currentYear = now.getUTCFullYear();

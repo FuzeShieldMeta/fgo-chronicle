@@ -15,7 +15,7 @@ export function intervalWhere(from: Date, to: Date) {
 }
 
 export const publicTimelineCacheOptions = {
-  revalidate: 60 * 60,
+  revalidate: 60 * 60 * 24,
   tags: ["timeline-public-data"],
 };
 

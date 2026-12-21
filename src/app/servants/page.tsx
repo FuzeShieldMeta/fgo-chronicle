@@ -11,7 +11,7 @@ import {
 } from "~/server/services/servant-storage-config.mjs";
 import { servantForecasts } from "./servant-forecast";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 export const metadata = buildPageMetadata({
   title: "FGO NA Upcoming Servant Banners",
   description:
