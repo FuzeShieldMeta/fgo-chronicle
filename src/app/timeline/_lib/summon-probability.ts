@@ -36,6 +36,7 @@ export type InverseSummonProbabilityResult = {
 };
 
 const maximumDisplayedCopies = 6;
+const SUMMON_RESULTS_PER_MULTI = 11;
 
 export type SummonPlanCount = {
   multis: number;
@@ -54,7 +55,8 @@ export function summonResultsForPlan({ multis, singles }: SummonPlanCount) {
     );
   }
 
-  const summonResults = multis * 11 + singles + Math.floor(singles / 10);
+  const summonResults =
+    multis * SUMMON_RESULTS_PER_MULTI + singles + Math.floor(singles / 10);
   if (!Number.isSafeInteger(summonResults)) {
     throw new RangeError("The summon result count is too large.");
   }
@@ -112,20 +114,32 @@ function stateIndex(copyCount: number, missCount: number, missStates: number) {
   return copyCount * missStates + missCount;
 }
 
-function initialState(input: SummonProbabilityInput) {
+function initialState(
+  input: SummonProbabilityInput,
+  maxCopies = maximumDisplayedCopies,
+) {
   const missStates = input.guaranteedAfter ?? 1;
-  const state = new Float64Array((maximumDisplayedCopies + 1) * missStates);
+  const state = new Float64Array((maxCopies + 1) * missStates);
   state[
-    stateIndex(input.startingCopies, input.startingGuaranteedCount, missStates)
+    stateIndex(
+      Math.min(maxCopies, input.startingCopies),
+      input.startingGuaranteedCount,
+      missStates,
+    )
   ] = 1;
   return state;
 }
 
-function advanceState(current: Float64Array, input: SummonProbabilityInput) {
+function advanceStateInto(
+  current: Float64Array,
+  next: Float64Array,
+  input: SummonProbabilityInput,
+  maxCopies = maximumDisplayedCopies,
+) {
   const missStates = input.guaranteedAfter ?? 1;
-  const next = new Float64Array(current.length);
+  next.fill(0);
 
-  for (let copyCount = 0; copyCount <= maximumDisplayedCopies; copyCount += 1) {
+  for (let copyCount = 0; copyCount <= maxCopies; copyCount += 1) {
     for (let missCount = 0; missCount < missStates; missCount += 1) {
       const probability = current[stateIndex(copyCount, missCount, missStates)];
       if (!probability) continue;
@@ -134,7 +148,7 @@ function advanceState(current: Float64Array, input: SummonProbabilityInput) {
         input.guaranteedAfter !== null &&
         missCount === input.guaranteedAfter - 1;
       const successRate = isGuaranteed ? 1 : input.rate;
-      const successCopies = Math.min(maximumDisplayedCopies, copyCount + 1);
+      const successCopies = Math.min(maxCopies, copyCount + 1);
       next[stateIndex(successCopies, 0, missStates)]! +=
         probability * successRate;
 
@@ -146,8 +160,20 @@ function advanceState(current: Float64Array, input: SummonProbabilityInput) {
       }
     }
   }
+}
 
-  return next;
+function targetProbabilityFromState(
+  current: Float64Array,
+  targetCopies: number,
+  guaranteedAfter: number | null,
+) {
+  const missStates = guaranteedAfter ?? 1;
+  let total = 0;
+  const base = targetCopies * missStates;
+  for (let missCount = 0; missCount < missStates; missCount += 1) {
+    total += current[base + missCount] ?? 0;
+  }
+  return total;
 }
 
 function resultFromState(
@@ -181,9 +207,13 @@ export function calculateSummonProbabilities(
   validateInput(input);
 
   let current = initialState(input);
+  let next = new Float64Array(current.length);
 
   for (let summon = 0; summon < input.summonResults; summon += 1) {
-    current = advanceState(current, input);
+    advanceStateInto(current, next, input);
+    const swap = current;
+    current = next;
+    next = swap;
   }
 
   return resultFromState(current, input.guaranteedAfter);
@@ -232,10 +262,13 @@ export function findMinimumSummonPlan(
     );
   }
 
-  let current = initialState(baseInput);
-  const probabilityKey = `NP${input.target}` as const;
-  let previousProbability = resultFromState(current, input.guaranteedAfter)
-    .atLeast[probabilityKey];
+  let current = initialState(baseInput, input.target);
+  let next = new Float64Array(current.length);
+  let previousProbability = targetProbabilityFromState(
+    current,
+    input.target,
+    input.guaranteedAfter,
+  );
 
   if (previousProbability >= input.desiredProbability) {
     return {
@@ -260,12 +293,17 @@ export function findMinimumSummonPlan(
       paidSummons + multis + Math.floor((startingBonusCount + singles) / 10);
     const additionalResults = summonResults - previousResults;
     for (let step = 0; step < additionalResults; step += 1) {
-      current = advanceState(current, baseInput);
+      advanceStateInto(current, next, baseInput, input.target);
+      const swap = current;
+      current = next;
+      next = swap;
     }
     previousResults = summonResults;
-    const probability = resultFromState(current, input.guaranteedAfter).atLeast[
-      probabilityKey
-    ];
+    const probability = targetProbabilityFromState(
+      current,
+      input.target,
+      input.guaranteedAfter,
+    );
     if (probability >= input.desiredProbability) {
       return {
         paidSummons,
