@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../../generated/prisma";
+import { safeSyncFailure } from "../../../scripts/lib/event-schedule-monitoring.mjs";
 import {
   servantAssets,
   isWebpServantThumbnailPath,
@@ -13,7 +14,7 @@ import {
 
 type Database = Pick<PrismaClient, "servant">;
 export type ServantImageReport = {
-  status: "success" | "failed" | "unavailable";
+  status: "success" | "failed" | "unavailable" | "skipped";
   examined: number;
   pending: number;
   uploaded: number;
@@ -28,6 +29,8 @@ export async function syncServantImages(
   dependencies: {
     store?: ServantImageStore | null;
     download?: typeof downloadServantFace;
+    deadlineAt?: number;
+    maxUploads?: number;
   } = {},
 ): Promise<ServantImageReport> {
   const store =
@@ -74,11 +77,28 @@ export async function syncServantImages(
   }
   report.pending = faces.size;
   if (dryRun) return report;
-  const jobs = [...faces];
+  const allJobs = [...faces];
+  const jobs =
+    dependencies.maxUploads !== undefined
+      ? allJobs.slice(0, Math.max(0, dependencies.maxUploads))
+      : allJobs;
+  if (
+    jobs.length === 0 ||
+    (dependencies.deadlineAt !== undefined &&
+      Date.now() >= dependencies.deadlineAt)
+  ) {
+    return report;
+  }
   if (jobs.some(([face]) => !savedFaces.has(face))) {
     try {
       await store.prepare?.();
-    } catch {
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "servant_image_storage_prepare_failed",
+          error: safeSyncFailure(error),
+        }),
+      );
       report.status = "failed";
       report.failed = jobs.length;
       return report;
@@ -90,6 +110,12 @@ export async function syncServantImages(
       { length: Math.min(servantAssets.concurrency, jobs.length) },
       async () => {
         while (next < jobs.length) {
+          if (
+            dependencies.deadlineAt !== undefined &&
+            Date.now() >= dependencies.deadlineAt
+          ) {
+            break;
+          }
           const [faceId, group] = jobs[next++]!;
           try {
             let path = savedFaces.get(faceId);
@@ -116,8 +142,13 @@ export async function syncServantImages(
               });
               report.updated += result.count;
             }
-          } catch {
-            // Raw Storage/DB errors may contain credentials or connection details.
+          } catch (error) {
+            console.warn(
+              JSON.stringify({
+                event: "servant_image_sync_item_failed",
+                error: safeSyncFailure(error),
+              }),
+            );
             report.failed++;
           }
         }

@@ -689,4 +689,41 @@ describe("event schedule cron", () => {
     log.mockRestore();
     warn.mockRestore();
   });
+
+  it("skips optional tail stages and cache warming when the soft deadline is reached while still invalidating cache", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const invalidateCache = vi.fn().mockResolvedValue(undefined);
+    const warmCache = vi.fn().mockResolvedValue(undefined);
+    const syncImages = vi.fn();
+    const syncEventBanners = vi.fn();
+    const initializeJpBanners = vi.fn();
+
+    const response = await handleEventScheduleCron(request(), {
+      secret: "test-cron-secret-value",
+      database: {} as PrismaClient,
+      runSync: vi.fn().mockResolvedValue(emptyReport()),
+      syncImages,
+      syncEventBanners,
+      initializeJpBanners,
+      invalidateCache,
+      warmCache,
+      softDeadlineMs: -1,
+    });
+
+    expect(response.status).toBe(200);
+    expect(syncImages).not.toHaveBeenCalled();
+    expect(syncEventBanners).not.toHaveBeenCalled();
+    expect(initializeJpBanners).not.toHaveBeenCalled();
+    expect(invalidateCache).toHaveBeenCalledOnce();
+    expect(warmCache).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      status: "warning",
+      cacheWarmed: false,
+      servantImages: { status: "skipped" },
+      eventBannerImages: { status: "skipped" },
+      jpBanners: { status: "skipped" },
+    });
+    warn.mockRestore();
+  });
 });

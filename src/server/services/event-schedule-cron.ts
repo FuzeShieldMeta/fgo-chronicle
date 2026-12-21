@@ -19,21 +19,26 @@ import {
   summariseEventSchedule,
 } from "../../../scripts/lib/event-schedule-monitoring.mjs";
 
+const CRON_SOFT_DEADLINE_MS = 260_000;
+const CRON_MAX_IMAGE_UPLOADS_PER_RUN = 25;
+
 const stageCount = z.number().int().nonnegative().safe();
 const imageSyncReportSchema = z.object({
-  status: z.enum(["success", "failed", "unavailable"]),
+  status: z.enum(["success", "failed", "unavailable", "skipped"]),
   examined: stageCount,
   pending: stageCount,
   uploaded: stageCount,
   reused: stageCount,
   updated: stageCount,
   failed: stageCount,
+  notFound: stageCount.optional(),
+  cleared: stageCount.optional(),
 });
 const syncReportSchema = z.object({
   runId: z.string().uuid(),
   importStatus: z.enum(["succeeded", "partial_failure"]),
   jpBanners: z.object({
-    status: z.enum(["success", "failed"]),
+    status: z.enum(["success", "failed", "skipped"]),
     examined: stageCount,
     eligible: stageCount,
     registered: stageCount,
@@ -93,7 +98,7 @@ const syncReportSchema = z.object({
       .optional(),
   }),
   banners: z.object({
-    status: z.enum(["success", "failed"]),
+    status: z.enum(["success", "failed", "skipped"]),
     source: z.literal("announcements"),
     wouldChange: stageCount,
     created: stageCount,
@@ -160,6 +165,8 @@ type CronDependencies = Pick<
   invalidateCache?: () => void | Promise<void>;
   warmCache?: (asOf: Date) => Promise<void>;
   secret?: string;
+  softDeadlineMs?: number;
+  maxImageUploads?: number;
 };
 
 function invalidateTimelineCache() {
@@ -197,6 +204,10 @@ export async function handleEventScheduleCron(
   }
 
   const started = performance.now();
+  const deadlineAt =
+    Date.now() + (dependencies.softDeadlineMs ?? CRON_SOFT_DEADLINE_MS);
+  const maxImageUploads =
+    dependencies.maxImageUploads ?? CRON_MAX_IMAGE_UPLOADS_PER_RUN;
   const startedAt = (dependencies.now ?? (() => new Date()))().toISOString();
   const durationMs = () => Math.round(performance.now() - started);
   console.info(
@@ -214,6 +225,8 @@ export async function handleEventScheduleCron(
         warSourceFile: null,
         masterMissionSourceFile: null,
         outputPath: null,
+        deadlineAt,
+        maxImageUploads,
       },
       authority,
       {
@@ -245,7 +258,18 @@ export async function handleEventScheduleCron(
     let cacheWarmed = true;
     try {
       await (dependencies.invalidateCache ?? invalidateTimelineCache)();
-      await (dependencies.warmCache ?? warmTimelineCache)(asOf);
+      if (Date.now() >= deadlineAt) {
+        cacheWarmed = false;
+        console.warn(
+          JSON.stringify({
+            event: "event_schedule_cache_warm_skipped_deadline",
+            startedAt,
+            durationMs: durationMs(),
+          }),
+        );
+      } else {
+        await (dependencies.warmCache ?? warmTimelineCache)(asOf);
+      }
     } catch (error) {
       cacheWarmed = false;
       console.warn(
@@ -269,8 +293,11 @@ export async function handleEventScheduleCron(
             bannerFamilyTiming.held.length > 0 ||
             jpBanners.held.length > 0 ||
             jpBanners.discoveryLimited ||
+            jpBanners.status === "skipped" ||
             servantImages.status === "unavailable" ||
-            eventBannerImages?.status === "unavailable"
+            servantImages.status === "skipped" ||
+            eventBannerImages?.status === "unavailable" ||
+            eventBannerImages?.status === "skipped"
           ? "warning"
           : "success";
     const completion = {
