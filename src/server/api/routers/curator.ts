@@ -1,5 +1,19 @@
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
+
+function invalidateTimelineCache(
+  warningMessage: string,
+  shouldInvalidate = true,
+) {
+  if (!shouldInvalidate) return true;
+  try {
+    revalidateTag("timeline-public-data");
+    return true;
+  } catch {
+    console.warn(warningMessage);
+    return false;
+  }
+}
 import { TRPCError } from "@trpc/server";
 
 import { createTRPCRouter, curatorProcedure } from "~/server/api/trpc";
@@ -105,15 +119,11 @@ export const curatorRouter = createTRPCRouter({
         ctx.session.user.id,
         input,
       );
-      try {
-        if (result.changed) revalidateTag("timeline-public-data");
-        return { ...result, cacheInvalidated: true };
-      } catch {
-        console.warn(
-          "Banner visibility was saved, but the timeline cache could not refresh.",
-        );
-        return { ...result, cacheInvalidated: false };
-      }
+      const cacheInvalidated = invalidateTimelineCache(
+        "Banner visibility was saved, but the timeline cache could not refresh.",
+        result.changed,
+      );
+      return { ...result, cacheInvalidated };
     }),
   collectAnnouncements: curatorProcedure
     .input(collectAnnouncementsSchema)
@@ -123,15 +133,10 @@ export const curatorRouter = createTRPCRouter({
         ctx.session.user.id,
         input,
       );
-      if (result.published) {
-        try {
-          revalidateTag("timeline-public-data");
-        } catch {
-          console.warn(
-            "Official dates were saved, but the timeline cache could not refresh.",
-          );
-        }
-      }
+      invalidateTimelineCache(
+        "Official dates were saved, but the timeline cache could not refresh.",
+        Boolean(result.published),
+      );
       return result;
     }),
   publishGlobalEvent: curatorProcedure
@@ -142,15 +147,11 @@ export const curatorRouter = createTRPCRouter({
         ctx.session.user.id,
         input,
       );
-      try {
-        if (result.changed) revalidateTag("timeline-public-data");
-        return { ...result, cacheInvalidated: true };
-      } catch {
-        console.warn(
-          "Global values were published, but the timeline cache could not refresh.",
-        );
-        return { ...result, cacheInvalidated: false };
-      }
+      const cacheInvalidated = invalidateTimelineCache(
+        "Global values were published, but the timeline cache could not refresh.",
+        result.changed,
+      );
+      return { ...result, cacheInvalidated };
     }),
   previewGlobalEvent: curatorProcedure
     .input(globalEventPreviewSchema)
@@ -216,15 +217,10 @@ export const curatorRouter = createTRPCRouter({
         ctx.session.user.id,
         input,
       );
-      try {
-        revalidateTag("timeline-public-data");
-        return { ...result, cacheInvalidated: true };
-      } catch {
-        console.warn(
-          "A family name was saved, but the timeline cache could not refresh.",
-        );
-        return { ...result, cacheInvalidated: false };
-      }
+      const cacheInvalidated = invalidateTimelineCache(
+        "A family name was saved, but the timeline cache could not refresh.",
+      );
+      return { ...result, cacheInvalidated };
     }),
   events: curatorProcedure
     .input(curatorQueueSchema)
@@ -304,14 +300,9 @@ export const curatorRouter = createTRPCRouter({
     .input(curationChangeSchema)
     .mutation(async ({ ctx, input }) => {
       const result = await saveCuration(ctx.db, ctx.session.user.id, input);
-      try {
-        revalidateTag("timeline-public-data");
-        return { ...result, cacheInvalidated: true };
-      } catch {
-        console.warn(
-          "A curator change was saved, but the timeline cache could not be invalidated.",
-        );
-        return { ...result, cacheInvalidated: false };
-      }
+      const cacheInvalidated = invalidateTimelineCache(
+        "A curator change was saved, but the timeline cache could not be invalidated.",
+      );
+      return { ...result, cacheInvalidated };
     }),
 });

@@ -124,7 +124,7 @@ export async function encodeServantThumbnailWebp(bytes: Buffer) {
         withoutEnlargement: true,
       },
     )
-    .webp({ quality: servantAssets.webpQuality, effort: 6 })
+    .webp({ quality: servantAssets.webpQuality, effort: 4 })
     .toBuffer();
 }
 
@@ -174,7 +174,7 @@ export async function encodeEventBannerWebp(bytes: Buffer) {
       fit: "inside",
       withoutEnlargement: true,
     })
-    .webp({ quality: eventBannerAssets.webpQuality, effort: 6 })
+    .webp({ quality: eventBannerAssets.webpQuality, effort: 4 })
     .toBuffer();
 }
 
