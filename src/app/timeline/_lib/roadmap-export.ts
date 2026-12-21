@@ -6,13 +6,18 @@ import {
   truncateCanvasText as truncateText,
 } from "./canvas-export-utils";
 import { formatCalendarDay } from "./schedule-date";
-import { summonPityThreshold } from "./summon-cost";
+import { forecastPullBudget, summonPityThreshold } from "./summon-cost";
 import type { WishlistItem } from "./wishlist";
 
 export type ResourceSnapshot = {
   quartz: number;
   tickets: number;
   fragments: number;
+};
+
+export type RoadmapWishlistItem = WishlistItem & {
+  isPaid?: boolean;
+  paidSqCost?: number | null;
 };
 
 export type RoadmapExportItem = {
@@ -34,6 +39,8 @@ export type RoadmapExportItem = {
   before?: ResourceSnapshot;
   after?: ResourceSnapshot;
   shortfallQuartz?: number;
+  shortfallTickets?: number;
+  shortfallFragments?: number;
   earliestAffordableDay?: string | null;
   reserveWarning?: { reservePulls: number; remainingPulls: number };
   status: "Pity ready" | "Shortfall" | "Odds";
@@ -42,7 +49,7 @@ export type RoadmapExportItem = {
 export type RoadmapExportPayload = {
   theme: "dark" | "light";
   items: readonly RoadmapExportItem[];
-  wishlist: readonly WishlistItem[];
+  wishlist: readonly RoadmapWishlistItem[];
   beforeFirst: ResourceSnapshot;
   beforeFirstDay?: string;
   expenses: ResourceSnapshot;
@@ -51,6 +58,7 @@ export type RoadmapExportPayload = {
   totalPlannedSingles: number;
   afterFinal: ResourceSnapshot;
   afterFinalDay?: string;
+  referenceDay?: string;
   generatedAtLabel?: string;
 };
 
@@ -64,15 +72,23 @@ type ThemePalette = {
   divider: string;
   primaryText: string;
   secondaryText: string;
+  servantNavy: string;
   summonRail: string;
   summonGold: string;
+  sqColor: string;
+  fragmentColor: string;
+  ticketColor: string;
   positive: string;
   positiveFill: string;
+  savingDot: string;
   reserveWarning: string;
+  reserveFill: string;
   shortfall: string;
   shortfallFill: string;
   neutralTagBg: string;
   neutralTagText: string;
+  maybeTagBg: string;
+  maybeTagText: string;
   goldTagBg: string;
   goldTagText: string;
   blueTagBg: string;
@@ -90,15 +106,23 @@ export const darkPalette: ThemePalette = {
   divider: "#2a3f5f",
   primaryText: "#f1f5f9",
   secondaryText: "#94a3b8",
+  servantNavy: "#93c5fd",
   summonRail: "#60a5fa",
   summonGold: "#d4a94e",
+  sqColor: "#38bdf8",
+  fragmentColor: "#c084fc",
+  ticketColor: "#fbbf24",
   positive: "#34d399",
   positiveFill: "rgba(52, 211, 153, 0.14)",
+  savingDot: "#34d399",
   reserveWarning: "#fbbf24",
+  reserveFill: "rgba(251, 191, 36, 0.14)",
   shortfall: "#f87171",
   shortfallFill: "rgba(248, 113, 113, 0.15)",
   neutralTagBg: "#203250",
   neutralTagText: "#cbd5e1",
+  maybeTagBg: "rgba(147, 197, 253, 0.14)",
+  maybeTagText: "#93c5fd",
   goldTagBg: "rgba(212, 169, 78, 0.16)",
   goldTagText: "#f3d284",
   blueTagBg: "#0e2538",
@@ -113,18 +137,26 @@ export const lightPalette: ThemePalette = {
   surfaceL1: "#ffffff",
   borderL1: "#cbd5e1",
   surfaceL2: "#f8fafd",
-  divider: "#cbd5e1",
+  divider: "#e2e8f0",
   primaryText: "#0f172a",
   secondaryText: "#475569",
+  servantNavy: "#1d3b66",
   summonRail: "#1d3b66",
   summonGold: "#c49334",
-  positive: "#166534",
-  positiveFill: "rgba(22, 101, 52, 0.12)",
+  sqColor: "#0369a1",
+  fragmentColor: "#7e22ce",
+  ticketColor: "#b45309",
+  positive: "#065f46",
+  positiveFill: "rgba(22, 163, 74, 0.12)",
+  savingDot: "#16a34a",
   reserveWarning: "#b45309",
+  reserveFill: "rgba(180, 83, 9, 0.12)",
   shortfall: "#b91c1c",
   shortfallFill: "rgba(185, 28, 28, 0.1)",
   neutralTagBg: "#e2e8f0",
   neutralTagText: "#334155",
+  maybeTagBg: "rgba(29, 59, 102, 0.1)",
+  maybeTagText: "#1d3b66",
   goldTagBg: "rgba(212, 169, 78, 0.16)",
   goldTagText: "#92400e",
   blueTagBg: "#f0f9ff",
@@ -168,6 +200,43 @@ function drawRoundedRect(
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+function drawPill(
+  ctx: CanvasRenderingContext2D,
+  {
+    x,
+    centerY,
+    width,
+    height,
+    text,
+    font,
+    bg,
+    fg,
+    radius = 4,
+    opticalShiftY = -0.5,
+  }: {
+    x: number;
+    centerY: number;
+    width: number;
+    height: number;
+    text: string;
+    font: string;
+    bg: string;
+    fg: string;
+    radius?: number;
+    opticalShiftY?: number;
+  },
+) {
+  const y = Math.round(centerY - height / 2 + opticalShiftY);
+  drawRoundedRect(ctx, x, y, width, height, radius);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.fillText(text, x + width / 2, y + height / 2 - opticalShiftY);
+  ctx.textAlign = "left";
 }
 
 function drawStar(
@@ -239,101 +308,24 @@ function drawTrackedText(
   }
 }
 
-function wrapLines(
+function drawHaloedDot(
   ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines: number,
-): string[] {
-  const words = text.trim().split(/\s+/);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else if (!current) {
-      lines.push(truncateText(ctx, word, maxWidth));
-      if (lines.length === maxLines) return lines;
-    } else {
-      lines.push(current);
-      current = word;
-      if (lines.length === maxLines - 1) break;
-    }
-  }
-  if (current && lines.length < maxLines) {
-    const consumedCount = lines.join(" ").split(/\s+/).filter(Boolean).length;
-    const remainingWords = words.slice(consumedCount);
-    const tail = remainingWords.length > 0 ? remainingWords.join(" ") : current;
-    lines.push(truncateText(ctx, tail, maxWidth));
-  }
-  return lines.slice(0, maxLines);
-}
-
-function fmt(n: number) {
-  return n.toLocaleString("en-NZ");
-}
-
-function formatPullVolume(multis: number, singles: number) {
-  const parts: string[] = [];
-  if (multis > 0) {
-    parts.push(`${fmt(multis)} ${multis === 1 ? "multi" : "multis"}`);
-  }
-  if (singles > 0) {
-    parts.push(`${fmt(singles)} ${singles === 1 ? "single" : "singles"}`);
-  }
-  return parts.length > 0 ? parts.join(" + ") : "0 pulls";
-}
-
-function formatMonthDay(day: string) {
-  const [y, m, d] = day.split("-").map(Number);
-  if (!y || !m || !d) return day;
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(date);
-}
-
-function formatYear(day: string) {
-  const [y] = day.split("-");
-  return y ?? "";
-}
-
-function formatMonthYear(day: string) {
-  const [y, m] = day.split("-").map(Number);
-  if (!y || !m) return day;
-  const date = new Date(Date.UTC(y, m - 1, 1));
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
-}
-
-function formatPlanSpan(items: readonly RoadmapExportItem[]) {
-  if (items.length === 0) return "";
-  const first = formatMonthYear(items[0]!.day);
-  const last = formatMonthYear(items[items.length - 1]!.day);
-  return first === last ? first : `${first} – ${last}`;
-}
-
-function calendarDayDiff(fromDay: string, toDay: string) {
-  const [fy, fm, fd] = fromDay.split("-").map(Number);
-  const [ty, tm, td] = toDay.split("-").map(Number);
-  if (!fy || !fm || !fd || !ty || !tm || !td) return 0;
-  const start = Date.UTC(fy, fm - 1, fd);
-  const end = Date.UTC(ty, tm - 1, td);
-  return Math.max(0, Math.round((end - start) / 86_400_000));
-}
-
-function localDateFilename() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `fgo-chronicle-pull-plan-${y}-${m}-${d}.png`;
+  cx: number,
+  cy: number,
+  radius: number,
+  fillColor: string,
+  haloColor: string,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2);
+  ctx.fillStyle = haloColor;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawSurface(
@@ -351,6 +343,85 @@ function drawSurface(
   ctx.strokeStyle = palette.borderL1;
   ctx.lineWidth = 1;
   ctx.stroke();
+}
+
+function fmt(n: number) {
+  return n.toLocaleString("en-NZ");
+}
+
+function plural(n: number, singular: string, pluralForm = `${singular}s`) {
+  return n === 1 ? singular : pluralForm;
+}
+
+function formatCompactPullSummary(
+  totalPulls: number,
+  multis: number,
+  singles: number,
+) {
+  const breakdown =
+    multis > 0 && singles > 0
+      ? `${fmt(multis)}m+${fmt(singles)}s`
+      : multis > 0
+        ? `${fmt(multis)}m`
+        : singles > 0
+          ? `${fmt(singles)}s`
+          : "";
+  const base = `${fmt(totalPulls)} ${plural(totalPulls, "pull")}`;
+  return breakdown ? `${base} (${breakdown})` : base;
+}
+
+function formatPullVolumeUpper(multis: number, singles: number) {
+  const parts: string[] = [];
+  if (multis > 0) parts.push(`${fmt(multis)}M`);
+  if (singles > 0) parts.push(`${fmt(singles)}S`);
+  return parts.length > 0 ? parts.join("+") : "0 PULLS";
+}
+
+function formatUtcDate(day: string, options: Intl.DateTimeFormatOptions) {
+  const [y, m, d] = day.split("-").map(Number);
+  if (!y || !m) return day;
+  const date = new Date(Date.UTC(y, m - 1, d && d > 0 ? d : 1));
+  return new Intl.DateTimeFormat("en-US", {
+    ...options,
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function formatPlanSpan(items: readonly RoadmapExportItem[]) {
+  if (items.length === 0) return "";
+  const opts: Intl.DateTimeFormatOptions = { month: "short", year: "numeric" };
+  const first = formatUtcDate(items[0]!.day, opts);
+  const last = formatUtcDate(items[items.length - 1]!.day, opts);
+  return first === last ? first : `${first} - ${last}`;
+}
+
+function signedCalendarDayDiff(fromDay: string, toDay: string): number | null {
+  const [fy, fm, fd] = fromDay.split("-").map(Number);
+  const [ty, tm, td] = toDay.split("-").map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return null;
+  const start = Date.UTC(fy, fm - 1, fd);
+  const end = Date.UTC(ty, tm - 1, td);
+  return Math.round((end - start) / 86_400_000);
+}
+
+function formatRelativeCountdown(
+  day: string,
+  referenceDay?: string,
+): string | null {
+  if (!referenceDay) return null;
+  const delta = signedCalendarDayDiff(referenceDay, day);
+  if (delta === null) return null;
+  if (delta < 0) return "Ended";
+  if (delta === 0) return "Today";
+  return `In ${fmt(delta)}d`;
+}
+
+function localDateFilename() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `fgo-chronicle-pull-plan-${y}-${m}-${d}.png`;
 }
 
 function drawInlineCurrencyRow(
@@ -410,59 +481,122 @@ function drawInlineCurrencyRow(
   ctx.restore();
 }
 
-function buildConnectorText(
+function buildConnectorInfo(
   prev: RoadmapExportItem,
   next: RoadmapExportItem,
-): { text: string; muted: boolean } {
-  const days = calendarDayDiff(prev.day, next.day);
-  const parts: string[] = [];
-  if (days > 0) {
-    parts.push(`+${fmt(days)} ${days === 1 ? "day" : "days"} saving`);
+): { primary: string; tail: string; muted: boolean } {
+  const days = Math.max(0, signedCalendarDayDiff(prev.day, next.day) ?? 0);
+  if (days === 0) {
+    return { primary: "Same day", tail: "", muted: true };
   }
+
+  let earnedPulls = 0;
+  const resourceParts: string[] = [];
   if (prev.after && next.before) {
-    const netSq = next.before.quartz - prev.after.quartz;
-    const netTickets = next.before.tickets - prev.after.tickets;
-    const netFragments = next.before.fragments - prev.after.fragments;
-    if (netSq > 0) parts.push(`+${fmt(netSq)} SQ`);
-    if (netTickets > 0) {
-      parts.push(
-        `+${fmt(netTickets)} ${netTickets === 1 ? "Ticket" : "Tickets"}`,
-      );
+    const netSq = Math.max(0, next.before.quartz - prev.after.quartz);
+    const netFragments = Math.max(
+      0,
+      next.before.fragments - prev.after.fragments,
+    );
+    const netTickets = Math.max(0, next.before.tickets - prev.after.tickets);
+
+    if (prev.status === "Shortfall") {
+      earnedPulls = forecastPullBudget(netSq, netTickets, netFragments).total;
+    } else {
+      const prevAfterPulls = forecastPullBudget(
+        prev.after.quartz,
+        prev.after.tickets,
+        prev.after.fragments,
+      ).total;
+      const nextBeforePulls = forecastPullBudget(
+        next.before.quartz,
+        next.before.tickets,
+        next.before.fragments,
+      ).total;
+      earnedPulls = Math.max(0, nextBeforePulls - prevAfterPulls);
     }
+
+    if (netSq > 0) resourceParts.push(`+${fmt(netSq)} SQ`);
     if (netFragments > 0) {
-      parts.push(
-        `+${fmt(netFragments)} ${netFragments === 1 ? "Fragment" : "Fragments"}`,
+      resourceParts.push(
+        `+${fmt(netFragments)} ${plural(netFragments, "fragment")}`,
       );
     }
+    if (netTickets > 0) {
+      resourceParts.push(`+${fmt(netTickets)} ${plural(netTickets, "ticket")}`);
+    }
   }
-  if (parts.length === 0) {
-    return { text: "Same day", muted: true };
-  }
-  return { text: parts.join(" · "), muted: false };
+
+  const primary =
+    earnedPulls > 0
+      ? `+${fmt(days)}d · +${fmt(earnedPulls)} ${plural(earnedPulls, "pull")}`
+      : `+${fmt(days)}d`;
+  const tail = resourceParts.length > 0 ? `(${resourceParts.join(" · ")})` : "";
+  return { primary, tail, muted: false };
 }
 
-function buildWarningStrip(item: RoadmapExportItem): {
+function resolveShortfallAmount(
+  afterValue: number | undefined,
+  explicitValue: number | undefined,
+) {
+  return afterValue !== undefined && afterValue < 0
+    ? Math.abs(afterValue)
+    : (explicitValue ?? 0);
+}
+
+function buildShortfallLabel(item: RoadmapExportItem): string {
+  const sqShort = resolveShortfallAmount(
+    item.after?.quartz,
+    item.shortfallQuartz,
+  );
+  const fragShort = resolveShortfallAmount(
+    item.after?.fragments,
+    item.shortfallFragments,
+  );
+  const ticketShort = resolveShortfallAmount(
+    item.after?.tickets,
+    item.shortfallTickets,
+  );
+
+  const parts: string[] = [];
+  if (sqShort > 0) parts.push(`-${fmt(sqShort)} SQ`);
+  if (fragShort > 0) {
+    parts.push(`-${fmt(fragShort)} ${plural(fragShort, "fragment")}`);
+  }
+  if (ticketShort > 0) {
+    parts.push(`-${fmt(ticketShort)} ${plural(ticketShort, "ticket")}`);
+  }
+  return parts.length > 0 ? `Shortfall (${parts.join(", ")})` : "Shortfall";
+}
+
+function buildInlineCallout(item: RoadmapExportItem): {
   kind: "shortfall" | "reserve";
-  text: string;
+  pillText: string;
+  suffixText: string;
 } | null {
   if (item.status === "Shortfall") {
-    const base =
-      item.shortfallQuartz && item.shortfallQuartz > 0
-        ? `Short by ${fmt(item.shortfallQuartz)} SQ`
-        : "Shortfall on planned spend";
-    const earliest = item.earliestAffordableDay
-      ? ` · Earliest affordable: ${formatCalendarDay(item.earliestAffordableDay)}`
-      : "";
-    return { kind: "shortfall", text: `${base}${earliest}` };
+    return {
+      kind: "shortfall",
+      pillText: buildShortfallLabel(item),
+      suffixText: item.earliestAffordableDay
+        ? `Affordable ${formatCalendarDay(item.earliestAffordableDay)}`
+        : "",
+    };
   }
   if (item.reserveWarning) {
     const { reservePulls, remainingPulls } = item.reserveWarning;
     return {
       kind: "reserve",
-      text: `Below ${fmt(reservePulls)}-pull reserve (${fmt(remainingPulls)} ${remainingPulls === 1 ? "pull" : "pulls"} left)`,
+      pillText: `Below ${fmt(reservePulls)}-pull reserve`,
+      suffixText: `${fmt(remainingPulls)} ${plural(remainingPulls, "pull")} left`,
     };
   }
   return null;
+}
+
+function wishlistPaidLabel(item: RoadmapWishlistItem): string {
+  if (!item.isPaid) return "";
+  return item.paidSqCost ? `${item.paidSqCost} Paid SQ` : "Paid SQ";
 }
 
 export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
@@ -478,6 +612,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     totalPlannedSingles,
     afterFinal,
     afterFinalDay,
+    referenceDay,
     generatedAtLabel,
   } = payload;
 
@@ -485,25 +620,26 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   assertCanvasReadbackUnblocked();
   const fontFamily = await resolveExportFontFamily();
 
-  // 1.1 Canvas Dimensions & Outer Structure
   const width = 920;
   const padX = 24;
   const padY = 20;
-  const innerW = width - padX * 2; // 872px
+  const innerW = width - padX * 2;
   const headerHeight = 56;
   const summaryHeight = 64;
   const footerHeight = 40;
 
-  // 3.2 Swiss Grid Column Geometry (96px  72px  1fr  224px, gap: 14px)
   const gridGap = 14;
   const colDateW = 96;
   const colPortraitW = 72;
-  const colLedgerW = 224;
+  const colLedgerW = 228;
   const colSummaryW =
-    innerW - colDateW - colPortraitW - colLedgerW - gridGap * 3; // 438px
+    innerW - colDateW - colPortraitW - colLedgerW - gridGap * 3;
+  const contentDividerW = innerW - colDateW - gridGap;
 
   const colDateX = padX;
-  const railBorderX = colDateX + colDateW - 2; // 2px right border of Date Rail
+  // Half-pixel centre keeps the 3px spine bar on integer CSS coordinates while bisecting dots dead-centre.
+  const spineCenterX = colDateX + colDateW - 1.5;
+  const spineLeftX = spineCenterX - 1.5;
   const colPortraitX = colDateX + colDateW + gridGap;
   const colSummaryX = colPortraitX + colPortraitW + gridGap;
   const colLedgerX = colSummaryX + colSummaryW + gridGap;
@@ -521,30 +657,52 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       ),
     ]);
 
-  // Measure wrapped banner and wishlist titles upfront so height auto-fits strictly
+  const resources = [
+    {
+      key: "quartz" as const,
+      label: "SQ",
+      icon: sqIcon,
+      color: palette.sqColor,
+    },
+    {
+      key: "fragments" as const,
+      label: "Fragments",
+      icon: fragmentIcon,
+      color: palette.fragmentColor,
+    },
+    {
+      key: "tickets" as const,
+      label: "Tickets",
+      icon: ticketIcon,
+      color: palette.ticketColor,
+    },
+  ];
+
   const measureCanvas = document.createElement("canvas");
   const measureCtx = measureCanvas.getContext("2d");
 
-  const bannerLinesByItem = items.map((item) => {
-    if (!measureCtx) return [item.bannerName];
-    measureCtx.font = `400 13px ${fontFamily}`;
-    return wrapLines(measureCtx, item.bannerName, colSummaryW, 2);
+  const dayCounts = new Map<string, number>();
+  for (const item of items) {
+    dayCounts.set(item.day, (dayCounts.get(item.day) ?? 0) + 1);
+  }
+  const daySeen = new Map<string, number>();
+  const sameDayMeta = items.map((item) => {
+    const totalForDay = dayCounts.get(item.day) ?? 1;
+    const seq = (daySeen.get(item.day) ?? 0) + 1;
+    daySeen.set(item.day, seq);
+    return {
+      indexLabel: totalForDay > 1 ? `#${seq}` : null,
+      isRepeatedDate: seq > 1,
+    };
   });
 
-  const warningsByItem = items.map((item) => buildWarningStrip(item));
+  const calloutsByItem = items.map((item) => buildInlineCallout(item));
+  const rowContentHeights = calloutsByItem.map((callout) =>
+    callout ? 84 : 64,
+  );
+  const rowHeights = rowContentHeights.map((contentH) => contentH + 24);
 
-  const rowHeights = items.map((_, idx) => {
-    const lineCount = bannerLinesByItem[idx]?.length ?? 1;
-    const warning = warningsByItem[idx];
-    // Col 3 content: Line 1 (20) + gap (3) + Line 2 (lineCount * 17) + gap (5) + Line 3 (20) + optional warning (6 + 24)
-    const summaryContentH =
-      20 + 3 + lineCount * 17 + 5 + 20 + (warning ? 30 : 0);
-    // Minimum content height matches 66px ledger / 64px portrait
-    const contentH = Math.max(66, summaryContentH);
-    return contentH + 28; // 14px top + 14px bottom padding
-  });
-
-  const connectorHeight = 34;
+  const connectorHeight = 28;
   const sessionsHeaderHeight = 24;
   const sessionsBlockHeight =
     items.length > 0
@@ -553,57 +711,52 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         Math.max(0, items.length - 1) * connectorHeight
       : 0;
 
-  // Wishlist layout measurement
   const wishlistCols = wishlist.length >= 2 ? 2 : 1;
   const wishlistGap = 12;
   const wishlistHalfW = (innerW - wishlistGap) / 2;
+  const wishlistRowHeight = 52;
   const wishlistRows =
     wishlist.length > 0 ? Math.ceil(wishlist.length / wishlistCols) : 0;
 
-  const wishlistCardWidthForIndex = (idx: number) => {
-    if (wishlistCols === 1) return innerW;
-    // Span the final odd card full-width so the bottom-right corner stays balanced.
-    if (wishlist.length % 2 === 1 && idx === wishlist.length - 1) {
-      return innerW;
+  const wishlistCardWidthForIndex = (idx: number) =>
+    wishlistCols === 1 ||
+    (wishlist.length % 2 === 1 && idx === wishlist.length - 1)
+      ? innerW
+      : wishlistHalfW;
+
+  const wishlistModels = wishlist.map((item, idx) => {
+    const isMustPull = item.tier === "MUST_PULL";
+    const tagLabel = isMustPull ? "Must-Pull" : "Maybe";
+    const paidLabel = wishlistPaidLabel(item);
+    const day = item.startsAtIso.slice(0, 10);
+    const rel = formatRelativeCountdown(day, referenceDay);
+    const dateStr = rel
+      ? `${formatCalendarDay(day)} · ${rel}`
+      : formatCalendarDay(day);
+
+    let title = item.name;
+    if (measureCtx) {
+      const cardW = wishlistCardWidthForIndex(idx);
+      measureCtx.font = `600 11px ${fontFamily}`;
+      const tagW = Math.ceil(measureCtx.measureText(tagLabel).width + 26);
+      const paidW = paidLabel
+        ? Math.ceil(measureCtx.measureText(paidLabel).width + 14) + 8
+        : 0;
+      const titleMaxW = Math.max(100, cardW - 24 - tagW - paidW - 10);
+      measureCtx.font = `500 13px ${fontFamily}`;
+      title = truncateText(measureCtx, item.name, titleMaxW);
     }
-    return wishlistHalfW;
-  };
 
-  const wishlistLinesByItem = wishlist.map((item, idx) => {
-    if (!measureCtx) return [item.name];
-    const cardW = wishlistCardWidthForIndex(idx);
-    measureCtx.font = `600 11px ${fontFamily}`;
-    const tagLabel = item.tier === "MUST_PULL" ? "Must-Pull" : "Maybe";
-    const tagW = Math.ceil(measureCtx.measureText(tagLabel).width + 26);
-    measureCtx.font = `400 12px ${fontFamily}`;
-    const dateW = Math.ceil(
-      measureCtx.measureText(formatCalendarDay(item.startsAtIso.slice(0, 10)))
-        .width,
-    );
-    const titleMaxW = Math.max(80, cardW - 24 - tagW - dateW - 20);
-    measureCtx.font = `500 13px ${fontFamily}`;
-    return wrapLines(measureCtx, item.name, titleMaxW, 2);
+    return { isMustPull, tagLabel, paidLabel, title, dateStr };
   });
-
-  const wishlistRowHeights: number[] = [];
-  for (let r = 0; r < wishlistRows; r += 1) {
-    const leftLines = wishlistLinesByItem[r * wishlistCols]?.length ?? 1;
-    const rightLines =
-      wishlistCols === 2
-        ? (wishlistLinesByItem[r * wishlistCols + 1]?.length ?? 1)
-        : 1;
-    const maxLines = Math.max(leftLines, rightLines);
-    wishlistRowHeights.push(maxLines > 1 ? 56 : 44);
-  }
 
   const wishlistBlockHeight =
     wishlistRows > 0
       ? 24 +
-        wishlistRowHeights.reduce((sum, h) => sum + h, 0) +
+        wishlistRows * wishlistRowHeight +
         Math.max(0, wishlistRows - 1) * wishlistGap
       : 0;
 
-  // Strictly auto-fit height (no artificial min-height)
   const height =
     headerHeight +
     padY +
@@ -624,13 +777,15 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   }
   ctx.scale(dpr, dpr);
 
-  // Canvas background
+  const drawContentDivider = (y: number) => {
+    ctx.fillStyle = palette.divider;
+    ctx.fillRect(colPortraitX, y, contentDividerW, 1);
+  };
+
   ctx.fillStyle = palette.canvasBg;
   ctx.fillRect(0, 0, width, height);
 
-  // ============================================================================
-  // 1.2 Top App Bar (Height: 56px, border-radius: 0px)
-  // ============================================================================
+  // Top app bar
   ctx.fillStyle = palette.appBarNavy;
   ctx.fillRect(0, 0, width, headerHeight);
   ctx.fillStyle = palette.appBarGold;
@@ -638,9 +793,14 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
   const appBarMidY = (headerHeight - 2) / 2;
   const logoSize = 32;
-  const logoY = Math.round(appBarMidY - logoSize / 2);
   if (logoImg) {
-    ctx.drawImage(logoImg, padX, logoY, logoSize, logoSize);
+    ctx.drawImage(
+      logoImg,
+      padX,
+      Math.round(appBarMidY - logoSize / 2),
+      logoSize,
+      logoSize,
+    );
   }
 
   ctx.save();
@@ -648,7 +808,6 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   ctx.fillStyle = "#ffffff";
   ctx.font = `700 20px ${fontFamily}`;
   ctx.fillText("FGO Chronicle", padX + logoSize + 10, appBarMidY);
-
   ctx.fillStyle = "#cbd5e1";
   ctx.font = `400 13px ${fontFamily}`;
   ctx.textAlign = "right";
@@ -661,9 +820,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   );
   ctx.restore();
 
-  // ============================================================================
-  // 2. Single-Baseline Forecast Summary Strip
-  // ============================================================================
+  // Forecast summary strip
   let cursorY = headerHeight + padY;
   drawSurface(ctx, palette, padX, cursorY, innerW, summaryHeight, 4);
 
@@ -675,136 +832,80 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
   const summaryEyebrowY = cursorY + 20;
   const summaryValuesY = cursorY + 44;
   const colTextMaxW = summaryColW - 32;
-
-  // Column 1: BEFORE FIRST BANNER · {FirstBannerDate}
-  const c1x = padX + 16;
-  const c1Eyebrow = beforeFirstDay
-    ? `BEFORE FIRST BANNER · ${formatCalendarDay(beforeFirstDay).toUpperCase()}`
-    : "STARTING BALANCE";
-  ctx.save();
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = palette.secondaryText;
-  ctx.font = `600 11px ${fontFamily}`;
-  ctx.fillText(truncateText(ctx, c1Eyebrow, colTextMaxW), c1x, summaryEyebrowY);
-  ctx.restore();
-
-  ctx.font = `600 14px ${fontFamily}`;
-  drawInlineCurrencyRow(
-    ctx,
-    c1x,
-    summaryValuesY,
-    colTextMaxW,
-    [
-      {
-        icon: sqIcon,
-        text: fmt(beforeFirst.quartz),
-        color: palette.primaryText,
-      },
-      {
-        icon: ticketIcon,
-        text: fmt(beforeFirst.tickets),
-        color: palette.primaryText,
-      },
-      {
-        icon: fragmentIcon,
-        text: fmt(beforeFirst.fragments),
-        color: palette.primaryText,
-      },
-    ],
-    fontFamily,
-  );
-
-  // Column 2: TOTAL SPEND · {TotalPulls}
-  const c2x = Math.round(padX + summaryColW) + 16;
   const computedTotalPulls =
     totalPlannedPulls ?? items.reduce((sum, item) => sum + item.totalPulls, 0);
   const spendSummaryText =
     computedTotalPulls > 0
-      ? `${fmt(computedTotalPulls)} ${computedTotalPulls === 1 ? "PULL" : "PULLS"}`
-      : formatPullVolume(totalPlannedMultis, totalPlannedSingles).toUpperCase();
-  const c2Eyebrow = `TOTAL SPEND · ${spendSummaryText}`;
-  ctx.save();
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = palette.secondaryText;
-  ctx.font = `600 11px ${fontFamily}`;
-  ctx.fillText(truncateText(ctx, c2Eyebrow, colTextMaxW), c2x, summaryEyebrowY);
-  ctx.restore();
+      ? `${fmt(computedTotalPulls)} ${plural(computedTotalPulls, "PULL", "PULLS")}`
+      : formatPullVolumeUpper(totalPlannedMultis, totalPlannedSingles);
 
-  ctx.font = `600 14px ${fontFamily}`;
-  drawInlineCurrencyRow(
-    ctx,
-    c2x,
-    summaryValuesY,
-    colTextMaxW,
-    [
-      {
-        icon: sqIcon,
-        text: expenses.quartz > 0 ? `-${fmt(expenses.quartz)}` : "0",
-        color: expenses.quartz > 0 ? palette.shortfall : palette.secondaryText,
-      },
-      {
-        icon: ticketIcon,
-        text: expenses.tickets > 0 ? `-${fmt(expenses.tickets)}` : "0",
-        color: expenses.tickets > 0 ? palette.shortfall : palette.secondaryText,
-      },
-      {
-        icon: fragmentIcon,
-        text: expenses.fragments > 0 ? `-${fmt(expenses.fragments)}` : "0",
-        color:
-          expenses.fragments > 0 ? palette.shortfall : palette.secondaryText,
-      },
-    ],
-    fontFamily,
-  );
+  const summaryColumns = [
+    {
+      eyebrow: beforeFirstDay
+        ? `START · ${formatCalendarDay(beforeFirstDay).toUpperCase()}`
+        : "STARTING BALANCE",
+      entries: resources.map((r) => ({
+        icon: r.icon,
+        text: fmt(beforeFirst[r.key]),
+        color: r.color,
+      })),
+    },
+    {
+      eyebrow: `TOTAL SPEND · ${spendSummaryText}`,
+      entries: resources.map((r) => {
+        const val = expenses[r.key];
+        return {
+          icon: r.icon,
+          text: val > 0 ? `-${fmt(val)}` : "0",
+          color: val > 0 ? r.color : palette.secondaryText,
+        };
+      }),
+    },
+    {
+      eyebrow: afterFinalDay
+        ? `AFTER FINAL · ${formatCalendarDay(afterFinalDay).toUpperCase()}`
+        : "PROJECTED BALANCE",
+      entries: resources.map((r) => {
+        const val = afterFinal[r.key];
+        return {
+          icon: r.icon,
+          text: fmt(val),
+          color: val < 0 ? palette.shortfall : r.color,
+        };
+      }),
+    },
+  ];
 
-  // Column 3: AFTER FINAL BANNER · {FinalBannerDate}
-  const c3x = Math.round(padX + summaryColW * 2) + 16;
-  const c3Eyebrow = afterFinalDay
-    ? `AFTER FINAL BANNER · ${formatCalendarDay(afterFinalDay).toUpperCase()}`
-    : "PROJECTED BALANCE";
-  ctx.save();
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = palette.secondaryText;
-  ctx.font = `600 11px ${fontFamily}`;
-  ctx.fillText(truncateText(ctx, c3Eyebrow, colTextMaxW), c3x, summaryEyebrowY);
-  ctx.restore();
+  summaryColumns.forEach((col, colIdx) => {
+    const x = Math.round(padX + summaryColW * colIdx) + 16;
+    ctx.save();
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = palette.secondaryText;
+    ctx.font = `600 11px ${fontFamily}`;
+    ctx.fillText(
+      truncateText(ctx, col.eyebrow, colTextMaxW),
+      x,
+      summaryEyebrowY,
+    );
+    ctx.restore();
 
-  ctx.font = `600 14px ${fontFamily}`;
-  drawInlineCurrencyRow(
-    ctx,
-    c3x,
-    summaryValuesY,
-    colTextMaxW,
-    [
-      {
-        icon: sqIcon,
-        text: fmt(afterFinal.quartz),
-        color: afterFinal.quartz < 0 ? palette.shortfall : palette.primaryText,
-      },
-      {
-        icon: ticketIcon,
-        text: fmt(afterFinal.tickets),
-        color: afterFinal.tickets < 0 ? palette.shortfall : palette.primaryText,
-      },
-      {
-        icon: fragmentIcon,
-        text: fmt(afterFinal.fragments),
-        color:
-          afterFinal.fragments < 0 ? palette.shortfall : palette.primaryText,
-      },
-    ],
-    fontFamily,
-  );
+    ctx.font = `600 14px ${fontFamily}`;
+    drawInlineCurrencyRow(
+      ctx,
+      x,
+      summaryValuesY,
+      colTextMaxW,
+      col.entries,
+      fontFamily,
+    );
+  });
 
   cursorY += summaryHeight;
 
-  // ============================================================================
-  // 3. Swiss Grid + Chronological Spine (Planned Summons)
-  // ============================================================================
+  // Planned summons spine list
   if (items.length > 0) {
     cursorY += padY;
 
-    // 3.1 Section Header Row
     ctx.save();
     ctx.textBaseline = "middle";
     ctx.fillStyle = palette.secondaryText;
@@ -824,68 +925,104 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
     }
     ctx.restore();
     cursorY += sessionsHeaderHeight;
-
-    // Top hairline rule above first banner row
-    ctx.fillStyle = palette.divider;
-    ctx.fillRect(padX, cursorY, innerW, 1);
+    drawContentDivider(cursorY);
 
     items.forEach((item, index) => {
       const rowY = cursorY;
       const rowH = rowHeights[index]!;
-      const rowMidY = rowY + rowH / 2;
-      const isShortfall = item.status === "Shortfall";
+      const contentH = rowContentHeights[index]!;
+      const contentTopY = rowY + 12;
+      const callout = calloutsByItem[index];
+      const portraitSize = 64;
+      const portraitY = contentTopY + Math.round((contentH - portraitSize) / 2);
+      const portraitCenterY = portraitY + portraitSize / 2;
+      const line1Y = callout ? contentTopY + 10 : portraitCenterY - 20;
+      const line2Y = callout ? contentTopY + 29 : portraitCenterY;
+      const line3Y = callout ? contentTopY + 49 : portraitCenterY + 20;
+      const line4Y = contentTopY + 72;
+      const spineColor =
+        item.status === "Shortfall"
+          ? palette.shortfall
+          : item.reserveWarning
+            ? palette.reserveWarning
+            : palette.summonRail;
+      const dayMeta = sameDayMeta[index]!;
 
-      // Column 1 — Date Rail (96px, 2px solid right border, padding-right: 12px)
-      ctx.fillStyle = isShortfall ? palette.shortfall : palette.summonRail;
-      ctx.fillRect(railBorderX, rowY, 2, rowH);
+      const spineTopY = index === 0 ? line1Y : rowY;
+      const spineBottomY =
+        index === items.length - 1 ? rowY + rowH - 12 : rowY + rowH;
+      if (spineBottomY > spineTopY) {
+        ctx.fillStyle = spineColor;
+        ctx.fillRect(spineLeftX, spineTopY, 3, spineBottomY - spineTopY);
+      }
+      drawHaloedDot(ctx, spineCenterX, line1Y, 4, spineColor, palette.canvasBg);
 
       ctx.save();
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      const dateTextX = railBorderX - 12;
-      ctx.fillStyle = palette.primaryText;
-      ctx.font = `700 14px ${fontFamily}`;
-      ctx.fillText(formatMonthDay(item.day), dateTextX, rowMidY - 8);
+      const dateTextX = spineCenterX - 13;
+      if (dayMeta.isRepeatedDate) {
+        ctx.globalAlpha = 0.45;
+      }
+      ctx.fillStyle = dayMeta.isRepeatedDate
+        ? palette.secondaryText
+        : palette.primaryText;
+      ctx.font = `700 13.5px ${fontFamily}`;
+      ctx.fillText(
+        formatUtcDate(item.day, { month: "short", day: "numeric" }),
+        dateTextX,
+        line1Y,
+      );
       ctx.fillStyle = palette.secondaryText;
-      ctx.font = `500 12px ${fontFamily}`;
-      ctx.fillText(formatYear(item.day), dateTextX, rowMidY + 10);
+      ctx.font = `500 11.5px ${fontFamily}`;
+      ctx.fillText(item.day.slice(0, 4), dateTextX, line1Y + 16);
+      const relCountdown = dayMeta.isRepeatedDate
+        ? null
+        : formatRelativeCountdown(item.day, referenceDay);
+      if (relCountdown) {
+        ctx.font = `500 10.5px ${fontFamily}`;
+        ctx.fillText(relCountdown, dateTextX, line1Y + 31);
+      }
       ctx.restore();
 
-      // Column 2 — Servant Portrait (72px column, 64x64 portrait, 4px radius, 1px subtle border)
-      const portraitSize = 64;
       const portraitX =
         colPortraitX + Math.round((colPortraitW - portraitSize) / 2);
-      const portraitY = Math.round(rowMidY - portraitSize / 2);
-
-      drawRoundedRect(ctx, portraitX, portraitY, portraitSize, portraitSize, 4);
-      ctx.fillStyle = palette.surfaceL2;
-      ctx.fill();
-      ctx.strokeStyle = palette.borderL1;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
       const portrait = portraits[index];
       if (portrait) {
         ctx.save();
         drawRoundedRect(
           ctx,
-          portraitX + 1,
-          portraitY + 1,
-          portraitSize - 2,
-          portraitSize - 2,
-          1,
+          portraitX,
+          portraitY,
+          portraitSize,
+          portraitSize,
+          6,
         );
         ctx.clip();
         drawCoverImage(
           ctx,
           portrait,
-          portraitX + 1,
-          portraitY + 1,
-          portraitSize - 2,
-          portraitSize - 2,
+          portraitX,
+          portraitY,
+          portraitSize,
+          portraitSize,
         );
         ctx.restore();
       } else {
+        drawRoundedRect(
+          ctx,
+          portraitX,
+          portraitY,
+          portraitSize,
+          portraitSize,
+          6,
+        );
+        ctx.fillStyle = palette.surfaceL2;
+        ctx.fill();
+        ctx.strokeStyle = palette.borderL1;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
         ctx.save();
         ctx.fillStyle = palette.secondaryText;
         ctx.font = `700 22px ${fontFamily}`;
@@ -899,16 +1036,14 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
         ctx.restore();
       }
 
-      // Column 3 — Servant, Banner & Pull Summary (1fr)
-      const lines = bannerLinesByItem[index] ?? [item.bannerName];
-      const warning = warningsByItem[index];
-      const blockH = 20 + 3 + lines.length * 17 + 5 + 20 + (warning ? 30 : 0);
-      let textY = Math.round(rowMidY - blockH / 2);
-
-      // Line 1: Servant Name (16px, 700) + Rarity Badge + Class (13px, 400)
       ctx.save();
       ctx.textBaseline = "middle";
-      const line1Y = textY + 10;
+      const indexText = dayMeta.indexLabel ?? "";
+      let indexW = 0;
+      if (indexText) {
+        ctx.font = `600 12px ${fontFamily}`;
+        indexW = ctx.measureText(indexText).width + 6;
+      }
       const rarityBadgeText = item.targetRarity ? `★${item.targetRarity}` : "";
       let rarityBadgeW = 0;
       if (rarityBadgeText) {
@@ -918,222 +1053,212 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
       const classText = item.servantClass ?? "";
       let classW = 0;
       if (classText) {
-        ctx.font = `400 13px ${fontFamily}`;
+        ctx.font = `400 12.5px ${fontFamily}`;
         classW = ctx.measureText(classText).width + 6;
       }
       const trailingMetaW =
+        indexW +
         (rarityBadgeW > 0 ? rarityBadgeW + 8 : 0) +
         (classW > 0 ? classW + (rarityBadgeW > 0 ? 0 : 2) : 0);
-      ctx.font = `700 16px ${fontFamily}`;
-      const nameMaxW = Math.max(120, colSummaryW - trailingMetaW);
-      const renderedName = truncateText(ctx, item.targetName, nameMaxW);
-      ctx.fillStyle = palette.primaryText;
+
+      ctx.font = `700 15.5px ${fontFamily}`;
+      const renderedName = truncateText(
+        ctx,
+        item.targetName,
+        Math.max(110, colSummaryW - trailingMetaW),
+      );
+      ctx.fillStyle = palette.servantNavy;
       ctx.fillText(renderedName, colSummaryX, line1Y);
 
-      let metaX = colSummaryX + ctx.measureText(renderedName).width + 8;
+      let metaX = colSummaryX + ctx.measureText(renderedName).width + 6;
+      if (indexText) {
+        ctx.fillStyle = palette.secondaryText;
+        ctx.font = `600 12px ${fontFamily}`;
+        ctx.fillText(indexText, metaX, line1Y);
+        metaX += indexW;
+      }
+
       if (rarityBadgeText) {
-        const badgeH = 18;
-        const badgeY = Math.round(line1Y - badgeH / 2);
-        drawRoundedRect(ctx, metaX, badgeY, rarityBadgeW, badgeH, 4);
+        metaX += 2;
         const tagColours = rarityTagColours(item.targetRarity, palette);
-        ctx.fillStyle = tagColours.bg;
-        ctx.fill();
-        ctx.fillStyle = tagColours.fg;
-        ctx.font = `700 11px ${fontFamily}`;
-        ctx.textAlign = "center";
-        ctx.fillText(rarityBadgeText, metaX + rarityBadgeW / 2, line1Y);
-        ctx.textAlign = "left";
+        drawPill(ctx, {
+          x: metaX,
+          centerY: line1Y,
+          width: rarityBadgeW,
+          height: 17,
+          text: rarityBadgeText,
+          font: `700 11px ${fontFamily}`,
+          bg: tagColours.bg,
+          fg: tagColours.fg,
+        });
         metaX += rarityBadgeW + 6;
       }
 
       if (classText) {
         ctx.fillStyle = palette.secondaryText;
-        ctx.font = `400 13px ${fontFamily}`;
-        ctx.fillText(classText, metaX, line1Y + 1);
+        ctx.font = `400 12.5px ${fontFamily}`;
+        ctx.fillText(classText, metaX, line1Y + 0.5);
       }
 
-      // Line 2: Campaign Title (13px, 400, secondary text, max 2 lines)
-      textY += 23;
       ctx.fillStyle = palette.secondaryText;
-      ctx.font = `400 13px ${fontFamily}`;
-      lines.forEach((line) => {
-        ctx.fillText(line, colSummaryX, textY + 8);
-        textY += 17;
-      });
+      ctx.font = `400 12.5px ${fontFamily}`;
+      ctx.fillText(
+        truncateText(ctx, item.bannerName, colSummaryW),
+        colSummaryX,
+        line2Y,
+      );
 
-      // Line 3: Pull Volume (13px, 600) + Inline Odds/Status Tag (2px radius)
-      textY += 5;
-      const line3Y = textY + 10;
-      const rarityLabel =
-        item.targetRarity === 4 ? "SR" : item.targetRarity === 3 ? "R" : "SSR";
       const pityCount = Math.floor(item.totalPulls / summonPityThreshold);
-      const oddsOrPityLabel =
-        item.np1OddsPercent >= 100 && pityCount >= 2
+      const isPity = item.status === "Pity ready" || item.np1OddsPercent >= 100;
+      const oddsPillText =
+        isPity && pityCount >= 2
           ? `Pity ×${pityCount}`
-          : item.np1OddsPercent >= 100
-            ? "Pity ready"
-            : `~${item.np1OddsPercent}% NP${item.targetNextNp ?? 1} ${rarityLabel}`;
-      const tagText =
-        item.status === "Pity ready"
-          ? pityCount >= 2
-            ? `Pity ×${pityCount}`
-            : "Pity ready"
-          : item.status === "Shortfall"
-            ? "Shortfall"
-            : oddsOrPityLabel;
-      ctx.font = `600 11.5px ${fontFamily}`;
-      const tagW = Math.ceil(ctx.measureText(tagText).width + 14);
-      const tagH = 20;
+          : isPity
+            ? "100% NP1 (Pity)"
+            : `~${item.np1OddsPercent}% NP${item.targetNextNp ?? 1}`;
+
+      const pillFont = `600 11.5px ${fontFamily}`;
+      ctx.font = pillFont;
+      const oddsPillW = Math.ceil(ctx.measureText(oddsPillText).width + 14);
+      const pillH = 18;
 
       ctx.fillStyle = palette.primaryText;
       ctx.font = `600 13px ${fontFamily}`;
-      const pullCountPrefix = `${fmt(item.totalPulls)} ${item.totalPulls === 1 ? "pull" : "pulls"} · `;
-      const baseVolume = `${pullCountPrefix}${formatPullVolume(item.multis, item.singles)}`;
-      const rawVolumeText =
-        item.status === "Shortfall"
-          ? `${baseVolume} · ${oddsOrPityLabel}`
-          : baseVolume;
       const volumeText = truncateText(
         ctx,
-        rawVolumeText,
-        Math.max(60, colSummaryW - tagW - 8),
+        formatCompactPullSummary(item.totalPulls, item.multis, item.singles),
+        Math.max(60, colSummaryW - oddsPillW - 8),
       );
       ctx.fillText(volumeText, colSummaryX, line3Y);
-      const volumeW = ctx.measureText(volumeText).width;
 
-      ctx.font = `600 11.5px ${fontFamily}`;
-      const tagX = Math.min(
-        colSummaryX + colSummaryW - tagW,
-        colSummaryX + volumeW + 8,
+      const oddsPillX = Math.min(
+        colSummaryX + colSummaryW - oddsPillW,
+        colSummaryX + ctx.measureText(volumeText).width + 8,
       );
-      const tagY = Math.round(line3Y - tagH / 2);
+      const highlightPity = isPity && item.status !== "Shortfall";
+      drawPill(ctx, {
+        x: oddsPillX,
+        centerY: line3Y,
+        width: oddsPillW,
+        height: pillH,
+        text: oddsPillText,
+        font: pillFont,
+        bg: highlightPity ? palette.positiveFill : palette.neutralTagBg,
+        fg: highlightPity ? palette.positive : palette.neutralTagText,
+      });
 
-      drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 4);
-      if (item.status === "Pity ready") {
-        ctx.fillStyle = palette.positiveFill;
-        ctx.fill();
-        ctx.fillStyle = palette.positive;
-      } else if (item.status === "Shortfall") {
-        ctx.fillStyle = palette.shortfallFill;
-        ctx.fill();
-        ctx.fillStyle = palette.shortfall;
-      } else {
-        ctx.fillStyle = palette.neutralTagBg;
-        ctx.fill();
-        ctx.fillStyle = palette.neutralTagText;
+      if (callout) {
+        const isShortfallCallout = callout.kind === "shortfall";
+        ctx.font = pillFont;
+        const maxPillW = callout.suffixText
+          ? Math.min(colSummaryW * 0.62, colSummaryW)
+          : colSummaryW;
+        const renderedPillText = truncateText(
+          ctx,
+          callout.pillText,
+          Math.max(60, maxPillW - 14),
+        );
+        const calloutPillW = Math.ceil(
+          ctx.measureText(renderedPillText).width + 14,
+        );
+        drawPill(ctx, {
+          x: colSummaryX,
+          centerY: line4Y,
+          width: calloutPillW,
+          height: pillH,
+          text: renderedPillText,
+          font: pillFont,
+          bg: isShortfallCallout ? palette.shortfallFill : palette.reserveFill,
+          fg: isShortfallCallout ? palette.shortfall : palette.reserveWarning,
+        });
+
+        if (callout.suffixText) {
+          const suffixX = colSummaryX + calloutPillW + 8;
+          const availSuffixW = colSummaryX + colSummaryW - suffixX;
+          if (availSuffixW > 30) {
+            ctx.fillStyle = palette.secondaryText;
+            ctx.font = `500 11.5px ${fontFamily}`;
+            ctx.fillText(
+              truncateText(ctx, `· ${callout.suffixText}`, availSuffixW),
+              suffixX,
+              line4Y,
+            );
+          }
+        }
       }
-      ctx.textAlign = "center";
-      ctx.fillText(tagText, tagX + tagW / 2, line3Y);
       ctx.restore();
 
-      // Line 4: Conditional Warning Strip
-      if (warning) {
-        const warnY = textY + 26;
-        const warnH = 24;
-        const warnColor =
-          warning.kind === "shortfall"
-            ? palette.shortfall
-            : palette.reserveWarning;
-        drawRoundedRect(ctx, colSummaryX, warnY, colSummaryW, warnH, 4);
-        ctx.fillStyle = palette.surfaceL2;
-        ctx.fill();
-        ctx.strokeStyle = warnColor;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        ctx.save();
-        ctx.textBaseline = "middle";
-        ctx.font = `500 12px ${fontFamily}`;
-        ctx.fillStyle = warnColor;
-        ctx.fillText(
-          truncateText(ctx, warning.text, colSummaryW - 20),
-          colSummaryX + 10,
-          warnY + warnH / 2,
-        );
-        ctx.restore();
-      }
-
-      // Column 4 — Right Currency Ledger (224px, 1px left border, padding-left: 14px)
       ctx.fillStyle = palette.divider;
       ctx.fillRect(colLedgerX, rowY + 12, 1, rowH - 24);
 
       const ledgerInnerX = colLedgerX + 14;
       const ledgerRightX = colLedgerX + colLedgerW;
-      const ledgerStartY = Math.round(rowMidY - 33); // 3 * 22px = 66px
-
-      const ledgerRows = [
-        {
-          icon: sqIcon,
-          label: "SQ",
-          before: item.before?.quartz,
-          after: item.after?.quartz,
-          spent: item.quartzSpent,
-        },
-        {
-          icon: ticketIcon,
-          label: "Tickets",
-          before: item.before?.tickets,
-          after: item.after?.tickets,
-          spent: item.ticketsSpent,
-        },
-        {
-          icon: fragmentIcon,
-          label: "Fragments",
-          before: item.before?.fragments,
-          after: item.after?.fragments,
-          spent: item.fragmentsConverted,
-        },
+      const ledgerRowYs = [
+        portraitCenterY - 20,
+        portraitCenterY,
+        portraitCenterY + 20,
       ];
+      const spentByKey: Record<keyof ResourceSnapshot, number> = {
+        quartz: item.quartzSpent,
+        fragments: item.fragmentsConverted,
+        tickets: item.ticketsSpent,
+      };
 
       ctx.save();
       ctx.textBaseline = "middle";
-      ledgerRows.forEach((lr, rowIdx) => {
-        const cy = ledgerStartY + rowIdx * 22 + 11;
+      resources.forEach((res, rowIdx) => {
+        const cy = ledgerRowYs[rowIdx]!;
+        const before = item.before?.[res.key];
+        const after = item.after?.[res.key];
         const delta =
-          lr.before !== undefined && lr.after !== undefined
-            ? lr.after - lr.before
-            : -lr.spent;
+          before !== undefined && after !== undefined
+            ? after - before
+            : -spentByKey[res.key];
         const isChanged = delta !== 0;
-        const rowShortfall = lr.after !== undefined && lr.after < 0;
+        const rowShortfall = after !== undefined && after < 0;
 
-        if (lr.icon) {
-          ctx.drawImage(lr.icon, ledgerInnerX, Math.round(cy - 7), 14, 14);
+        if (res.icon) {
+          ctx.drawImage(res.icon, ledgerInnerX, Math.round(cy - 7), 14, 14);
         }
 
         ctx.font = `500 11.5px ${fontFamily}`;
-        ctx.fillStyle = isChanged ? palette.primaryText : palette.secondaryText;
-        ctx.fillText(lr.label, ledgerInnerX + 19, cy);
+        ctx.fillStyle = res.color;
+        ctx.fillText(res.label, ledgerInnerX + 18, cy);
         const labelRightX =
-          ledgerInnerX + 19 + ctx.measureText(lr.label).width + 6;
+          ledgerInnerX + 18 + ctx.measureText(res.label).width + 6;
         const maxValuesW = Math.max(40, ledgerRightX - labelRightX);
 
         const hasFragmentCredit =
-          rowIdx === 2 &&
+          res.key === "fragments" &&
           Boolean(item.quartzFromFragments && item.quartzFromFragments > 0) &&
           delta < 0;
         const deltaStr = isChanged
           ? hasFragmentCredit
-            ? `(-${fmt(Math.abs(delta))}, +${fmt(item.quartzFromFragments!)} SQ)`
+            ? `(-${fmt(Math.abs(delta))} / +${fmt(item.quartzFromFragments!)} SQ)`
             : delta < 0
               ? `(-${fmt(Math.abs(delta))})`
               : `(+${fmt(delta)})`
           : "";
-        const hasRange = lr.before !== undefined && lr.after !== undefined;
-        const afterStr = hasRange ? fmt(lr.after!) : "";
-        const beforeStr = hasRange ? fmt(lr.before!) : "";
+        const hasRange = before !== undefined && after !== undefined;
+        const afterStr = hasRange
+          ? rowShortfall
+            ? `! ${fmt(after)}`
+            : fmt(after)
+          : "";
+        const beforeStr = hasRange ? fmt(before) : "";
         const arrowW = 10;
         const arrowGap = 4;
 
         let valFontSize = 11.5;
-        let deltaFontSize = 11;
+        let deltaFontSize = 10.5;
         const measureValuesWidth = (vSize: number, dSize: number) => {
           let total = 0;
           if (isChanged) {
             ctx.font = `600 ${dSize}px ${fontFamily}`;
-            total += ctx.measureText(deltaStr).width + (hasRange ? 6 : 0);
+            total += ctx.measureText(deltaStr).width + (hasRange ? 5 : 0);
           }
           if (hasRange) {
-            ctx.font = `${isChanged ? "600" : "400"} ${vSize}px ${fontFamily}`;
+            ctx.font = `${isChanged || rowShortfall ? "700" : "400"} ${vSize}px ${fontFamily}`;
             total += ctx.measureText(afterStr).width + arrowW + arrowGap * 2;
             ctx.font = `400 ${vSize}px ${fontFamily}`;
             total += ctx.measureText(beforeStr).width;
@@ -1149,51 +1274,48 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           deltaFontSize = 8.5;
         }
 
-        // Build right-aligned flow + optional (-delta)
         let rightCursor = ledgerRightX;
 
         if (isChanged) {
           ctx.font = `600 ${deltaFontSize}px ${fontFamily}`;
           if (hasFragmentCredit) {
-            const closePart = ")";
-            const creditPart = `+${fmt(item.quartzFromFragments!)} SQ`;
-            const sepPart = ", ";
-            const spendPart = `(-${fmt(Math.abs(delta))}`;
-            const closeW = ctx.measureText(closePart).width;
-            const creditW = ctx.measureText(creditPart).width;
-            const sepW = ctx.measureText(sepPart).width;
-            const spendW = ctx.measureText(spendPart).width;
-            const totalW = spendW + sepW + creditW + closeW;
-
+            const segments = [
+              {
+                text: `(-${fmt(Math.abs(delta))}`,
+                color: rowShortfall ? palette.shortfall : palette.secondaryText,
+              },
+              { text: " / ", color: palette.secondaryText },
+              {
+                text: `+${fmt(item.quartzFromFragments!)} SQ`,
+                color: palette.sqColor,
+              },
+              { text: ")", color: palette.secondaryText },
+            ];
+            const widths = segments.map((s) => ctx.measureText(s.text).width);
+            const totalW = widths.reduce((sum, w) => sum + w, 0);
             let segX = rightCursor - totalW;
-            ctx.fillStyle = palette.shortfall;
-            ctx.fillText(spendPart, segX, cy);
-            segX += spendW;
-            ctx.fillStyle = palette.secondaryText;
-            ctx.fillText(sepPart, segX, cy);
-            segX += sepW;
-            ctx.fillStyle = palette.positive;
-            ctx.fillText(creditPart, segX, cy);
-            segX += creditW;
-            ctx.fillStyle = palette.secondaryText;
-            ctx.fillText(closePart, segX, cy);
-            rightCursor -= totalW + 6;
+            segments.forEach((seg, segIdx) => {
+              ctx.fillStyle = seg.color;
+              ctx.fillText(seg.text, segX, cy);
+              segX += widths[segIdx]!;
+            });
+            rightCursor -= totalW + 5;
           } else {
-            ctx.fillStyle = delta < 0 ? palette.shortfall : palette.positive;
+            ctx.fillStyle = rowShortfall
+              ? palette.shortfall
+              : delta > 0
+                ? palette.positive
+                : palette.secondaryText;
             const deltaW = ctx.measureText(deltaStr).width;
             ctx.fillText(deltaStr, rightCursor - deltaW, cy);
-            rightCursor -= deltaW + 6;
+            rightCursor -= deltaW + 5;
           }
         }
 
         if (hasRange) {
-          ctx.font = `${isChanged ? "600" : "400"} ${valFontSize}px ${fontFamily}`;
+          ctx.font = `${isChanged || rowShortfall ? "700" : "400"} ${valFontSize}px ${fontFamily}`;
           const afterW = ctx.measureText(afterStr).width;
-          ctx.fillStyle = rowShortfall
-            ? palette.shortfall
-            : isChanged
-              ? palette.primaryText
-              : palette.secondaryText;
+          ctx.fillStyle = rowShortfall ? palette.shortfall : res.color;
           ctx.fillText(afterStr, rightCursor - afterW, cy);
           rightCursor -= afterW + arrowGap;
 
@@ -1207,7 +1329,7 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
           rightCursor -= arrowW + arrowGap;
 
           ctx.font = `400 ${valFontSize}px ${fontFamily}`;
-          ctx.fillStyle = palette.secondaryText;
+          ctx.fillStyle = res.color;
           const beforeW = ctx.measureText(beforeStr).width;
           ctx.fillText(beforeStr, rightCursor - beforeW, cy);
         } else if (!isChanged) {
@@ -1221,60 +1343,59 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
       cursorY += rowH;
 
-      // 3.3 Chronological Saving Spine Connector (Between Consecutive Banners)
       if (index < items.length - 1) {
         const nextItem = items[index + 1]!;
-        const connectorY = cursorY;
-        const connectorMidY = connectorY + connectorHeight / 2;
+        const connectorMidY = cursorY + connectorHeight / 2;
+        drawContentDivider(cursorY);
 
-        // Subtle horizontal hairlines to the right of the spine
-        ctx.fillStyle = palette.divider;
-        ctx.fillRect(colPortraitX, connectorY, innerW - colDateW - gridGap, 1);
+        const connectorInfo = buildConnectorInfo(item, nextItem);
+        drawHaloedDot(
+          ctx,
+          spineCenterX,
+          connectorMidY,
+          3,
+          connectorInfo.muted ? palette.secondaryText : palette.savingDot,
+          palette.canvasBg,
+        );
 
-        // 1px vertical spine line anchored to Date Rail right edge
-        const spineX = railBorderX + 1;
-        ctx.fillStyle = palette.divider;
-        ctx.fillRect(spineX, connectorY, 1, connectorHeight);
-
-        // 6px Positive/Saving green dot on spine
-        const connectorInfo = buildConnectorText(item, nextItem);
-        ctx.beginPath();
-        ctx.arc(spineX + 0.5, connectorMidY, 3, 0, Math.PI * 2);
-        ctx.fillStyle = connectorInfo.muted
-          ? palette.secondaryText
-          : palette.positive;
-        ctx.fill();
-
-        // Connector text aligned with portrait column (extra bottom clearance so descenders like 'g' in 'saving' never clip)
         ctx.save();
         ctx.textBaseline = "middle";
-        ctx.font = `500 12px ${fontFamily}`;
+        ctx.font = `600 12px ${fontFamily}`;
         ctx.fillStyle = connectorInfo.muted
           ? palette.secondaryText
           : palette.positive;
-        ctx.fillText(
-          truncateText(ctx, connectorInfo.text, innerW - colDateW - gridGap),
-          colPortraitX,
-          connectorMidY - 1,
+        const renderedPrimary = truncateText(
+          ctx,
+          connectorInfo.primary,
+          contentDividerW,
         );
+        ctx.fillText(renderedPrimary, colPortraitX, connectorMidY);
+
+        if (connectorInfo.tail) {
+          const tailX =
+            colPortraitX + ctx.measureText(renderedPrimary).width + 7;
+          const tailMaxW = colPortraitX + contentDividerW - tailX;
+          if (tailMaxW > 40) {
+            ctx.font = `400 11.5px ${fontFamily}`;
+            ctx.fillStyle = palette.secondaryText;
+            ctx.fillText(
+              truncateText(ctx, connectorInfo.tail, tailMaxW),
+              tailX,
+              connectorMidY,
+            );
+          }
+        }
         ctx.restore();
 
         cursorY += connectorHeight;
-
-        // Bottom hairline between connector and next banner
-        ctx.fillStyle = palette.divider;
-        ctx.fillRect(colPortraitX, cursorY, innerW - colDateW - gridGap, 1);
+        drawContentDivider(cursorY);
       } else {
-        // Bottom hairline below final banner row
-        ctx.fillStyle = palette.divider;
-        ctx.fillRect(padX, cursorY, innerW, 1);
+        drawContentDivider(cursorY);
       }
     });
   }
 
-  // ============================================================================
-  // 4.1 Wishlist Section (Omit Completely If Wishlist Count == 0)
-  // ============================================================================
+  // Wishlist grid
   if (wishlist.length > 0) {
     cursorY += padY;
 
@@ -1294,71 +1415,83 @@ export async function exportPullRoadmapPng(payload: RoadmapExportPayload) {
 
     let wlY = cursorY;
     for (let r = 0; r < wishlistRows; r += 1) {
-      const rowH = wishlistRowHeights[r]!;
       for (let c = 0; c < wishlistCols; c += 1) {
         const idx = r * wishlistCols + c;
-        const item = wishlist[idx];
-        if (!item) continue;
+        const model = wishlistModels[idx];
+        if (!model) continue;
 
         const cardW = wishlistCardWidthForIndex(idx);
         const x = padX + c * (wishlistHalfW + wishlistGap);
-        const midY = wlY + rowH / 2;
+        drawSurface(ctx, palette, x, wlY, cardW, wishlistRowHeight, 4);
 
-        drawSurface(ctx, palette, x, wlY, cardW, rowH, 4);
-
-        // Priority Tag (border-radius: 2px, vector star + label)
-        const isMustPull = item.tier === "MUST_PULL";
-        const tagLabel = isMustPull ? "Must-Pull" : "Maybe";
         ctx.font = `600 11px ${fontFamily}`;
-        const labelW = ctx.measureText(tagLabel).width;
-        const tagW = Math.ceil(labelW + 26);
-        const tagH = 22;
+        const tagW = Math.ceil(ctx.measureText(model.tagLabel).width + 26);
+        const tagH = 20;
         const tagX = x + 12;
-        const tagY = Math.round(midY - tagH / 2);
+        const topRowCenterY = wlY + 18;
+        const tagY = Math.round(topRowCenterY - tagH / 2);
 
         drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 4);
-        ctx.fillStyle = isMustPull ? palette.goldTagBg : palette.neutralTagBg;
+        ctx.fillStyle = model.isMustPull
+          ? palette.goldTagBg
+          : palette.maybeTagBg;
         ctx.fill();
 
-        const tagColor = isMustPull
+        const tagColor = model.isMustPull
           ? palette.goldTagText
-          : palette.neutralTagText;
-        drawStar(ctx, tagX + 10, midY, 4.3, isMustPull, tagColor);
+          : palette.maybeTagText;
+        drawStar(
+          ctx,
+          tagX + 10,
+          topRowCenterY,
+          4.1,
+          model.isMustPull,
+          tagColor,
+        );
 
         ctx.save();
         ctx.textBaseline = "middle";
         ctx.fillStyle = tagColor;
-        ctx.fillText(tagLabel, tagX + 18, midY);
+        ctx.fillText(model.tagLabel, tagX + 18, topRowCenterY);
 
-        // Expected Date (12px secondary text, right-aligned, nowrap)
-        const dateStr = formatCalendarDay(item.startsAtIso.slice(0, 10));
-        ctx.font = `400 12px ${fontFamily}`;
-        ctx.fillStyle = palette.secondaryText;
-        ctx.textAlign = "right";
-        ctx.fillText(dateStr, x + cardW - 12, midY);
+        if (model.paidLabel) {
+          const paidFont = `600 11px ${fontFamily}`;
+          ctx.font = paidFont;
+          const paidPillW = Math.ceil(
+            ctx.measureText(model.paidLabel).width + 14,
+          );
+          drawPill(ctx, {
+            x: x + cardW - 12 - paidPillW,
+            centerY: topRowCenterY,
+            width: paidPillW,
+            height: tagH,
+            text: model.paidLabel,
+            font: paidFont,
+            bg: palette.goldTagBg,
+            fg: palette.goldTagText,
+            opticalShiftY: 0,
+          });
+        }
 
-        // Campaign Title (13px primary text, up to 2 lines)
-        const titleLines = wishlistLinesByItem[idx] ?? [item.name];
-        const titleX = tagX + tagW + 10;
-        ctx.textAlign = "left";
         ctx.fillStyle = palette.primaryText;
         ctx.font = `500 13px ${fontFamily}`;
-        if (titleLines.length === 1) {
-          ctx.fillText(titleLines[0]!, titleX, midY);
-        } else {
-          ctx.fillText(titleLines[0]!, titleX, midY - 8);
-          ctx.fillText(titleLines[1]!, titleX, midY + 8);
-        }
+        ctx.fillText(model.title, tagX + tagW + 10, topRowCenterY);
+
+        ctx.font = `400 11.5px ${fontFamily}`;
+        ctx.fillStyle = palette.secondaryText;
+        ctx.fillText(
+          truncateText(ctx, model.dateStr, cardW - 24),
+          tagX,
+          wlY + wishlistRowHeight - 14,
+        );
         ctx.restore();
       }
-      wlY += rowH + wishlistGap;
+      wlY += wishlistRowHeight + wishlistGap;
     }
     cursorY = wlY - wishlistGap;
   }
 
-  // ============================================================================
-  // 4.2 Footer Bar (Height: 40px, border-radius: 0px)
-  // ============================================================================
+  // Footer
   const footerY = height - footerHeight;
   ctx.fillStyle = palette.divider;
   ctx.fillRect(0, footerY, width, 1);

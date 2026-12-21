@@ -1506,6 +1506,14 @@ export function PlannerChangesDetails({
               balances && balances.after.SAINT_QUARTZ < 0
                 ? Math.abs(balances.after.SAINT_QUARTZ)
                 : undefined,
+            shortfallTickets:
+              balances && balances.after.SUMMON_TICKET < 0
+                ? Math.abs(balances.after.SUMMON_TICKET)
+                : undefined,
+            shortfallFragments:
+              balances && balances.after.SAINT_QUARTZ_FRAGMENT < 0
+                ? Math.abs(balances.after.SAINT_QUARTZ_FRAGMENT)
+                : undefined,
             earliestAffordableDay,
             reserveWarning:
               belowReserve && remainingPulls !== null
@@ -1525,10 +1533,24 @@ export function PlannerChangesDetails({
         const afterFinal = lastBalanced?.after ?? starting;
         const afterFinalDay =
           lastBalanced?.day ?? exportItems[exportItems.length - 1]?.day;
+        const exportWishlist = wishlist.map((item) => {
+          const entry =
+            events.get(item.key) ?? events.get(normaliseWishlistKey(item.key));
+          const isPaid =
+            isPaidScheduleTitle(item.name) || isPaidBannerFormat(entry?.format);
+          const paidSqCost = entry?.format
+            ? defaultPaidSqCost(entry.format)
+            : null;
+          return {
+            ...item,
+            isPaid,
+            paidSqCost,
+          };
+        });
         await exportPullRoadmapPng({
           theme: activeTheme,
           items: exportItems,
-          wishlist,
+          wishlist: exportWishlist,
           beforeFirst,
           beforeFirstDay,
           expenses,
@@ -1537,6 +1559,7 @@ export function PlannerChangesDetails({
           totalPlannedSingles,
           afterFinal,
           afterFinalDay,
+          referenceDay: fromDay,
           generatedAtLabel: `As of ${formatCalendarDay(fromDay)} · ${timeZoneLabel}`,
         });
       } catch (err: unknown) {

@@ -102,12 +102,15 @@ describe("exportPullRoadmapPng", () => {
     });
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(fillTextCalls).toContain("FGO Chronicle");
+    expect(fillTextCalls.some((t) => t.startsWith("START ·"))).toBe(true);
+    expect(fillTextCalls.some((t) => t.startsWith("AFTER FINAL ·"))).toBe(true);
   });
 
-  it("renders planned items with Pity ready, Shortfall, Odds, and wishlist entries", async () => {
+  it("renders planned items with 100% NP1 (Pity), explicit shortfalls, countdowns, and Paid SQ wishlist badges", async () => {
     const { fillTextCalls, createObjectURL } = stubCanvas();
     await exportPullRoadmapPng({
       ...basePayload,
+      referenceDay: "2027-06-04",
       items: [
         {
           day: "2027-07-04",
@@ -139,9 +142,12 @@ describe("exportPullRoadmapPng", () => {
           singles: 0,
           np1OddsPercent: 58.6,
           quartzSpent: 300,
-          ticketsSpent: 0,
+          ticketsSpent: 1,
           fragmentsConverted: 7,
+          before: { quartz: 180, tickets: 0, fragments: 7 },
+          after: { quartz: -120, tickets: -1, fragments: 0 },
           shortfallQuartz: 120,
+          shortfallTickets: 1,
           earliestAffordableDay: "2027-09-01",
           reserveWarning: { reservePulls: 30, remainingPulls: 10 },
           status: "Shortfall",
@@ -150,29 +156,235 @@ describe("exportPullRoadmapPng", () => {
       wishlist: [
         {
           key: "banner:wish-1",
-          name: "Oberon Return",
-          startsAtIso: "2027-10-01T04:00:00.000Z",
+          name: "New Year 2027 Lucky Bag",
+          startsAtIso: "2027-07-01T04:00:00.000Z",
           tier: "MUST_PULL",
           servantName: "Oberon",
+          isPaid: true,
+          paidSqCost: 15,
         },
       ],
-      expenses: { quartz: 1200, tickets: 0, fragments: 7 },
+      expenses: { quartz: 1200, tickets: 1, fragments: 7 },
       totalPlannedMultis: 40,
       totalPlannedSingles: 0,
-      afterFinal: { quartz: -120, tickets: 10, fragments: 0 },
+      afterFinal: { quartz: -120, tickets: -1, fragments: 0 },
       afterFinalDay: "2027-08-15",
     });
 
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(fillTextCalls).toContain("Altria Caster");
     expect(fillTextCalls).toContain("Summer Morgan");
-    expect(fillTextCalls.some((t) => t.includes("Pity ready"))).toBe(true);
-    expect(fillTextCalls.some((t) => t.includes("Shortfall"))).toBe(true);
+    expect(fillTextCalls).toContain("330 pulls (30m)");
+    expect(fillTextCalls).toContain("100% NP1 (Pity)");
+    expect(fillTextCalls).toContain("In 30d");
+    expect(fillTextCalls).toContain("Shortfall (-120 SQ, -1 ticket)");
+    expect(fillTextCalls).toContain("· Affordable Sep 1, 2027");
+    expect(fillTextCalls).toContain("15 Paid SQ");
+    expect(fillTextCalls).toContain("Jul 1, 2027 · In 27d");
+    // Ensure all minus signs in PNG text remain ASCII '-'
+    expect(fillTextCalls.every((t) => !t.includes("−"))).toBe(true);
+  });
+
+  it("groups same-day sessions with #1/#2 indices and renders explicit ticket-only shortfalls", async () => {
+    const { fillTextCalls } = stubCanvas();
+    await exportPullRoadmapPng({
+      ...basePayload,
+      theme: "light",
+      items: [
+        {
+          day: "2027-03-31",
+          targetName: "Izumo-no-Okuni",
+          targetRarity: 5,
+          targetNextNp: 1,
+          servantClass: "Caster",
+          bannerName: "Caster Weekly Summoning Campaign",
+          totalPulls: 33,
+          multis: 3,
+          singles: 0,
+          np1OddsPercent: 23.3,
+          quartzSpent: 90,
+          ticketsSpent: 0,
+          fragmentsConverted: 0,
+          before: { quartz: 200, tickets: 5, fragments: 0 },
+          after: { quartz: 110, tickets: 5, fragments: 0 },
+          status: "Odds",
+        },
+        {
+          day: "2027-03-31",
+          targetName: "Izumo-no-Okuni",
+          targetRarity: 5,
+          targetNextNp: 2,
+          servantClass: "Caster",
+          bannerName: "Caster Weekly Summoning Campaign",
+          totalPulls: 11,
+          multis: 0,
+          singles: 10,
+          np1OddsPercent: 8.4,
+          quartzSpent: 0,
+          ticketsSpent: 10,
+          fragmentsConverted: 0,
+          before: { quartz: 110, tickets: 5, fragments: 0 },
+          after: { quartz: 110, tickets: -5, fragments: 0 },
+          shortfallTickets: 5,
+          earliestAffordableDay: "2027-04-10",
+          status: "Shortfall",
+        },
+      ],
+    });
+
+    expect(fillTextCalls).toContain("#1");
+    expect(fillTextCalls).toContain("#2");
+    expect(fillTextCalls).toContain("Same day");
+    expect(fillTextCalls).toContain("Shortfall (-5 tickets)");
+    expect(fillTextCalls).toContain("! -5");
+  });
+
+  it("aligns all 3px spine segments and dots on one centre axis with flush separator bounds", async () => {
+    const { fakeCtx } = stubCanvas();
+    const makeItem = (day: string, name: string) => ({
+      day,
+      targetName: name,
+      targetRarity: 5,
+      targetNextNp: 1,
+      servantClass: "Caster",
+      bannerName: `${name} Pickup`,
+      totalPulls: 33,
+      multis: 3,
+      singles: 0,
+      np1OddsPercent: 23.3,
+      quartzSpent: 90,
+      ticketsSpent: 0,
+      fragmentsConverted: 0,
+      before: { quartz: 300, tickets: 10, fragments: 0 },
+      after: { quartz: 210, tickets: 10, fragments: 0 },
+      status: "Odds" as const,
+    });
+
+    await exportPullRoadmapPng({
+      ...basePayload,
+      theme: "light",
+      items: [
+        makeItem("2027-01-28", "First Servant"),
+        makeItem("2027-03-11", "Middle Servant"),
+        makeItem("2027-05-07", "Final Servant"),
+      ],
+    });
+
+    const spineBars = fakeCtx.fillRect.mock.calls
+      .filter((call) => call[2] === 3)
+      .map((call) => ({
+        x: call[0] as number,
+        y: call[1] as number,
+        w: call[2] as number,
+        h: call[3] as number,
+      }));
+    expect(spineBars).toHaveLength(3);
+
+    const spineCenter = spineBars[0]!.x + spineBars[0]!.w / 2;
+    for (const bar of spineBars) {
+      expect(bar.x + bar.w / 2).toBe(spineCenter);
+    }
+
+    // Every item dot (r=4) and gap dot (r=3) must share the exact spineCentre axis
+    const dotCalls = fakeCtx.arc.mock.calls.filter(
+      (call) => call[2] === 4 || call[2] === 3,
+    );
+    expect(dotCalls.length).toBeGreaterThanOrEqual(5);
+    for (const call of dotCalls) {
+      expect(call[0]).toBe(spineCenter);
+    }
+
+    const itemDots = fakeCtx.arc.mock.calls
+      .filter((call) => call[2] === 4)
+      .map((call) => call[1] as number);
+    expect(itemDots).toHaveLength(3);
+
+    // First item starts at its dot centre (no top stem)
+    expect(spineBars[0]!.y).toBe(itemDots[0]);
+    // Middle and final items have a top stem above their dot centre
+    expect(spineBars[1]!.y).toBeLessThan(itemDots[1]!);
+    expect(spineBars[2]!.y).toBeLessThan(itemDots[2]!);
+    // Middle item reaches the separator cleanly (28px gap row separates bar[0] bottom and bar[1] top)
+    expect(spineBars[1]!.y - (spineBars[0]!.y + spineBars[0]!.h)).toBe(28);
+    expect(spineBars[2]!.y - (spineBars[1]!.y + spineBars[1]!.h)).toBe(28);
+    // Final item ends 12px above the bottom divider (content bottom), shorter than a full-row stem
+    expect(spineBars[2]!.h).toBeLessThan(spineBars[1]!.h);
+  });
+
+  it("renders single-item reserve warning, Today/Ended countdowns, and full-bleed loaded portraits", async () => {
+    const { fillTextCalls, fakeCtx } = stubCanvas();
+    vi.stubGlobal(
+      "Image",
+      class {
+        crossOrigin = "";
+        naturalWidth = 128;
+        naturalHeight = 128;
+        width = 128;
+        height = 128;
+        onerror: (() => void) | null = null;
+        onload: (() => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+
+    await exportPullRoadmapPng({
+      ...basePayload,
+      theme: "light",
+      referenceDay: "2027-07-04",
+      items: [
+        {
+          day: "2027-07-04",
+          targetName: "Voyager",
+          targetRarity: 5,
+          targetNextNp: 1,
+          servantClass: "Foreigner",
+          thumbnailUrl: "https://example.test/voyager.png",
+          bannerName: "Foreigner Weekly Summoning Campaign",
+          totalPulls: 33,
+          multis: 3,
+          singles: 0,
+          np1OddsPercent: 23.3,
+          quartzSpent: 90,
+          ticketsSpent: 0,
+          fragmentsConverted: 0,
+          before: { quartz: 120, tickets: 10, fragments: 147 },
+          after: { quartz: 30, tickets: 10, fragments: 147 },
+          reserveWarning: { reservePulls: 30, remainingPulls: 20 },
+          status: "Odds",
+        },
+      ],
+      wishlist: [
+        {
+          key: "banner:past",
+          name: "Past Banner",
+          startsAtIso: "2027-06-01T00:00:00.000Z",
+          tier: "MAYBE",
+        },
+      ],
+    });
+
+    const spineBars = fakeCtx.fillRect.mock.calls.filter((c) => c[2] === 3);
+    const itemDots = fakeCtx.arc.mock.calls.filter((c) => c[2] === 4);
+    expect(spineBars).toHaveLength(1);
+    expect(itemDots).toHaveLength(1);
+    // Single-item export starts at its dot centre with no top stem
+    expect(spineBars[0]![1]).toBe(itemDots[0]![1]);
+    expect(fillTextCalls).toContain("Today");
+    expect(fillTextCalls).toContain("Below 30-pull reserve");
+    expect(fillTextCalls).toContain("· 20 pulls left");
+    expect(fillTextCalls).toContain("Jun 1, 2027 · Ended");
+    // Loaded portrait draws full-bleed at 64x64 with clip()
+    expect(fakeCtx.clip).toHaveBeenCalled();
+    expect(
+      fakeCtx.drawImage.mock.calls.some((c) => c[7] === 64 && c[8] === 64),
+    ).toBe(true);
   });
 });
 
 describe("exportPullRoadmapPng Odds status and wrapping", () => {
-  it("renders Odds status, loaded portraits, and multi-line wrapping", async () => {
+  it("renders Odds status, loaded portraits, and concise gap metrics", async () => {
     const { fillTextCalls, createObjectURL } = stubCanvas();
     await exportPullRoadmapPng({
       ...basePayload,
@@ -208,7 +420,8 @@ describe("exportPullRoadmapPng Odds status and wrapping", () => {
       ],
     });
     expect(createObjectURL).toHaveBeenCalledOnce();
-    expect(fillTextCalls.some((t) => t.includes("35.4%"))).toBe(true);
+    expect(fillTextCalls).toContain("55 pulls (4m+11s)");
+    expect(fillTextCalls).toContain("~35.4% NP3");
   });
 
   it("reconciles fragment conversions, preserves Pity ×2 on shortfalls, stamps As of date, and balances odd wishlist grids", async () => {
@@ -292,6 +505,7 @@ describe("exportPullRoadmapPng Odds status and wrapping", () => {
     expect(fillTextCalls.some((t) => t.includes("-2,307"))).toBe(true);
     expect(fillTextCalls).toContain("(-441");
     expect(fillTextCalls).toContain("+63 SQ");
-    expect(fillTextCalls.some((t) => t.includes("Pity ×2"))).toBe(true);
+    expect(fillTextCalls).toContain("Pity ×2");
+    expect(fillTextCalls.some((t) => t.startsWith("+88d · +"))).toBe(true);
   });
 });
