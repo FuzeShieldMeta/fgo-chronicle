@@ -9,7 +9,7 @@ import {
   englishRewardLabel,
   hasJapaneseRewardText,
 } from "~/app/timeline/_lib/reward-labels";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { RefObject } from "react";
 import {
@@ -54,19 +54,46 @@ export type NextPityInfo =
   | { status: "upcoming"; day: string }
   | { status: "none" };
 
+export const detailsSyncPromptDismissedKey =
+  "fgo-chronicle:details-sync-prompt-dismissed:v1";
+
 export function TimelineDetailsPlaceholder({
   profile,
+  signedIn = false,
   onOpenProfile,
+  onOpenAccount,
   onChooseDate,
   planButtonRef,
   nextPity,
 }: {
   profile: PlayerForecastProfile | null;
+  signedIn?: boolean;
   onOpenProfile: () => void;
+  onOpenAccount?: () => void;
   onChooseDate?: () => void;
   planButtonRef?: RefObject<HTMLButtonElement | null>;
   nextPity?: NextPityInfo;
 }) {
+  const [syncPromptDismissed, setSyncPromptDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(detailsSyncPromptDismissedKey) === "1") {
+        setSyncPromptDismissed(true);
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing modes.
+    }
+  }, []);
+
+  function dismissSyncPrompt() {
+    setSyncPromptDismissed(true);
+    try {
+      window.localStorage.setItem(detailsSyncPromptDismissedKey, "1");
+    } catch {
+      // Ignore storage access errors in restricted browsing modes.
+    }
+  }
   return (
     <TimelinePanel
       className="timeline-details-empty"
@@ -141,6 +168,32 @@ export function TimelineDetailsPlaceholder({
               </div>
             </li>
           </ol>
+        </section>
+      ) : !signedIn && !syncPromptDismissed && onOpenAccount ? (
+        <section className="timeline-overview-section timeline-detail-section timeline-sync-prompt">
+          <h3>Back up your planner</h3>
+          <p>
+            Your balances and plans are currently saved only in this browser.
+            Sign in with Google to back them up and sync across devices. Only an
+            account ID is saved, with no access to your email or Google Drive.
+          </p>
+          <div className="timeline-overview-actions">
+            <button
+              type="button"
+              className="timeline-primary-button"
+              onClick={onOpenAccount}
+            >
+              Sign in with Google
+            </button>
+            <button
+              type="button"
+              className="timeline-sync-prompt-dismiss"
+              aria-label="Dismiss cloud backup prompt"
+              onClick={dismissSyncPrompt}
+            >
+              Dismiss
+            </button>
+          </div>
         </section>
       ) : null}
 

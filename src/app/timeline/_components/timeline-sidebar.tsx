@@ -23,10 +23,9 @@ import {
   type IncomeLedgerCell,
 } from "../_lib/income-ledger";
 import type { PlannerStatePayload } from "../_lib/planner-state";
-import {
-  forecastResourceTypes,
-  type ForecastResourceType,
-  type PlayerForecastProfile,
+import type {
+  ForecastResourceType,
+  PlayerForecastProfile,
 } from "../_lib/player-forecast";
 import type { RewardPreferences } from "../_lib/reward-preferences";
 import { formatCalendarDay } from "../_lib/schedule-date";
@@ -67,7 +66,10 @@ import {
   type SearchPullSnapshot,
   type TimelineSearchState,
 } from "./timeline-search-details";
-import { TimelineSettingsDetails } from "./timeline-settings";
+import {
+  TimelineSettingsDetails,
+  useTimelineSettings,
+} from "./timeline-settings";
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
 
 type TimelineEntry = RouterOutputs["timeline"]["list"][number];
@@ -124,6 +126,7 @@ export interface TimelineSidebarProps {
   classicStacking: boolean;
   onChangeClassicStacking: (enabled: boolean) => void;
   resourceRowOptions: ReactNode;
+  showExtraResourceBalances?: boolean;
   startingBalances: Record<ForecastResourceType, number>;
   forecastReady: boolean;
   onSaveStartingBalance: (
@@ -292,6 +295,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   classicStacking,
   onChangeClassicStacking,
   resourceRowOptions,
+  showExtraResourceBalances = false,
   startingBalances,
   forecastReady,
   onSaveStartingBalance,
@@ -385,6 +389,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   planButtonRef,
   nextPity,
 }: TimelineSidebarProps) {
+  const { setPanel: setSettingsPanel } = useTimelineSettings();
   const plannedBannerKeys = useMemo(
     () =>
       new Set(
@@ -443,10 +448,6 @@ export const TimelineSidebar = memo(function TimelineSidebar({
               </div>
               <div className="timeline-settings-subsection">
                 <h4>Timeline stacking</h4>
-                <p>
-                  Keep events and banners in straight, uniform rows instead of
-                  expanding to fill height.
-                </p>
                 <div className="timeline-settings-checkbox-list">
                   <label className="summon-checkbox-field">
                     <input
@@ -456,14 +457,13 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                         onChangeClassicStacking(event.target.checked)
                       }
                     />
-                    Use classic lane stacking
+                    Classic lane stacking (uniform rows)
                   </label>
                 </div>
               </div>
               <div className="timeline-settings-subsection timeline-settings-resource-rows">
-                <h4>Resource rows</h4>
-                <p>Choose which rows appear when resources are expanded.</p>
-                <div className="timeline-settings-checkbox-list">
+                <h4>Expanded resource rows</h4>
+                <div className="timeline-settings-checkbox-list timeline-settings-resource-grid">
                   {resourceRowOptions}
                 </div>
               </div>
@@ -478,11 +478,18 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                 <h4 id="timeline-starting-balances-heading" tabIndex={-1}>
                   Starting balances
                 </h4>
-                <div className="timeline-balance-fields">
-                  {forecastResourceTypes.map((resource) => (
+                <div className="timeline-balance-fields timeline-balance-fields-primary">
+                  {(
+                    [
+                      "SAINT_QUARTZ",
+                      "SAINT_QUARTZ_FRAGMENT",
+                      "SUMMON_TICKET",
+                    ] as const
+                  ).map((resource) => (
                     <StartingBalanceInput
                       key={resource}
                       standalone
+                      resource={resource}
                       label={incomeResourceLabels[resource]}
                       amount={startingBalances[resource]}
                       onSave={
@@ -493,6 +500,50 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                     />
                   ))}
                 </div>
+                {showExtraResourceBalances ? (
+                  <div className="timeline-balance-fields timeline-balance-fields-extra">
+                    {(["HOLY_GRAIL", "CRYSTALLIZED_LORE"] as const).map(
+                      (resource) => (
+                        <StartingBalanceInput
+                          key={resource}
+                          standalone
+                          resource={resource}
+                          label={incomeResourceLabels[resource]}
+                          amount={startingBalances[resource]}
+                          onSave={
+                            forecastReady || forecastHistoryFailed
+                              ? (amount) =>
+                                  onSaveStartingBalance(resource, amount)
+                              : undefined
+                          }
+                        />
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  <details className="timeline-extra-balances-disclosure">
+                    <summary>Grails &amp; Lores balances</summary>
+                    <div className="timeline-balance-fields timeline-balance-fields-extra">
+                      {(["HOLY_GRAIL", "CRYSTALLIZED_LORE"] as const).map(
+                        (resource) => (
+                          <StartingBalanceInput
+                            key={resource}
+                            standalone
+                            resource={resource}
+                            label={incomeResourceLabels[resource]}
+                            amount={startingBalances[resource]}
+                            onSave={
+                              forecastReady || forecastHistoryFailed
+                                ? (amount) =>
+                                    onSaveStartingBalance(resource, amount)
+                                : undefined
+                            }
+                          />
+                        ),
+                      )}
+                    </div>
+                  </details>
+                )}
               </section>
               <div className="timeline-settings-toggle-group">
                 <label className="summon-checkbox-field">
@@ -503,12 +554,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                       onChangeFragmentPreference(event.target.checked)
                     }
                   />
-                  Count SQ fragments in pull forecast
+                  Count SQ fragments in pull forecast (7 fragments = 1 SQ)
                 </label>
-                <p className="summon-helper-text">
-                  Includes every 7 fragments as 1 SQ in timeline pull totals.
-                  Does not auto-spend fragments in summon plans.
-                </p>
               </div>
               <PlayerForecastPanel
                 profile={playerProfile}
@@ -801,7 +848,9 @@ export const TimelineSidebar = memo(function TimelineSidebar({
       ) : (
         <TimelineDetailsPlaceholder
           profile={playerProfile}
+          signedIn={signedIn}
           onOpenProfile={onOpenStartingBalances}
+          onOpenAccount={() => setSettingsPanel("account")}
           onChooseDate={onToggleSummonDateSelection}
           planButtonRef={planButtonRef}
           nextPity={nextPity}

@@ -176,8 +176,8 @@ type TimelineWindow = PublicTimelineWindow;
 
 const pullResources = [
   "SAINT_QUARTZ",
-  "SUMMON_TICKET",
   "SAINT_QUARTZ_FRAGMENT",
+  "SUMMON_TICKET",
 ] as const;
 
 const mobileFlatMediaQuery = `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (pointer: coarse)`;
@@ -3135,6 +3135,10 @@ function TimelineScheduleContent({
           classicStacking={classicStacking}
           onChangeClassicStacking={changeClassicStacking}
           resourceRowOptions={resourceRowOptions}
+          showExtraResourceBalances={
+            visibleResources.includes("HOLY_GRAIL") ||
+            visibleResources.includes("CRYSTALLIZED_LORE")
+          }
           startingBalances={startingBalances}
           forecastReady={forecastReady}
           onSaveStartingBalance={saveStartingBalance}

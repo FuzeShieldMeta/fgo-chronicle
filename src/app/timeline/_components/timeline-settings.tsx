@@ -92,50 +92,57 @@ export function TimelineSettingsDetails({
         headingId="timeline-settings-heading"
         onClose={onClose}
       />
-      <section className="timeline-detail-section">
-        <h3>Data and sync</h3>
-        <div className="timeline-display-settings">
-          <div className="timeline-settings-subsection">
-            <h4>Cloud sync</h4>
-            {signedIn ? (
-              <p>Cloud sync is active for this browser.</p>
-            ) : (
-              <p>
-                Back up your planner and sync across devices. Only an account ID
-                is saved, with no access to your email or Google Drive.
-              </p>
-            )}
+      <section className="timeline-detail-section timeline-settings-sync-strip">
+        {signedIn ? (
+          <div className="timeline-settings-sync-row">
+            <div className="timeline-settings-sync-heading">
+              <h3>Cloud sync</h3>
+              <span
+                className="timeline-persistence-badge"
+                data-state="persisted"
+              >
+                Active
+              </span>
+            </div>
+            <button
+              id="timeline-account-button"
+              type="button"
+              className="timeline-tonal-button"
+              onClick={() => setPanel("account")}
+            >
+              Manage account
+            </button>
+          </div>
+        ) : (
+          <>
+            <h3>Cloud sync</h3>
+            <p>
+              Back up your planner and sync across devices. Only an account ID
+              is saved, with no access to your email or Google Drive.
+            </p>
             <div className="timeline-backup-button-row">
               <button
                 id="timeline-account-button"
                 type="button"
-                className={
-                  signedIn ? "timeline-tonal-button" : "timeline-primary-button"
-                }
+                className="timeline-primary-button"
                 onClick={() => setPanel("account")}
               >
-                {signedIn ? "Manage account" : "Sign in with Google"}
+                Sign in with Google
               </button>
             </div>
-          </div>
-          {backupControls ? (
-            <div className="timeline-settings-subsection">
-              <h4>Local backup and storage</h4>
-              {backupControls}
-            </div>
-          ) : null}
-        </div>
+          </>
+        )}
       </section>
       <section className="timeline-detail-section">
-        <h3>Appearance</h3>
-        <AppearanceControl />
-      </section>
-      {timelineDisplay ? (
-        <section className="timeline-detail-section">
-          <h3>Timeline display</h3>
+        <h3>Timeline &amp; appearance</h3>
+        <div className="timeline-display-settings">
+          <div className="timeline-settings-subsection">
+            <h4>Appearance</h4>
+            <AppearanceControl variant="segmented" />
+          </div>
           {timelineDisplay}
-        </section>
-      ) : null}
+        </div>
+      </section>
       {forecastProfile ? (
         <section className="timeline-detail-section">
           <h3 id="timeline-forecast-profile-heading" tabIndex={-1}>
@@ -144,8 +151,14 @@ export function TimelineSettingsDetails({
           {forecastProfile}
         </section>
       ) : null}
-      <section className="timeline-detail-section">
-        <h3>Tools &amp; pages</h3>
+      {backupControls ? (
+        <section className="timeline-detail-section">
+          <h3>Local backup &amp; reset</h3>
+          {backupControls}
+        </section>
+      ) : null}
+      <section className="timeline-detail-section timeline-settings-about">
+        <h3>Tools, help &amp; about</h3>
         <div className="timeline-backup-button-row">
           <Link href="/servants" className="timeline-tonal-button">
             Servant directory
@@ -162,19 +175,6 @@ export function TimelineSettingsDetails({
           <Link href="/methodology" className="timeline-tonal-button">
             Methodology
           </Link>
-        </div>
-      </section>
-      <section className="timeline-detail-section">
-        <h3>Help</h3>
-        {lastCheckedAt ? (
-          <p>
-            Schedule data updated{" "}
-            <time dateTime={lastCheckedAt.toISOString().slice(0, 10)}>
-              {lastCheckedAt.toISOString().slice(0, 10)}
-            </time>
-          </p>
-        ) : null}
-        <div className="timeline-backup-button-row">
           <button
             id="timeline-methodology-button"
             type="button"
@@ -183,41 +183,49 @@ export function TimelineSettingsDetails({
           >
             How the forecast works
           </button>
-          <Link href="/privacy" className="timeline-tonal-button">
-            Privacy policy
-          </Link>
         </div>
-      </section>
-      <section className="timeline-detail-section">
-        <h3>About &amp; support</h3>
-        <p>
+        <p className="timeline-settings-about-blurb">
           FGO Chronicle is an independent, ad-free planner for the FGO Global
           community. If it helps you save for your favourites, you can help
           cover hosting and maintenance costs.
         </p>
-        <a
-          href={kofiSupportUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="timeline-tonal-button timeline-kofi-button"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        <div className="timeline-backup-button-row">
+          <a
+            href={kofiSupportUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="timeline-tonal-button timeline-kofi-button"
           >
-            <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
-            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
-            <path d="M9 12.5c0-1 1-1.5 1.7-.8l.3.3.3-.3c.7-.7 1.7-.2 1.7.8 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z" />
-          </svg>
-          Support on Ko-fi
-        </a>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
+              <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+              <path d="M9 12.5c0-1 1-1.5 1.7-.8l.3.3.3-.3c.7-.7 1.7-.2 1.7.8 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z" />
+            </svg>
+            Support on Ko-fi
+          </a>
+        </div>
+        <p className="timeline-settings-footer-meta">
+          {lastCheckedAt ? (
+            <>
+              Schedule data updated{" "}
+              <time dateTime={lastCheckedAt.toISOString().slice(0, 10)}>
+                {lastCheckedAt.toISOString().slice(0, 10)}
+              </time>
+              {" · "}
+            </>
+          ) : null}
+          <Link href="/privacy">Privacy policy</Link>
+        </p>
       </section>
     </TimelinePanel>
   );
