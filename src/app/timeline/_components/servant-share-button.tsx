@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { copyTextWithFallback } from "~/app/_lib/clipboard";
 import { servantPath } from "~/shared/servant-slug";
 
 export type ServantShareButtonProps = {
@@ -16,32 +17,7 @@ async function copyUrlWithFallback(
   url: string,
   servantName: string,
 ): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(url);
-      return true;
-    } catch {
-      // Fall through to legacy copy / Web Share fallback.
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    try {
-      const input = document.createElement("textarea");
-      input.value = url;
-      input.setAttribute("readonly", "");
-      input.style.position = "fixed";
-      input.style.opacity = "0";
-      input.style.pointerEvents = "none";
-      document.body.appendChild(input);
-      input.select();
-      const ok = document.execCommand("copy");
-      document.body.removeChild(input);
-      if (ok) return true;
-    } catch {
-      // Fall through to Web Share fallback.
-    }
-  }
+  if (await copyTextWithFallback(url)) return true;
 
   if (
     typeof navigator !== "undefined" &&

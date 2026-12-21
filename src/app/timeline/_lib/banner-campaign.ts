@@ -1,5 +1,8 @@
 import { sortFeaturedServants } from "~/shared/featured-servants";
-import { calendarDayKey } from "./schedule-layout";
+import {
+  calendarDayDistance as signedCalendarDayDistance,
+  calendarDayKey,
+} from "./schedule-layout";
 import type { SummonSession } from "./summon-session";
 import type { TimelineEntry } from "./timeline-types";
 
@@ -154,12 +157,7 @@ export function unavailablePlannedSessionIds(
 const defaultMaxRelinkDateShiftDays = 21;
 
 function calendarDayDistance(left: string, right: string) {
-  return Math.round(
-    Math.abs(
-      Date.parse(`${left}T00:00:00.000Z`) -
-        Date.parse(`${right}T00:00:00.000Z`),
-    ) / 86_400_000,
-  );
+  return Math.abs(signedCalendarDayDistance(left, right));
 }
 
 function clampDayToRange(day: string, start: string, end: string) {
