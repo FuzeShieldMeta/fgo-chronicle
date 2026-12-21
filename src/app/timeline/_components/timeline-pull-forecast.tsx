@@ -16,6 +16,8 @@ import {
   type forecastPullBudget,
   calculateSummonCost,
 } from "../_lib/summon-cost";
+import type { ForecastResourceType } from "../_lib/player-forecast";
+import { ResourceLabel } from "./resource-label";
 import {
   cellKey,
   type IncomeLedgerCell,
@@ -635,11 +637,13 @@ export function ForecastCountInput({
 
 export function StartingBalanceInput({
   label,
+  resource,
   amount,
   onSave,
   standalone = false,
 }: {
   label: string;
+  resource?: ForecastResourceType;
   amount: number;
   onSave?: (amount: number) => void;
   standalone?: boolean;
@@ -654,7 +658,7 @@ export function StartingBalanceInput({
   if (standalone) {
     return (
       <label className="summon-field">
-        {label}
+        {resource ? <ResourceLabel resource={resource} compact /> : label}
         {input}
       </label>
     );

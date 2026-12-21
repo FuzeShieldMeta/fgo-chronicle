@@ -275,7 +275,7 @@ export function PlayerForecastPanel({
       >
         <h4 id="timeline-story-progress-heading">Story progress</h4>
         <label>
-          Main story completed through
+          Main story progress
           <select
             name="mainStory"
             {...(onMainStoryChange
@@ -291,7 +291,6 @@ export function PlayerForecastPanel({
           </select>
           {fieldError("mainStory")}
         </label>
-        <small>Earlier main stories are included.</small>
         <details>
           <summary>Other completed stories</summary>
           <button
@@ -333,7 +332,7 @@ export function PlayerForecastPanel({
       <fieldset className="timeline-form-group">
         <legend>Login progress</legend>
         <label>
-          Total login count <small>Rewards start at day 100</small>
+          Total logins (rewards from day 100)
           {onTotalLoginsChange ? (
             <ForecastCountInput
               name="cumulativeLoginCount"
@@ -360,11 +359,7 @@ export function PlayerForecastPanel({
         </label>
 
         <label>
-          Current consecutive login day
-          <small>
-            Optional. Without this, the seven-day cycle is estimated from your
-            total login count.
-          </small>
+          Consecutive login day (optional)
           <select
             name="consecutiveLoginDay"
             {...(onConsecutiveLoginDayChange
@@ -402,17 +397,12 @@ export function PlayerForecastPanel({
                 })}
           />
           <span>
-            Include all{" "}
             {recurringIncomeRules.monthlyManaPrismExchange.maximumTickets}{" "}
-            monthly Mana Prism tickets
-            <small>
-              {" "}
-              Costs{" "}
-              {recurringIncomeRules.monthlyManaPrismExchange.maximumTickets *
-                recurringIncomeRules.monthlyManaPrismExchange
-                  .manaPrismCostEach}{" "}
-              Mana Prisms in total.
-            </small>
+            monthly Mana Prism tickets (costs{" "}
+            {recurringIncomeRules.monthlyManaPrismExchange.maximumTickets *
+              recurringIncomeRules.monthlyManaPrismExchange
+                .manaPrismCostEach}{" "}
+            Mana Prisms)
           </span>
         </label>
 
@@ -430,12 +420,12 @@ export function PlayerForecastPanel({
                   defaultChecked: profile?.includeWeeklyMasterMissions ?? true,
                 })}
           />
-          Include all weekly Master Mission fragments
+          Weekly Master Mission fragments
         </label>
       </fieldset>
       {settingsOnly ? (
         <label>
-          Reserve pulls
+          Reserve pulls (0 = off)
           {onReservePullsChange ? (
             <ForecastCountInput
               name="reservePulls"
@@ -454,7 +444,6 @@ export function PlayerForecastPanel({
               {...fieldAttributes("reservePulls")}
             />
           )}
-          <small>Use 0 to turn the reserve warning off.</small>
           {fieldError("reservePulls")}
         </label>
       ) : null}

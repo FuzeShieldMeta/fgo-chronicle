@@ -189,16 +189,12 @@ export function PlannerBackupControls({
                   : "Request persistent storage"}
               </button>
             </>
-          ) : persistence === "persisted" ? (
-            <p className="summon-helper-text" role="status">
-              Persistent storage is enabled in this browser.
-            </p>
-          ) : (
+          ) : persistence === "declined" ? (
             <p className="summon-helper-text" role="status">
               The browser did not grant persistent storage. Sign in with Google
               or export a JSON backup to keep a safe copy.
             </p>
-          )}
+          ) : null}
           {showPersistenceInfo ? (
             <div
               id="timeline-persistence-info"
@@ -252,7 +248,7 @@ export function PlannerBackupControls({
         {onReset ? (
           <button
             type="button"
-            className="timeline-tonal-button timeline-danger-button"
+            className="timeline-tonal-button timeline-danger-button timeline-backup-reset-btn"
             onClick={() => {
               setPending(null);
               setNotice("");

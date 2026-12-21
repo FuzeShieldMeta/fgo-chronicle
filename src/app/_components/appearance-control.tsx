@@ -76,8 +76,39 @@ export function useAppearance() {
   return useContext(AppearanceContext);
 }
 
-export function AppearanceControl() {
+const appearanceOptions: readonly { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+export function AppearanceControl({
+  variant = "select",
+}: {
+  variant?: "select" | "segmented";
+} = {}) {
   const { preference, setAppearance } = useAppearance();
+
+  if (variant === "segmented") {
+    return (
+      <div
+        className="timeline-segmented-control timeline-appearance-segmented"
+        role="group"
+        aria-label="Appearance"
+      >
+        {appearanceOptions.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={preference === value}
+            onClick={() => setAppearance(value)}
+          >
+            <span className="timeline-segment-label">{label}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <label className="appearance-setting">
@@ -88,9 +119,11 @@ export function AppearanceControl() {
         value={preference}
         onChange={(event) => setAppearance(parseAppearance(event.target.value))}
       >
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
+        {appearanceOptions.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
       </select>
     </label>
   );

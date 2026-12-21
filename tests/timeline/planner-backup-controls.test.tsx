@@ -93,11 +93,10 @@ describe("PlannerBackupControls reset flow", () => {
       expect(screen.getByText(/Home Screen web apps/)).toBeTruthy();
 
       fireEvent.click(protectButton);
+      expect(await screen.findByText("Persistent")).toBeTruthy();
       expect(
-        await screen.findByText(
-          "Persistent storage is enabled in this browser.",
-        ),
-      ).toBeTruthy();
+        screen.queryByText("Persistent storage is enabled in this browser."),
+      ).toBeNull();
       expect(persist).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(navigator, "storage", {
