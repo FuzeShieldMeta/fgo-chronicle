@@ -17,6 +17,9 @@ export default defineConfig({
       "tests/curator/maintenance-compensation-database.test.ts",
       "tests/event-import/banner-import-database.test.ts",
       "tests/timeline/planner-state-database.test.ts",
+      "tests/importer/jp-banner-discovery-postgres.test.ts",
+      "tests/importer/jp-banner-url-postgres.test.ts",
+      "tests/importer/jp-event-boundaries-postgres.test.ts",
     ],
     maxWorkers: 1,
     sequence: {
