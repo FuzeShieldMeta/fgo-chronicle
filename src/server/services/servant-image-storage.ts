@@ -139,7 +139,10 @@ export async function downloadServantFace(faceId: number, fetcher = fetch) {
   );
 }
 
-export async function downloadEventBanner(artworkUrl: string, fetcher = fetch) {
+export async function downloadEventBanner(
+  artworkUrl: string,
+  fetcher = fetch,
+): Promise<Buffer | null> {
   if (!isAtlasEventBannerUrl(artworkUrl)) {
     throw new Error("Invalid Atlas event banner URL.");
   }
@@ -147,6 +150,10 @@ export async function downloadEventBanner(artworkUrl: string, fetcher = fetch) {
     redirect: "error",
     signal: AbortSignal.timeout(eventBannerAssets.timeoutMs),
   });
+  if (response.status === 404) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
   const bytes = await readResponseBytes(response, eventBannerAssets.maxBytes);
   await decodeValidatedImage(
     bytes,

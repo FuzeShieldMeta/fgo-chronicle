@@ -147,4 +147,37 @@ describe("syncEventBannerImages", () => {
       updated: 0,
     });
   });
+
+  it("skips permanently missing 404 banners without failing the sync", async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: "fam-1",
+        artworkUrl:
+          "https://static.atlasacademy.io/JP/Banner/event_war_80490.png",
+      },
+    ]);
+    const upload = vi.fn();
+    const updateMany = vi.fn();
+    const report = await syncEventBannerImages(
+      { eventFamily: { findMany, updateMany } } as never,
+      false,
+      {
+        store: { upload },
+        download: vi.fn().mockResolvedValue(null),
+        storageUrl: origin,
+      },
+    );
+
+    expect(report).toEqual({
+      status: "success",
+      examined: 1,
+      pending: 1,
+      uploaded: 0,
+      reused: 0,
+      updated: 0,
+      failed: 0,
+    });
+    expect(upload).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
 });

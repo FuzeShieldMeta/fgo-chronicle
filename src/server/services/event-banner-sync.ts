@@ -85,6 +85,7 @@ export async function syncEventBannerImages(
             const sourceBytes = await (
               dependencies.download ?? downloadEventBanner
             )(sourceUrl);
+            if (!sourceBytes) continue;
             const webpBytes = await encodeEventBannerWebp(sourceBytes);
             const path = eventBannerImagePath(webpBytes, "webp");
             const { reused } = await store.upload(path, webpBytes);
