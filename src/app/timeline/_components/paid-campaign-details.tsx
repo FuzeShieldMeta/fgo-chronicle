@@ -41,6 +41,7 @@ import type { WishlistTier } from "../_lib/wishlist";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
+import { TimelineTabs } from "./timeline-tabs";
 
 function matchesServant(servant: FeaturedServant, q: string) {
   if (!q) return false;
@@ -608,28 +609,16 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </section>
       ) : isDestinyOrder ? (
         <section className="timeline-detail-section">
-          <div
+          <TimelineTabs
             className="paid-subtabs"
-            role="tablist"
-            aria-label="Destiny Order views"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={destinyTab === "build"}
-              onClick={() => setDestinyTab("build")}
-            >
-              Build lineup
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={destinyTab === "browse"}
-              onClick={() => setDestinyTab("browse")}
-            >
-              Browse slots ({slotCount})
-            </button>
-          </div>
+            ariaLabel="Destiny Order views"
+            value={destinyTab}
+            onChange={setDestinyTab}
+            tabs={[
+              { value: "build", label: "Build lineup" },
+              { value: "browse", label: `Browse slots (${slotCount})` },
+            ]}
+          />
 
           {destinyTab === "build" ? (
             <>
@@ -941,28 +930,16 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       ) : (
         <section className="timeline-detail-section">
           {canEvaluate ? (
-            <div
+            <TimelineTabs
               className="paid-subtabs"
-              role="tablist"
-              aria-label="Lucky Bag views"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={gssrTab === "pools"}
-                onClick={() => setGssrTab("pools")}
-              >
-                Pools ({pools.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={gssrTab === "evaluate"}
-                onClick={() => setGssrTab("evaluate")}
-              >
-                Evaluate
-              </button>
-            </div>
+              ariaLabel="Lucky Bag views"
+              value={gssrTab}
+              onChange={setGssrTab}
+              tabs={[
+                { value: "pools", label: `Pools (${pools.length})` },
+                { value: "evaluate", label: "Evaluate" },
+              ]}
+            />
           ) : null}
 
           {totalSsrCount > 12 || groupTags.length > 1 ? (
