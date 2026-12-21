@@ -34,6 +34,7 @@ model Account {
   refresh_token_expires_in Int?
 
   @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
@@ -42,6 +43,8 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model User {
@@ -245,6 +248,7 @@ model RewardDefinition {
 
   @@index([rewardSourceId, expectedAt])
   @@index([itemType, expectedAt])
+  @@index([expectedAt])
 }
 
 model EventFamilyCuration {
@@ -320,6 +324,7 @@ model EventDateEvidence {
   event                   Event                  @relation(fields: [eventId], references: [id], onDelete: Restrict)
 
   @@index([eventId, createdAt, id])
+  @@index([eventId, sourceRegion])
 }
 
 model GlobalEventCandidate {
@@ -478,6 +483,7 @@ model CuratorChange {
   createdAt  DateTime @default(now())
 
   @@index([targetKind, targetId, createdAt])
+  @@index([targetKind, action])
   @@index([createdAt])
 }
 
@@ -530,6 +536,8 @@ model Banner {
   updatedAt         DateTime               @updatedAt
 
   @@index([startsAt])
+  @@index([endsAt])
+  @@index([hidden, startsAt])
   @@index([status, startsAt])
   @@index([familyId, startsAt])
 }
