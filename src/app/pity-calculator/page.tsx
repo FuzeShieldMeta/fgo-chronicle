@@ -18,8 +18,6 @@ import {
   soloSsrPercent,
 } from "./_lib/pity-reference";
 
-export const revalidate = 3600;
-
 export const metadata = buildPageMetadata({
   title: "FGO Pity & Summon Odds Calculator",
   description:

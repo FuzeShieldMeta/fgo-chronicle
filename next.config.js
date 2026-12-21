@@ -69,8 +69,6 @@ const config = {
   },
   images: {
     unoptimized: true,
-    formats: ["image/webp"],
-    minimumCacheTTL: 31536000,
     remotePatterns: storageHostname
       ? ["faces", "banners"].map((prefix) => ({
           protocol: /** @type {const} */ ("https"),

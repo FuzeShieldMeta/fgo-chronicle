@@ -20,7 +20,8 @@ import {
   standardSoloSsrRate,
   standardSummonRates,
 } from "~/app/timeline/_lib/summon-rate";
-import { loadPlayerForecastProfile } from "~/app/timeline/_lib/player-forecast";
+import { copyTextWithFallback } from "~/app/_lib/clipboard";
+import { readSavedBalances } from "../_lib/saved-balances";
 
 const RATE_PRESETS = [
   {
@@ -94,15 +95,8 @@ export function PityCalculatorClient() {
 
   useEffect(() => {
     try {
-      const profile = loadPlayerForecastProfile(window.localStorage);
-      if (profile) {
-        const balances = profile.snapshot.balances;
-        setSavedBalances({
-          sq: balances.SAINT_QUARTZ,
-          tickets: balances.SUMMON_TICKET,
-          fragments: balances.SAINT_QUARTZ_FRAGMENT,
-        });
-      }
+      const balances = readSavedBalances(window.localStorage);
+      if (balances) setSavedBalances(balances);
     } catch {
       // Ignore storage access errors.
     }
@@ -172,30 +166,7 @@ export function PityCalculatorClient() {
     }
     const query = params.toString();
     const shareUrl = `${window.location.origin}/pity-calculator?${query}`;
-    let copied = false;
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    if (!copied && typeof document !== "undefined") {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = shareUrl;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextWithFallback(shareUrl);
     if (copied) {
       setCopiedOdds(true);
       if (copyTimerRef.current !== null) {
