@@ -2,11 +2,17 @@ import { normaliseServantClassName } from "~/shared/featured-servants";
 import { formatPoolOddsPercent } from "~/shared/banner-format";
 import {
   assertCanvasReadbackUnblocked,
+  canvasToPngBlob,
   drawCoverImage,
+  drawRoundedRect,
   loadExportImage,
   resolveExportFontFamily,
   truncateCanvasText as truncateText,
 } from "./canvas-export-utils";
+import {
+  darkPalette as baseDarkPalette,
+  lightPalette as baseLightPalette,
+} from "./export-palette";
 
 export interface DestinyOrderExportSlot {
   label: string;
@@ -23,46 +29,14 @@ export interface DestinyOrderExportOptions {
   generatedAtLabel?: string;
 }
 
-type ExportPalette = {
-  appBarNavy: string;
-  appBarGold: string;
-  canvasBg: string;
-  surfaceL2: string;
-  divider: string;
-  primaryText: string;
-  secondaryText: string;
-  paidRail: string;
-  goldTagBg: string;
-  goldTagText: string;
-  brandLink: string;
-};
-
-const darkPalette: ExportPalette = {
-  appBarNavy: "#1d3b66",
-  appBarGold: "#d4a94e",
-  canvasBg: "#0c1424",
-  surfaceL2: "#1a2942",
-  divider: "#2a3f5f",
-  primaryText: "#f1f5f9",
-  secondaryText: "#94a3b8",
+const darkPalette = {
+  ...baseDarkPalette,
   paidRail: "#fbbf24",
-  goldTagBg: "rgba(212, 169, 78, 0.16)",
-  goldTagText: "#f3d284",
-  brandLink: "#7dd3fc",
 };
 
-const lightPalette: ExportPalette = {
-  appBarNavy: "#1d3b66",
-  appBarGold: "#d4a94e",
-  canvasBg: "#f6f7f9",
-  surfaceL2: "#f8fafd",
-  divider: "#cbd5e1",
-  primaryText: "#0f172a",
-  secondaryText: "#475569",
+const lightPalette = {
+  ...baseLightPalette,
   paidRail: "#b45309",
-  goldTagBg: "rgba(212, 169, 78, 0.16)",
-  goldTagText: "#92400e",
-  brandLink: "#1d3b66",
 };
 
 export function destinyOrderExportFilename(
@@ -76,19 +50,6 @@ export function destinyOrderExportFilename(
       ? "seven-classes"
       : lower.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "lineup";
   return `fgo-chronicle-destiny-order-${variant}-${year}.png`;
-}
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.closePath();
 }
 
 function wrapTwoLines(
@@ -415,10 +376,5 @@ export async function exportDestinyOrderPng(
   ctx.restore();
 
   assertCanvasReadbackUnblocked(canvas);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("Could not encode Destiny Order PNG."));
-    }, "image/png");
-  });
+  return canvasToPngBlob(canvas, "Could not encode Destiny Order PNG.");
 }

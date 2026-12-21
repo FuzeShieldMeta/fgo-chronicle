@@ -233,6 +233,31 @@ export function truncateCanvasText(
   return `${result.trimEnd()}…`;
 }
 
+export function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.closePath();
+}
+
+export function canvasToPngBlob(
+  canvas: HTMLCanvasElement,
+  errorMessage = "Could not encode PNG export.",
+): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error(errorMessage));
+    }, "image/png");
+  });
+}
+
 export function drawCoverImage(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,

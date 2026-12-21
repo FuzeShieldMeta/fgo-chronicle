@@ -6,7 +6,7 @@ import { siteName } from "~/app/_lib/site";
 import {
   lightPalette as colours,
   rarityTagColours,
-} from "~/app/timeline/_lib/roadmap-export";
+} from "~/app/timeline/_lib/export-palette";
 import {
   standardSsrOdds,
   summonPityThreshold,
