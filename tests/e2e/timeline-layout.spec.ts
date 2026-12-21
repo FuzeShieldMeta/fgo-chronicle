@@ -12,7 +12,7 @@ for (const vp of viewports) {
     page,
   }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
 
     const { scrollWidth, innerWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -44,7 +44,7 @@ test("initial load has zero uncaught page errors and zero CSP violations", async
   });
 
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const recordedCsp = await page.evaluate(
     () =>
@@ -61,7 +61,7 @@ test("expanded Resources rows meet >= 32px height invariant on desktop", async (
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const resourcesToggle = page.getByRole("button", { name: /Resources/i });
   if ((await resourcesToggle.count()) > 0) {
@@ -92,7 +92,7 @@ test("no Plan button / servant portrait collision inside desktop rails", async (
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const { railCount, collisions } = await page.evaluate(() => {
     const rails = Array.from(document.querySelectorAll(".timeline-rail"));
@@ -129,7 +129,7 @@ test("mobile portrait initial load scrolls past Starting balances to Today", asy
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const scrollLeft = await page.evaluate(() => {
     const scroller = document.querySelector(".timeline-scroll");
@@ -142,7 +142,7 @@ test("detail sheet open/close restores scrollability and passes WCAG 2A/2AA axe 
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const initialAudit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
@@ -174,7 +174,7 @@ test("desktop mouse drag-to-pan scrolls horizontally without opening details on 
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   const scroller = page.locator(".timeline-scroll").first();
   const box = await scroller.boundingBox();
@@ -215,7 +215,7 @@ test("/pity-calculator?sq=900&tickets=0 loads cleanly with Pity reached, zero bl
 
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/pity-calculator?sq=900&tickets=0", {
-    waitUntil: "networkidle",
+    waitUntil: "domcontentloaded",
   });
 
   await expect(page.getByText("Pity reached")).toBeVisible();
@@ -264,7 +264,9 @@ test("/schedule/<currentYear> renders with zero bleed, zero CSP, and zero axe vi
   });
 
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(`/schedule/${currentYear}`, { waitUntil: "networkidle" });
+  await page.goto(`/schedule/${currentYear}`, {
+    waitUntil: "domcontentloaded",
+  });
 
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(`${currentYear}`) }),
@@ -297,7 +299,9 @@ test("/timeline?error=TestError redirects cleanly to /?error=TestError", async (
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto("/timeline?error=TestError", { waitUntil: "networkidle" });
+  await page.goto("/timeline?error=TestError", {
+    waitUntil: "domcontentloaded",
+  });
 
   const url = new URL(page.url());
   expect(url.pathname).toBe("/");

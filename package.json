@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "next build",
-    "check": "eslint . && tsc --noEmit",
+    "check": "eslint . --max-warnings 0 && tsc --noEmit",
     "ci:local": "npm run format:check && npm run check && npm run test:coverage && TZ=America/Los_Angeles npm test && TZ=Pacific/Auckland npm test && npm run build",
     "curator:access": "node --env-file=.env scripts/curator-access.mjs",
     "data:backfill-event-banners": "node --import tsx --env-file=.env scripts/backfill-event-banners.mjs",
@@ -33,7 +33,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "postinstall": "prisma generate",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "preview": "next build && next start",
     "start": "next start",

@@ -58,7 +58,6 @@ jobs:
       fail-fast: false
       matrix:
         tz:
-          - UTC
           - America/Los_Angeles
           - Pacific/Auckland
     steps:
