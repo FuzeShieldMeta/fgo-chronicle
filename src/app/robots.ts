@@ -10,6 +10,5 @@ export default function robots(): MetadataRoute.Robots {
       disallow: ["/api/", "/dev", "/curator"],
     },
     sitemap: new URL("/sitemap.xml", siteUrl).toString(),
-    host: siteUrl.origin,
   };
 }
