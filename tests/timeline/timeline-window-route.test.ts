@@ -8,7 +8,7 @@ function currentDay() {
 }
 
 describe("handleTimelineWindowRequest", () => {
-  it("uses the server cache without an independent stale CDN copy", async () => {
+  it("allows Vercel Edge caching with stale-while-revalidate on public window responses", async () => {
     const window = {
       index: 1,
       fromDay: "2026-10-14",
@@ -25,7 +25,7 @@ describe("handleTimelineWindowRequest", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
-      "public, max-age=0, must-revalidate",
+      "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400",
     );
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
