@@ -854,6 +854,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           onChooseDate={onToggleSummonDateSelection}
           planButtonRef={planButtonRef}
           nextPity={nextPity}
+          scheduleYear={Number(scheduleStartDay.slice(0, 4))}
         />
       )}
     </TimelineDetailsLayer>

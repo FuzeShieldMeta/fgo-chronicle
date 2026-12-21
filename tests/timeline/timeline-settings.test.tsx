@@ -111,4 +111,40 @@ describe("Timeline settings", () => {
     expect(signedInHtml).not.toContain("Getting started");
     expect(signedInHtml).not.toContain("Back up your planner");
   });
+
+  it("renders crawlable internal links in the Details idle footer for every user state", () => {
+    const profile = {
+      version: 2 as const,
+      snapshot: {
+        effectiveDate: "2026-12-21",
+        balances: emptyForecastBalances,
+      },
+      cumulativeLoginCount: 100,
+      consecutiveLoginDay: null,
+      includeMonthlyManaPrismTickets: true,
+      includeWeeklyMasterMissions: true,
+    };
+
+    for (const variant of [
+      { profile: null, signedIn: false },
+      { profile, signedIn: false },
+      { profile, signedIn: true },
+    ]) {
+      const html = renderToStaticMarkup(
+        <TimelineDetailsPlaceholder
+          profile={variant.profile}
+          signedIn={variant.signedIn}
+          scheduleYear={2027}
+          onOpenProfile={() => undefined}
+          onOpenAccount={() => undefined}
+        />,
+      );
+      expect(html).toContain('href="/servants"');
+      expect(html).toContain('href="/pity-calculator"');
+      expect(html).toContain('href="/schedule/2027"');
+      expect(html).toContain("2027 schedule");
+      expect(html).toContain('href="/methodology"');
+      expect(html).toContain('href="/privacy"');
+    }
+  });
 });

@@ -65,6 +65,7 @@ export function TimelineDetailsPlaceholder({
   onChooseDate,
   planButtonRef,
   nextPity,
+  scheduleYear,
 }: {
   profile: PlayerForecastProfile | null;
   signedIn?: boolean;
@@ -73,7 +74,9 @@ export function TimelineDetailsPlaceholder({
   onChooseDate?: () => void;
   planButtonRef?: RefObject<HTMLButtonElement | null>;
   nextPity?: NextPityInfo;
+  scheduleYear?: number;
 }) {
+  const resolvedScheduleYear = scheduleYear ?? new Date().getUTCFullYear();
   const [syncPromptDismissed, setSyncPromptDismissed] = useState(false);
 
   useEffect(() => {
@@ -303,11 +306,29 @@ export function TimelineDetailsPlaceholder({
       </section>
 
       <footer className="timeline-support-footer">
-        Free, ad-free fan project ·{" "}
-        <a href={kofiSupportUrl} target="_blank" rel="noopener noreferrer">
-          Support hosting on Ko-fi
-        </a>{" "}
-        · <Link href="/privacy">Privacy policy</Link>
+        <nav
+          className="timeline-support-footer-row"
+          aria-label="Planner guides and tools"
+        >
+          <Link href="/servants">Servants</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/pity-calculator">Pity calculator</Link>
+          <span aria-hidden="true">·</span>
+          <Link href={`/schedule/${resolvedScheduleYear}`}>
+            {resolvedScheduleYear} schedule
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/methodology">Methodology</Link>
+        </nav>
+        <p className="timeline-support-footer-row">
+          <span>Free, ad-free fan project</span>
+          <span aria-hidden="true">·</span>
+          <a href={kofiSupportUrl} target="_blank" rel="noopener noreferrer">
+            Support hosting on Ko-fi
+          </a>
+          <span aria-hidden="true">·</span>
+          <Link href="/privacy">Privacy policy</Link>
+        </p>
       </footer>
     </TimelinePanel>
   );
