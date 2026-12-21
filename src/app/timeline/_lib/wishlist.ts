@@ -35,21 +35,12 @@ export function loadWishlist(storage?: Storage): WishlistItem[] {
     if (!Array.isArray(parsed)) return [];
     const byKey = new Map<string, WishlistItem>();
     for (const item of parsed) {
-      if (
-        !item ||
-        typeof item !== "object" ||
-        typeof (item as WishlistItem).key !== "string" ||
-        typeof (item as WishlistItem).name !== "string" ||
-        typeof (item as WishlistItem).startsAtIso !== "string" ||
-        ((item as WishlistItem).tier !== "MUST_PULL" &&
-          (item as WishlistItem).tier !== "MAYBE")
-      ) {
-        continue;
-      }
-      const typed = item as WishlistItem;
-      const key = normaliseWishlistKey(typed.key);
-      if (!byKey.has(key) || typed.key === key) {
-        byKey.set(key, { ...typed, key });
+      const result = wishlistItemSchema.safeParse(item);
+      if (!result.success) continue;
+      const valid = result.data;
+      const key = normaliseWishlistKey(valid.key);
+      if (!byKey.has(key) || valid.key === key) {
+        byKey.set(key, { ...valid, key });
       }
     }
     return [...byKey.values()];

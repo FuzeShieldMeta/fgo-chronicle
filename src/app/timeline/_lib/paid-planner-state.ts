@@ -30,9 +30,7 @@ function resolveStorage(storage?: Storage): Storage | undefined {
   return typeof window !== "undefined" ? window.localStorage : undefined;
 }
 
-function isRating(value: unknown): value is GssrServantRating {
-  return value === "want" || value === "okay" || value === "skip";
-}
+const positiveIntegerKey = /^[1-9]\d*$/;
 
 export function cleanGssrRatings(input: unknown): GssrRatingsMap {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -40,9 +38,15 @@ export function cleanGssrRatings(input: unknown): GssrRatingsMap {
   }
   const clean: GssrRatingsMap = {};
   for (const [key, value] of Object.entries(input)) {
-    const id = Number(key);
-    if (Number.isSafeInteger(id) && id > 0 && isRating(value)) {
-      clean[String(id)] = value;
+    const parsedRating = gssrRatingSchema.safeParse(value);
+    if (!parsedRating.success) continue;
+    const normalisedKey = positiveIntegerKey.test(key)
+      ? key
+      : Number.isSafeInteger(Number(key)) && Number(key) > 0
+        ? String(Number(key))
+        : null;
+    if (normalisedKey) {
+      clean[normalisedKey] = parsedRating.data;
     }
   }
   return clean;
