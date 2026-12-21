@@ -665,8 +665,14 @@ function TimelineScheduleContent({
           setLoadingWindowIndex(null);
         });
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((error: unknown) => {
+        if (
+          !active ||
+          controller.signal.aborted ||
+          (error instanceof Error && error.name === "AbortError")
+        ) {
+          return;
+        }
         setTimelineLoadError(true);
         setLoadingWindowIndex(null);
       });
@@ -2905,13 +2911,21 @@ function TimelineScheduleContent({
       ) : null}
       {!forecastReady && !selectedDay ? forecastHistoryMessage : null}
       {rewardStorageError ? (
-        <p className="timeline-preference-notice" role="status">
+        <p
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           Your browser could not save forecast settings. Changes apply until you
           reload this page.
         </p>
       ) : null}
       {user && plannerSync.status === "LOCAL_ONLY" ? (
-        <div className="timeline-preference-notice" role="status">
+        <div
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           <span>
             Cloud sync is unavailable. Changes are still saved in this browser.
           </span>
@@ -2923,7 +2937,11 @@ function TimelineScheduleContent({
       {user &&
       plannerSync.status === "CONFLICT" &&
       !plannerSync.conflict?.open ? (
-        <div className="timeline-preference-notice" role="status">
+        <div
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           <span>Cloud sync is paused until you choose which copy to keep.</span>
           <button type="button" onClick={plannerSync.openConflict}>
             Choose a copy
@@ -2931,18 +2949,30 @@ function TimelineScheduleContent({
         </div>
       ) : null}
       {entries.length === 0 ? (
-        <p className="timeline-preference-notice" role="status">
+        <p
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           No events or summoning campaigns are available for this period.
           Balances and summon planning are still available.
         </p>
       ) : null}
       {summonStorageWarning ? (
-        <p className="timeline-preference-notice" role="status">
+        <p
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           {summonStorageWarning} Other saved sessions remain available.
         </p>
       ) : null}
       {timelineLoadError ? (
-        <div className="timeline-preference-notice" role="status">
+        <div
+          className="timeline-preference-notice"
+          role="status"
+          data-nosnippet=""
+        >
           <span>
             The timeline is available through{" "}
             <time dateTime={loadedTimeline.throughDay}>
@@ -2961,7 +2991,7 @@ function TimelineScheduleContent({
         </div>
       ) : null}
       {loadingWindowIndex !== null ? (
-        <p className="sr-only" role="status">
+        <p className="sr-only" role="status" data-nosnippet="">
           Loading later timeline dates.
         </p>
       ) : null}
