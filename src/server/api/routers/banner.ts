@@ -134,7 +134,7 @@ export const bannerRouter = createTRPCRouter({
         },
       });
 
-      if (!banner) {
+      if (!banner || banner.hidden) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Banner not found.",

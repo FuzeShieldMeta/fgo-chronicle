@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { timelineRouter } from "~/server/api/routers/timeline";
+import { bannerRouter } from "~/server/api/routers/banner";
 
 function createDatabaseMock() {
   return {
@@ -691,5 +692,31 @@ describe("timelineRouter.details", () => {
       createCaller(database).details({ kind: "EVENT", id: "missing" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(database.banner.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("rejects hidden banners with NOT_FOUND on timeline.details and banner.byId", async () => {
+    const database = createDatabaseMock();
+    database.banner.findUnique.mockResolvedValue({
+      ...shared,
+      id: "hidden-banner",
+      name: "Hidden Banner",
+      startsAt: new Date("2026-09-10T04:00:00Z"),
+      hidden: true,
+      featured: [],
+      summonLineups: [],
+    });
+
+    await expect(
+      createCaller(database).details({ kind: "BANNER", id: "hidden-banner" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const bannerCaller = bannerRouter.createCaller({
+      db: database as never,
+      headers: new Headers(),
+      session: null,
+    });
+    await expect(
+      bannerCaller.byId({ id: "hidden-banner" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

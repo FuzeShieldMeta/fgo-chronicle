@@ -1509,7 +1509,7 @@ export const timelineRouter = createTRPCRouter({
           },
         });
 
-        if (!banner) {
+        if (!banner || banner.hidden) {
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "Timeline entry not found.",
