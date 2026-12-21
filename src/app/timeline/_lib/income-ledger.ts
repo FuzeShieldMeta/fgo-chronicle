@@ -43,11 +43,11 @@ export const incomeResourceShortLabels: Record<ForecastResourceType, string> = {
 };
 
 export const incomeResourceIcons: Record<ForecastResourceType, string> = {
-  SAINT_QUARTZ: "https://static.atlasacademy.io/NA/Items/6.png",
-  SUMMON_TICKET: "https://static.atlasacademy.io/NA/Items/4001.png",
-  SAINT_QUARTZ_FRAGMENT: "https://static.atlasacademy.io/NA/Items/16.png",
-  HOLY_GRAIL: "https://static.atlasacademy.io/NA/Items/7999.png",
-  CRYSTALLIZED_LORE: "https://static.atlasacademy.io/NA/Items/6999.png",
+  SAINT_QUARTZ: "/icons/saint-quartz.png",
+  SUMMON_TICKET: "/icons/summon-ticket.png",
+  SAINT_QUARTZ_FRAGMENT: "/icons/sq-fragment.png",
+  HOLY_GRAIL: "/icons/holy-grail.png",
+  CRYSTALLIZED_LORE: "/icons/crystallized-lore.png",
 };
 
 export type IncomeContribution = {
