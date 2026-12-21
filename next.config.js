@@ -9,6 +9,7 @@ import {
 } from "./src/server/services/servant-storage-config.mjs";
 
 const storageOrigin = servantStorageOrigin(process.env.IMAGE_STORAGE_URL);
+const storageHostname = storageOrigin ? new URL(storageOrigin).hostname : null;
 const isProduction = process.env.NODE_ENV === "production";
 
 const contentSecurityPolicy = [
@@ -71,16 +72,14 @@ const config = {
     formats: ["image/webp"],
     minimumCacheTTL: 31536000,
     remotePatterns: [
-      ...(storageOrigin
-        ? [
-            {
-              protocol: /** @type {const} */ ("https"),
-              hostname: new URL(storageOrigin).hostname,
-              port: "",
-              pathname: `${servantThumbnailPublicPath}/faces/**`,
-              search: "",
-            },
-          ]
+      ...(storageHostname
+        ? ["faces", "banners"].map((prefix) => ({
+            protocol: /** @type {const} */ ("https"),
+            hostname: storageHostname,
+            port: "",
+            pathname: `${servantThumbnailPublicPath}/${prefix}/**`,
+            search: "",
+          }))
         : []),
       {
         protocol: "https",
@@ -101,13 +100,6 @@ const config = {
         hostname: "static.atlasacademy.io",
         port: "",
         pathname: "/NA/Banner/**",
-        search: "",
-      },
-      {
-        protocol: "https",
-        hostname: "static.atlasacademy.io",
-        port: "",
-        pathname: "/NA/Items/**",
         search: "",
       },
     ],

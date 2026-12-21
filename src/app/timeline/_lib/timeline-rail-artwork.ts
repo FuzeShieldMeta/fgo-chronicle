@@ -3,6 +3,10 @@ import {
   railArtworkLayout,
   timelineLayout,
 } from "~/app/timeline/_lib/timeline-layout-config";
+import {
+  isAtlasEventBannerUrl,
+  isMirroredEventBannerUrl,
+} from "~/shared/servant-assets-config.mjs";
 
 type RailArtworkCandidate = {
   category: TimelineCategory;
@@ -14,29 +18,16 @@ type RailArtworkSpace = {
   minimumWidth: number;
 };
 
-const atlasArtworkHost = "static.atlasacademy.io";
-const atlasEventBannerPath = /^\/(?:JP|NA)\/Banner\//i;
-
-function isSupportedAtlasArtwork(artworkUrl: string) {
-  try {
-    const url = new URL(artworkUrl);
-    return (
-      url.protocol === "https:" &&
-      url.hostname.toLowerCase() === atlasArtworkHost &&
-      url.port === "" &&
-      url.search === "" &&
-      url.hash === "" &&
-      atlasEventBannerPath.test(decodeURIComponent(url.pathname))
-    );
-  } catch {
-    return false;
-  }
+function isSupportedEventArtwork(artworkUrl: string) {
+  return (
+    isMirroredEventBannerUrl(artworkUrl) || isAtlasEventBannerUrl(artworkUrl)
+  );
 }
 
 export function eventArtworkUrl(family?: { artworkUrl: string | null } | null) {
   const artworkUrl = family?.artworkUrl?.trim();
 
-  if (!artworkUrl || !isSupportedAtlasArtwork(artworkUrl)) {
+  if (!artworkUrl || !isSupportedEventArtwork(artworkUrl)) {
     return null;
   }
 

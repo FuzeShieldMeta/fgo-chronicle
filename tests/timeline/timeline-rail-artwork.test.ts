@@ -18,6 +18,22 @@ describe("railArtworkUrl", () => {
     );
   });
 
+  it("accepts mirrored Supabase Storage event banner URLs", () => {
+    const mirroredUrl = `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/banners/${"a".repeat(64)}.webp`;
+    expect(eventArtworkUrl({ artworkUrl: mirroredUrl })).toBe(mirroredUrl);
+    expect(
+      railArtworkUrl(
+        { category: "EVENT", family: { artworkUrl: mirroredUrl } },
+        availableSpace,
+      ),
+    ).toBe(mirroredUrl);
+  });
+
+  it("rejects non-banner Supabase Storage paths", () => {
+    const faceUrl = `https://exampleproject.supabase.co/storage/v1/object/public/servant-thumbnails/faces/100/${"a".repeat(64)}.webp`;
+    expect(eventArtworkUrl({ artworkUrl: faceUrl })).toBeNull();
+  });
+
   it("does not duplicate family artwork on income or summoning rails", () => {
     expect(
       railArtworkUrl({ category: "INCOME_SOURCE", family }, availableSpace),
