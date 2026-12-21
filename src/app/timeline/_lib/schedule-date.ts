@@ -22,17 +22,53 @@ const shortMonthDayFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 const nzIntFormat = new Intl.NumberFormat("en-NZ");
+const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>();
+
+function getCachedDateTimeFormat(
+  key: string,
+  create: () => Intl.DateTimeFormat,
+) {
+  let formatter = dateTimeFormatCache.get(key);
+  if (!formatter) {
+    formatter = create();
+    if (dateTimeFormatCache.size < 200) {
+      dateTimeFormatCache.set(key, formatter);
+    }
+  }
+  return formatter;
+}
 
 export function formatInt(value: number) {
   return nzIntFormat.format(value);
 }
 
+export function formatSignedDelta(value: number, compact = false) {
+  const normalised = Object.is(value, -0) ? 0 : value;
+  const formatted = compact
+    ? String(Math.abs(normalised))
+    : formatInt(Math.abs(normalised));
+  if (normalised > 0) return `+${formatted}`;
+  if (normalised < 0) return `−${formatted}`;
+  return "0";
+}
+
+export function activeScheduleYears(now = new Date()): number[] {
+  const currentYear = now.getUTCFullYear();
+  return [currentYear, currentYear + 1, currentYear + 2];
+}
+
 export function shortTimeZoneLabel(timeZone: string, reference: Date): string {
+  if (timeZone === "UTC" || timeZone === "Etc/UTC") return "UTC";
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      timeZoneName: "short",
-    }).formatToParts(reference);
+    const formatter = getCachedDateTimeFormat(
+      `tz:en-US:${timeZone}`,
+      () =>
+        new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          timeZoneName: "short",
+        }),
+    );
+    const parts = formatter.formatToParts(reference);
     return (
       parts.find((part) => part.type === "timeZoneName")?.value ?? timeZone
     );
@@ -173,7 +209,10 @@ export function formatCalendarRange(
   if (!end) return `${formatCalendarDay(start, locale)} – End date unknown`;
   if (end < start)
     return `${formatCalendarDay(start, locale)} – ${formatCalendarDay(end, locale)}`;
-  const formatter = new Intl.DateTimeFormat(locale, dateOnlyFormatOptions);
+  const formatter = getCachedDateTimeFormat(
+    `dateOnly:${locale}`,
+    () => new Intl.DateTimeFormat(locale, dateOnlyFormatOptions),
+  );
   // ICU versions use different widths of space around the range separator.
   return formatter
     .formatRange(new Date(start), new Date(end))
@@ -354,16 +393,25 @@ export function formatScheduleDate(
   if (!value) return missingLabel;
 
   if (precision === "DATE_ONLY") {
-    return new Intl.DateTimeFormat(locale, dateOnlyFormatOptions).format(value);
+    const formatter = getCachedDateTimeFormat(
+      `dateOnly:${locale ?? "default"}`,
+      () => new Intl.DateTimeFormat(locale, dateOnlyFormatOptions),
+    );
+    return formatter.format(value);
   }
 
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-    timeZoneName: "short",
-  }).format(value);
+  const formatter = getCachedDateTimeFormat(
+    `exact:${locale ?? "default"}:${timeZone}`,
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone,
+        timeZoneName: "short",
+      }),
+  );
+  return formatter.format(value);
 }

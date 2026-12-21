@@ -2,14 +2,14 @@ import type { MetadataRoute } from "next";
 
 import { servantForecasts } from "./servants/servant-forecast";
 import { siteUrl } from "~/app/_lib/site-url";
+import { activeScheduleYears } from "~/app/timeline/_lib/schedule-date";
 import { servantPath } from "~/shared/servant-slug";
 
 export const revalidate = 21600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const currentYear = now.getUTCFullYear();
-  const activeYears = [currentYear, currentYear + 1, currentYear + 2];
+  const activeYears = activeScheduleYears(now);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {

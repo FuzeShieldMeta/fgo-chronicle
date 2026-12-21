@@ -45,11 +45,12 @@ const shortTooltipUnit: Record<ForecastResourceType, string> = {
 };
 
 function signedAmount(value: number, compact = false) {
+  const normalised = Object.is(value, -0) ? 0 : value;
   const amount = compact
-    ? displayAmount(Math.abs(value))
-    : String(Math.abs(value));
-  if (value > 0) return `+${amount}`;
-  if (value < 0) return `−${amount}`;
+    ? displayAmount(Math.abs(normalised))
+    : String(Math.abs(normalised));
+  if (normalised > 0) return `+${amount}`;
+  if (normalised < 0) return `−${amount}`;
   return "0";
 }
 

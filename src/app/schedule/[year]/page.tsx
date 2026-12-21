@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { buildPageMetadata } from "~/app/_lib/site";
 import {
+  activeScheduleYears,
   scheduleRangeOverlapsYear,
   serialiseScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
@@ -19,11 +20,6 @@ import {
 } from "./_components/schedule-ledger-client";
 
 export const revalidate = 21600;
-
-function activeScheduleYears(now = new Date()): number[] {
-  const currentYear = now.getUTCFullYear();
-  return [currentYear, currentYear + 1, currentYear + 2];
-}
 
 function parseScheduleYear(raw: string): number | null {
   if (!/^\d{4}$/.test(raw)) return null;

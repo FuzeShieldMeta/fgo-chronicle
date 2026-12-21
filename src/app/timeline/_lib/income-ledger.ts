@@ -191,7 +191,7 @@ function loginMilestoneContributions(
   const firstOffset =
     currentCount === null || currentCount === undefined
       ? rule.intervalDays
-      : currentCount < 100
+      : currentCount < rule.firstRewardDay
         ? rule.firstRewardDay - currentCount
         : rule.intervalDays - (currentCount % rule.intervalDays || 0);
   const contributions: IncomeContribution[] = [];

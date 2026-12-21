@@ -37,9 +37,9 @@ import {
 } from "~/app/timeline/_lib/timeline-rail-artwork";
 import Link from "next/link";
 import { kofiSupportUrl } from "~/app/_lib/support";
-import { api, type RouterOutputs } from "~/trpc/react";
-
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
+import { api } from "~/trpc/react";
+import { formatSignedDelta } from "../_lib/schedule-date";
+import type { TimelineEntry } from "../_lib/timeline-types";
 
 function formatType(value: string) {
   return value
@@ -347,9 +347,7 @@ export function TimelineDetailsPlaceholder({
 }
 
 function signedAmount(value: number) {
-  if (value > 0) return `+${value.toLocaleString("en")}`;
-  if (value < 0) return `−${Math.abs(value).toLocaleString("en")}`;
-  return "0";
+  return formatSignedDelta(value);
 }
 
 function RewardInclusionControls({

@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-import { formatScheduleDayRange } from "~/app/timeline/_lib/schedule-date";
+import {
+  formatScheduleDayRange,
+  shortTimeZoneLabel,
+} from "~/app/timeline/_lib/schedule-date";
 import {
   calendarDayDistance,
   calendarDayKey,
@@ -13,17 +16,7 @@ export function formatTimeZoneShortLabel(
   timeZone: string,
   referenceDate = new Date(),
 ): string {
-  if (timeZone === "UTC" || timeZone === "Etc/UTC") return "UTC";
-  try {
-    const parts = new Intl.DateTimeFormat("en", {
-      timeZone,
-      timeZoneName: "short",
-    }).formatToParts(referenceDate);
-    const label = parts.find((part) => part.type === "timeZoneName")?.value;
-    return label ?? timeZone;
-  } catch {
-    return "UTC";
-  }
+  return shortTimeZoneLabel(timeZone, referenceDate);
 }
 
 export function useBrowserTimeZone(): string {

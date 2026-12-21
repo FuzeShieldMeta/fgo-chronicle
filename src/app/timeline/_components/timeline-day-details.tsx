@@ -6,6 +6,7 @@ import { TimelinePanelHeader } from "./timeline-panel-header";
 import {
   formatCalendarDay,
   formatPlannerDayCountdown,
+  formatSignedDelta,
 } from "../_lib/schedule-date";
 
 import {
@@ -85,11 +86,6 @@ function compactBannerTitle(bannerName: string, servantName: string): string {
     .replace(new RegExp(`\\s*[:\\-–—]\\s*${escaped}\\s*$`, "i"), "")
     .trim();
   return trimmed || bannerName;
-}
-
-function formatSignedDelta(value: number): string {
-  const abs = Math.abs(value).toLocaleString("en-NZ");
-  return value > 0 ? `+${abs}` : `−${abs}`;
 }
 
 type StatusToast = {

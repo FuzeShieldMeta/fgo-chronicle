@@ -83,6 +83,24 @@ function dayKeyFromNumber(value: number) {
   return new Date(value * DAY_MS).toISOString().slice(0, 10);
 }
 
+const calendarDayFormatCache = new Map<string, Intl.DateTimeFormat>();
+
+function getCalendarDayFormat(timeZone: string) {
+  let formatter = calendarDayFormatCache.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-NZ", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    if (calendarDayFormatCache.size < 100) {
+      calendarDayFormatCache.set(timeZone, formatter);
+    }
+  }
+  return formatter;
+}
+
 export function calendarDayKey(
   value: Date,
   precision: ScheduleTimePrecision,
@@ -92,12 +110,7 @@ export function calendarDayKey(
     return value.toISOString().slice(0, 10);
   }
 
-  const parts = new Intl.DateTimeFormat("en-NZ", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
+  const parts = getCalendarDayFormat(timeZone).formatToParts(value);
   const values = new Map(parts.map(({ type, value: part }) => [type, part]));
 
   return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
