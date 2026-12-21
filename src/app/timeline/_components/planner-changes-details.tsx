@@ -169,10 +169,6 @@ function resolveSessionPresentation(health: SessionHealth): {
         badge: { label: "Below reserve", tone: "reserve" },
       };
     case "pity":
-      return {
-        spine: "on-track",
-        badge: { label: "Pity ready", tone: "pity" },
-      };
     case "on-track":
       return { spine: "on-track", badge: null };
   }
@@ -315,12 +311,6 @@ function formatShortfallSummary(after: {
   return parts.length > 0 ? `Shortfall (${parts.join(", ")})` : "Shortfall";
 }
 
-function targetRarityLabel(rarity?: number | null): string {
-  if (rarity === 4) return "SR";
-  if (rarity === 3) return "R";
-  return "SSR";
-}
-
 function formatDisambiguatedShareName(
   name: string,
   className?: string | null,
@@ -409,7 +399,6 @@ function SummonPlanRow({
   const servantUrl = servant ? servantAtlasUrl(servant) : null;
   const displayClassName = normaliseServantClassName(servant?.className);
   const rarity = servant?.rarity ?? null;
-  const rarityLabel = targetRarityLabel(rarity);
 
   const servantIdentityContent = (
     <>
@@ -527,7 +516,7 @@ function SummonPlanRow({
                     </span>
                   ) : (
                     <span className="timeline-plans-metric-muted">
-                      ~{np1OddsPercent}% NP1 {rarityLabel}
+                      ~{np1OddsPercent}% NP1
                     </span>
                   )}
                 </>

@@ -14,7 +14,11 @@ export function ShortfallWarningIcon() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={{ flexShrink: 0, verticalAlign: "-1px", marginInlineEnd: "3px" }}
+      style={{
+        display: "inline-block",
+        flexShrink: 0,
+        verticalAlign: "-1px",
+      }}
     >
       <path d="M8 2 14.5 13.5H1.5L8 2Z" />
       <path d="M8 6.5v3" />
@@ -53,22 +57,19 @@ export function SummonBalanceRows({
       resource: "SAINT_QUARTZ" as const,
       beforeValue: before.SAINT_QUARTZ,
       afterValue: after.SAINT_QUARTZ,
-      delta: [
-        cost.quartzFromFragments
-          ? `+${cost.quartzFromFragments.toLocaleString("en-NZ")} converted`
-          : null,
-        cost.quartzSpent
-          ? `−${cost.quartzSpent.toLocaleString("en-NZ")} spent`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      convertedText: cost.quartzFromFragments
+        ? `+${cost.quartzFromFragments.toLocaleString("en-NZ")} converted`
+        : "",
+      spentText: cost.quartzSpent
+        ? `−${cost.quartzSpent.toLocaleString("en-NZ")} spent`
+        : "",
     },
     {
       resource: "SAINT_QUARTZ_FRAGMENT" as const,
       beforeValue: before.SAINT_QUARTZ_FRAGMENT,
       afterValue: after.SAINT_QUARTZ_FRAGMENT,
-      delta: cost.fragmentsConverted
+      convertedText: "",
+      spentText: cost.fragmentsConverted
         ? `−${cost.fragmentsConverted.toLocaleString("en-NZ")} converted`
         : "",
     },
@@ -76,7 +77,8 @@ export function SummonBalanceRows({
       resource: "SUMMON_TICKET" as const,
       beforeValue: before.SUMMON_TICKET,
       afterValue: after.SUMMON_TICKET,
-      delta: cost.ticketsSpent
+      convertedText: "",
+      spentText: cost.ticketsSpent
         ? `−${cost.ticketsSpent.toLocaleString("en-NZ")} spent`
         : "",
     },
@@ -84,42 +86,56 @@ export function SummonBalanceRows({
 
   return (
     <dl className="timeline-change-balances" aria-label={ariaLabel}>
-      {rows.map(({ resource, beforeValue, afterValue, delta }) => (
-        <div key={resource} data-resource={resource}>
-          <dt>
-            <ResourceLabel resource={resource} compact />
-          </dt>
-          <dd>
-            <small
-              className="timeline-change-balance-delta"
-              data-shortfall={afterValue < 0 ? "true" : undefined}
-            >
-              {delta}
-            </small>
-            <span className="timeline-change-balance-before">
-              {includeSrLabels ? (
-                <span className="sr-only">Before: </span>
-              ) : null}
-              {beforeValue.toLocaleString("en-NZ")}
-            </span>
-            <span className="timeline-change-balance-arrow" aria-hidden="true">
-              →
-            </span>
-            {includeSrLabels ? <span className="sr-only"> to </span> : null}
-            <span
-              className="timeline-change-balance-after"
-              data-changed={afterValue !== beforeValue ? "true" : undefined}
-              data-shortfall={afterValue < 0 ? "true" : undefined}
-            >
-              {includeSrLabels ? (
-                <span className="sr-only">After: </span>
-              ) : null}
-              {afterValue < 0 ? <ShortfallWarningIcon /> : null}
-              {afterValue.toLocaleString("en-NZ")}
-            </span>
-          </dd>
-        </div>
-      ))}
+      {rows.map(
+        ({ resource, beforeValue, afterValue, convertedText, spentText }) => (
+          <div key={resource} data-resource={resource}>
+            <dt>
+              <ResourceLabel resource={resource} compact />
+            </dt>
+            <dd>
+              <small className="timeline-change-balance-delta">
+                {afterValue < 0 && spentText ? (
+                  <>
+                    {convertedText ? `${convertedText} · ` : null}
+                    <span
+                      className="timeline-change-balance-delta-spent"
+                      data-shortfall="true"
+                    >
+                      {spentText}
+                    </span>
+                  </>
+                ) : (
+                  [convertedText, spentText].filter(Boolean).join(" · ")
+                )}
+              </small>
+              <span className="timeline-change-balance-before">
+                {includeSrLabels ? (
+                  <span className="sr-only">Before: </span>
+                ) : null}
+                {beforeValue.toLocaleString("en-NZ")}
+              </span>
+              <span
+                className="timeline-change-balance-arrow"
+                aria-hidden="true"
+              >
+                →
+              </span>
+              {includeSrLabels ? <span className="sr-only"> to </span> : null}
+              <span
+                className="timeline-change-balance-after"
+                data-changed={afterValue !== beforeValue ? "true" : undefined}
+                data-shortfall={afterValue < 0 ? "true" : undefined}
+              >
+                {includeSrLabels ? (
+                  <span className="sr-only">After: </span>
+                ) : null}
+                {afterValue < 0 ? <ShortfallWarningIcon /> : null}
+                {afterValue.toLocaleString("en-NZ")}
+              </span>
+            </dd>
+          </div>
+        ),
+      )}
     </dl>
   );
 }

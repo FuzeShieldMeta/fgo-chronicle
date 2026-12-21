@@ -223,7 +223,11 @@ function formatCurrencyBreakdown(snapshot: SearchPullSnapshot): string {
 
 function formatPityLabel(pulls: number): string {
   const count = Math.floor(pulls / summonPityThreshold);
-  return count >= 2 ? `Pity ×${count} ready` : "Pity ready";
+  return count >= 2 ? `Pity ×${count}` : "100% NP1 (Pity)";
+}
+
+function formatOddsPercent(odds: number, cap = 100): number {
+  return Math.min(cap, Number((odds * 100).toFixed(1)));
 }
 
 function formatServantPaidPoolNote(
@@ -262,12 +266,14 @@ function formatDisambiguatedServantName(servant: {
 
 function SearchServants({
   servants,
+  primary = false,
   matching = false,
 }: {
   servants: TimelineSearchEntry["servants"];
+  primary?: boolean;
   matching?: boolean;
 }) {
-  const avatarSize = matching ? 64 : 40;
+  const avatarSize = primary ? 64 : 40;
   return (
     <span className="timeline-search-servants">
       {servants.map((servant) => {
@@ -283,13 +289,13 @@ function SearchServants({
               target="_blank"
               rel="noopener noreferrer"
               className="timeline-search-servant-link"
-              data-other={matching ? undefined : "true"}
+              data-other={primary ? undefined : "true"}
             >
               <ServantThumbnail
                 url={servant.thumbnailUrl}
                 name={servant.name}
                 size={avatarSize}
-                responsive={matching}
+                responsive={primary}
               />
               <span className="timeline-search-servant-body">
                 <strong className="timeline-search-servant-name">
@@ -1188,15 +1194,13 @@ export function TimelineSearchResult({
             {fourStarRate ? (
               <span className="timeline-search-odds-inline">
                 ~
-                {Math.min(
-                  99,
-                  Math.round(
-                    standardSsrOdds(
-                      pullSnapshot.total,
-                      fourStarRate.rate,
-                      Number.POSITIVE_INFINITY,
-                    ) * 100,
+                {formatOddsPercent(
+                  standardSsrOdds(
+                    pullSnapshot.total,
+                    fourStarRate.rate,
+                    Number.POSITIVE_INFINITY,
                   ),
+                  99.9,
                 )}
                 % NP1 SR
               </span>
@@ -1210,8 +1214,8 @@ export function TimelineSearchResult({
               </span>
             ) : (
               <span className="timeline-search-odds-inline">
-                ~{Math.round(standardSsrOdds(pullSnapshot.total) * 100)}% NP1
-                SSR{isFourStarOnlyMatch ? " (banner 5★)" : ""}
+                ~{formatOddsPercent(standardSsrOdds(pullSnapshot.total))}% NP1
+                {isFourStarOnlyMatch ? " (banner 5★)" : ""}
               </span>
             )}
             {showCurrencyBreakdown ? (
@@ -1254,7 +1258,11 @@ export function TimelineSearchResult({
 
         {preview.length ? (
           <div className="timeline-search-servants-block">
-            <SearchServants servants={preview} matching={matching.length > 0} />
+            <SearchServants
+              servants={preview}
+              primary
+              matching={matching.length > 0}
+            />
             {hiddenMatchingCount > 0 ? (
               <button
                 type="button"
@@ -1807,8 +1815,7 @@ export function TimelineSearchDetails({
                   entry.wishlistKey ?? entry.key,
                 );
                 const isPlanned = plannedBannerKeys
-                  ? plannedBannerKeys.has(entry.key) ||
-                    plannedBannerKeys.has(wishlistKey)
+                  ? plannedBannerKeys.has(entry.key)
                   : false;
 
                 // Neutral temporal gap strip between consecutive upcoming banners

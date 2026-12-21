@@ -457,7 +457,7 @@ describe("search servant previews", () => {
     expect(html).toContain('data-spine="standard"');
     expect(html).toContain('data-pity-tier="2"');
     expect(html).toContain('data-spine="paid"');
-    expect(html).toContain("Pity ×2 ready");
+    expect(html).toContain("Pity ×2");
     expect(html).toContain("+7 days between banners · +13 pulls earned");
     expect(html).not.toContain("1 roll per group");
     expect(html).toContain(
@@ -467,13 +467,13 @@ describe("search servant previews", () => {
 
   it("maps pity tiers 1-5+ with Details-consistent phrasing while keeping Standard spine navy/blue", () => {
     const cases = [
-      { pulls: 120, expectedText: "~62% NP1 SSR", expectedTier: null },
-      { pulls: 330, expectedText: "Pity ready", expectedTier: 1 },
-      { pulls: 660, expectedText: "Pity ×2 ready", expectedTier: 2 },
-      { pulls: 990, expectedText: "Pity ×3 ready", expectedTier: 3 },
-      { pulls: 1320, expectedText: "Pity ×4 ready", expectedTier: 4 },
-      { pulls: 1650, expectedText: "Pity ×5 ready", expectedTier: 5 },
-      { pulls: 1980, expectedText: "Pity ×6 ready", expectedTier: 5 },
+      { pulls: 120, expectedText: "~61.9% NP1", expectedTier: null },
+      { pulls: 330, expectedText: "100% NP1 (Pity)", expectedTier: 1 },
+      { pulls: 660, expectedText: "Pity ×2", expectedTier: 2 },
+      { pulls: 990, expectedText: "Pity ×3", expectedTier: 3 },
+      { pulls: 1320, expectedText: "Pity ×4", expectedTier: 4 },
+      { pulls: 1650, expectedText: "Pity ×5", expectedTier: 5 },
+      { pulls: 1980, expectedText: "Pity ×6", expectedTier: 5 },
     ] as const;
 
     for (const { pulls, expectedText, expectedTier } of cases) {
@@ -769,5 +769,79 @@ describe("search servant previews", () => {
     expect(html).toContain("45 results");
     expect(html).toContain("BANNERS (45)");
     expect(html).toContain("Show 5 more banners");
+  });
+
+  it("matches Edit plan strictly by pickup key and renders title-matched preview servants at primary scale", () => {
+    const voyagerEntry: TimelineSearchEntry = {
+      key: "banner:evoc-voyager",
+      wishlistKey: "campaign:evocation-9",
+      kind: "BANNER",
+      name: "Evocation Festival Part 9: Voyager",
+      startsAt: new Date("2027-01-28T04:00:00.000Z"),
+      endsAt: new Date("2027-02-04T03:59:59.000Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      status: "PROJECTED",
+      servants: [
+        {
+          id: 281,
+          name: "Voyager",
+          className: "Foreigner",
+          rarity: 5,
+          thumbnailUrl: "https://example.test/voyager.png",
+        },
+      ],
+    };
+    const tairaEntry: TimelineSearchEntry = {
+      key: "banner:evoc-taira",
+      wishlistKey: "campaign:evocation-9",
+      kind: "BANNER",
+      name: "Evocation Festival Part 9: Taira no Kagekiyo",
+      startsAt: new Date("2027-01-29T04:00:00.000Z"),
+      endsAt: new Date("2027-02-05T03:59:59.000Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      status: "PROJECTED",
+      servants: [
+        {
+          id: 303,
+          name: "Taira-no-Kagekiyo",
+          className: "Avenger",
+          rarity: 5,
+          thumbnailUrl: "https://example.test/taira.png",
+        },
+        {
+          id: 304,
+          name: "Kiichi Hogen",
+          className: "Assassin",
+          rarity: 4,
+          thumbnailUrl: "https://example.test/kiichi.png",
+        },
+      ],
+    };
+    response.data = { results: [voyagerEntry, tairaEntry], hasMore: false };
+
+    const html = renderToStaticMarkup(
+      <TimelineSearchDetails
+        state={{ query: "Evocation Festival Part 9", expanded: [] }}
+        onStateChange={vi.fn()}
+        scrollPosition={{ current: 0 }}
+        scheduleStartDay="2026-12-21"
+        timeZone="Pacific/Auckland"
+        plannedBannerKeys={new Set(["banner:evoc-voyager"])}
+        onSelect={vi.fn()}
+        onPlan={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain(
+      'aria-label="Edit summon plan on Evocation Festival Part 9: Voyager"',
+    );
+    expect(html).toContain(
+      'aria-label="Plan summons on Evocation Festival Part 9: Taira no Kagekiyo"',
+    );
+    // Title-matched lead preview servants render at primary scale (no data-other="true")
+    expect(html).not.toContain('data-other="true"');
   });
 });

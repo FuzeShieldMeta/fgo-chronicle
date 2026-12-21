@@ -913,11 +913,6 @@ a.timeline-tonal-button {
   font-size: var(--timeline-type-label);
 }
 
-.timeline-search-servant[data-matching="true"] strong {
-  color: var(--md-primary);
-  font-weight: 750;
-}
-
 .timeline-search-other-servants {
   padding: 0 10px 8px;
   font-size: var(--timeline-type-label);
@@ -2117,9 +2112,13 @@ a.timeline-tonal-button {
   white-space: nowrap;
 }
 
+.timeline-change-balance-delta-spent[data-shortfall="true"] {
+  color: var(--md-error);
+}
+
 .timeline-change-balance-before {
   justify-self: end;
-  color: var(--md-on-surface);
+  color: var(--income-resource-colour, var(--md-on-surface));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2131,15 +2130,23 @@ a.timeline-tonal-button {
 }
 
 .timeline-change-balance-after {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   justify-self: end;
-  color: var(--md-on-surface);
-  font-weight: 700;
+  color: var(--income-resource-colour, var(--md-on-surface));
+  font-weight: 450;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.timeline-change-balance-after[data-changed="true"] {
+  font-weight: 700;
+}
+
 .timeline-change-balance-after[data-shortfall="true"] {
   color: var(--md-error);
+  font-weight: 700;
 }
 
 .timeline-deadline-list {
@@ -3071,14 +3078,17 @@ a.timeline-tonal-button {
 }
 
 .timeline-details-empty {
-  display: grid;
-  grid-template-rows: repeat(2, minmax(min-content, 1fr));
+  display: flex;
+  flex-direction: column;
 }
 
 .timeline-overview-section {
-  align-content: center;
   min-width: 0;
   padding-block: 16px;
+}
+
+.timeline-overview-section:first-child {
+  padding-top: 0;
 }
 
 .timeline-overview-section.timeline-detail-section {
@@ -4831,28 +4841,6 @@ a.timeline-tonal-button {
 .summon-top-balances .timeline-change-balances dt img {
   width: 20px;
   height: 20px;
-}
-
-.summon-top-balances .timeline-change-balance-before {
-  color: var(--income-resource-colour, var(--md-on-surface-variant));
-}
-
-.summon-top-balances .timeline-change-balance-after {
-  color: var(--income-resource-colour, var(--md-on-surface));
-  font-weight: 450;
-}
-
-.summon-top-balances .timeline-change-balance-after[data-changed="true"] {
-  font-weight: 700;
-}
-
-.summon-top-balances .timeline-change-balance-after[data-shortfall="true"],
-.summon-top-balances .timeline-change-balance-delta[data-shortfall="true"] {
-  color: var(--md-error);
-}
-
-.summon-top-balances .timeline-change-balance-after[data-shortfall="true"] {
-  font-weight: 700;
 }
 
 /* Colour-coded 2×2 stepper grid with right-aligned live before → after balances */
@@ -10443,13 +10431,13 @@ a.timeline-pickup-servant-link:hover {
   --search-spine-standard: var(--md-primary);
   --search-spine-paid: var(--paid-border);
   --search-spine-ended: #64748b;
-  --search-rail-width: 62px;
+  --search-rail-width: 64px;
   --search-content-gutter: 14px;
   --search-primary-avatar-size: clamp(48px, 21.33px + 8.889cqi, 64px);
   --search-matched-avatar-size: clamp(72px, 60px + 3.333cqi, 78px);
   --search-primary-avatar-gap: clamp(12px, 8.67px + 1.111cqi, 14px);
-  --search-primary-name-size: clamp(1rem, 0.5833rem + 2.222cqi, 1.25rem);
-  --search-primary-class-size: clamp(0.84375rem, 0.5833rem + 1.389cqi, 1rem);
+  --search-primary-name-size: clamp(0.95rem, 0.72rem + 1.1cqi, 1.0625rem);
+  --search-primary-class-size: 0.8125rem;
   background: var(--search-canvas);
 }
 
