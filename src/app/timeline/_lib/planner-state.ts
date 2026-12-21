@@ -24,12 +24,14 @@ import {
   type WishlistItem,
 } from "~/app/timeline/_lib/wishlist";
 
+export const MAX_PLANNER_STATE_BYTES = 512 * 1024;
+
 export const plannerStatePayloadSchema = z.object({
   version: z.literal(1),
   profile: playerForecastProfileSchema.nullable(),
   rewardPreferences: rewardPreferencesSchema,
-  summonSessions: z.array(summonSessionSchema),
-  wishlist: z.array(wishlistItemSchema).default([]),
+  summonSessions: z.array(summonSessionSchema).max(500),
+  wishlist: z.array(wishlistItemSchema).max(500).default([]),
   gssrRatings: gssrRatingsSchema.default({}),
   destinyOrderPicks: destinyOrderPicksMapSchema.default({}),
 });

@@ -21,14 +21,23 @@ const handler = (req: NextRequest) =>
     req,
     router: appRouter,
     createContext: () => createContext(req),
-    onError:
-      env.NODE_ENV === "development"
-        ? ({ path, error }) => {
-            console.error(
-              `❌ tRPC failed on ${path ?? "<no-path>"}: ${error.message}`,
-            );
-          }
-        : undefined,
+    onError: ({ path, error }) => {
+      if (env.NODE_ENV === "development") {
+        console.error(
+          `❌ tRPC failed on ${path ?? "<no-path>"}: ${error.message}`,
+        );
+      } else if (error.code === "INTERNAL_SERVER_ERROR") {
+        console.error(
+          JSON.stringify({
+            event: "trpc_internal_error",
+            path: path ?? "<no-path>",
+            code: error.code,
+            errorName:
+              error.cause instanceof Error ? error.cause.name : error.name,
+          }),
+        );
+      }
+    },
   });
 
 export { handler as GET, handler as POST };

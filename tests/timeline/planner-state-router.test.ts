@@ -114,4 +114,59 @@ describe("plannerStateRouter", () => {
       createCaller(database).save({ payload, expectedRevision: 3 }),
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
+
+  it("isolates reads and writes strictly to the authenticated session user", async () => {
+    const database = createDatabaseMock();
+    database.plannerState.findUnique.mockResolvedValue(null);
+    database.plannerState.updateManyAndReturn.mockResolvedValue([]);
+
+    const userBCaller = plannerStateRouter.createCaller({
+      db: database as never,
+      headers: new Headers(),
+      session: {
+        expires: "2099-01-01T00:00:00.000Z",
+        user: {
+          id: "user-2",
+          name: "Other Master",
+          email: "other@example.com",
+        },
+      },
+    });
+
+    await userBCaller.get();
+    expect(database.plannerState.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "user-2" } }),
+    );
+
+    await expect(
+      userBCaller.save({ payload, expectedRevision: 1 }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(database.plannerState.updateManyAndReturn).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "user-2", revision: 1 } }),
+    );
+  });
+
+  it("rejects oversized planner state payloads with BAD_REQUEST", async () => {
+    const database = createDatabaseMock();
+    const oversizedPayload = {
+      ...payload,
+      rewardPreferences: {
+        version: 1 as const,
+        includedByRewardId: Object.fromEntries(
+          Array.from({ length: 15_000 }, (_, index) => [
+            `reward-${"x".repeat(40)}-${index}`,
+            true,
+          ]),
+        ),
+      },
+    };
+
+    await expect(
+      createCaller(database).save({
+        payload: oversizedPayload,
+        expectedRevision: null,
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(database.plannerState.create).not.toHaveBeenCalled();
+  });
 });

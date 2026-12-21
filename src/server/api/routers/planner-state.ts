@@ -2,7 +2,10 @@ import { Prisma } from "../../../../generated/prisma/index.js";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { plannerStatePayloadSchema } from "~/app/timeline/_lib/planner-state";
+import {
+  MAX_PLANNER_STATE_BYTES,
+  plannerStatePayloadSchema,
+} from "~/app/timeline/_lib/planner-state";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 
 function parseStoredPayload(value: Prisma.JsonValue) {
@@ -45,6 +48,15 @@ export const plannerStateRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      if (
+        Buffer.byteLength(JSON.stringify(input.payload), "utf8") >
+        MAX_PLANNER_STATE_BYTES
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Planner state payload exceeds the maximum allowed size.",
+        });
+      }
       const payload = input.payload as Prisma.InputJsonValue;
 
       if (input.expectedRevision === null) {
