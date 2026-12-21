@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
-import type { RouterOutputs } from "~/trpc/react";
+import type { TimelineEntry } from "../_lib/timeline-types";
 import type {
   CampaignAvailabilityPreview,
   CampaignEntry,
@@ -72,7 +72,6 @@ import {
 } from "./timeline-settings";
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
 
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 type DayDetailsProps = ComponentProps<typeof TimelineDayDetails>;
 type PlaceholderProps = ComponentProps<typeof TimelineDetailsPlaceholder>;
 

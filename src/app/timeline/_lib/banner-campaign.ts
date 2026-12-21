@@ -1,9 +1,8 @@
-import type { RouterOutputs } from "~/trpc/react";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import { calendarDayKey } from "./schedule-layout";
 import type { SummonSession } from "./summon-session";
+import type { TimelineEntry } from "./timeline-types";
 
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
 export type CampaignPickup = Extract<TimelineEntry, { kind: "BANNER" }>;
 export type CampaignEntry = TimelineEntry & {
   pickups?: CampaignPickup[];

@@ -1,10 +1,10 @@
 import superjson from "superjson";
 
 import type { TimelineWindowData } from "~/app/timeline/_lib/progressive-timeline";
-import type { RouterOutputs } from "~/trpc/react";
-
-type TimelineEntry = RouterOutputs["timeline"]["list"][number];
-type TimelineIncomeContribution = RouterOutputs["timeline"]["income"][number];
+import type {
+  TimelineEntry,
+  TimelineIncomeContribution,
+} from "~/app/timeline/_lib/timeline-types";
 
 export type PublicTimelineWindow = TimelineWindowData<
   TimelineEntry,
