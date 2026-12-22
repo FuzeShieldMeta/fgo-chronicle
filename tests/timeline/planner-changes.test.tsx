@@ -461,7 +461,9 @@ describe("Changes sidebar", () => {
         onClose={vi.fn()}
       />,
     );
-    expect(html).toContain("Excluded from forecast · 12 pulls (1m+1s) planned");
+    expect(html).toContain(
+      "Excluded from forecast · 12 pulls (1 multi · 1 ticket) planned",
+    );
     expect(html).toContain('data-muted="true"');
     expect(html).toContain('data-spine="muted"');
     expect(html).not.toContain("Muted. Excluded from the forecast.");
@@ -469,9 +471,9 @@ describe("Changes sidebar", () => {
   });
   it("formats planned roll counts per PullDisplay setting", () => {
     for (const [pullDisplay, expected] of [
-      ["hybrid", "12 pulls (1m+1s)"],
+      ["hybrid", "12 pulls (1 multi · 1 ticket)"],
       ["total", "12 pulls"],
-      ["multis", "1m+1s"],
+      ["multis", "1 multi · 1 ticket"],
     ] as const) {
       const html = renderToStaticMarkup(
         <PlannerChangesDetails

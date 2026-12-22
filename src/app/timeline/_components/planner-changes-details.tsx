@@ -25,6 +25,8 @@ import {
 import {
   calculateSummonCost,
   forecastPullBudget,
+  formatSummonRollBreakdown,
+  paidSummonsPerMulti,
   standardSsrOdds,
   summonPityThreshold,
 } from "../_lib/summon-cost";
@@ -225,41 +227,21 @@ function computeInterPlanGap(
 
 function formatPlannedRollCount(
   totalPulls: number,
-  multis: number,
-  singles: number,
+  spending: SummonSession["spending"],
+  startingBonusCount: number,
   pullDisplay: PullDisplay,
 ): string {
   const pullWord = totalPulls === 1 ? "pull" : "pulls";
-  const breakdown =
-    multis > 0 && singles > 0
-      ? `${multis}m+${singles}s`
-      : multis > 0
-        ? `${multis}m`
-        : `${singles}s`;
-  if (pullDisplay === "total") return `${formatInt(totalPulls)} ${pullWord}`;
-  if (pullDisplay === "multis") return breakdown;
-  return `${formatInt(totalPulls)} ${pullWord} (${breakdown})`;
-}
-
-function formatPlannedRollCountAriaLabel(
-  totalPulls: number,
-  multis: number,
-  singles: number,
-  pullDisplay: PullDisplay,
-): string {
-  const pullWord = totalPulls === 1 ? "pull" : "pulls";
-  const multiPart =
-    multis > 0
-      ? `${formatInt(multis)} ${multis === 1 ? "multi" : "multis"}`
-      : "";
-  const singlePart =
-    singles > 0
-      ? `${formatInt(singles)} ${singles === 1 ? "single" : "singles"}`
-      : "";
-  const breakdown =
-    multiPart && singlePart
-      ? `${multiPart} plus ${singlePart}`
-      : multiPart || singlePart || "0 singles";
+  const singleBonuses = Math.floor(
+    (spending.quartzSingles + spending.tickets + startingBonusCount) /
+      paidSummonsPerMulti,
+  );
+  const breakdown = formatSummonRollBreakdown({
+    multis: spending.multis,
+    quartzSingles: spending.quartzSingles,
+    tickets: spending.tickets,
+    singleBonuses,
+  });
   if (pullDisplay === "total") return `${formatInt(totalPulls)} ${pullWord}`;
   if (pullDisplay === "multis") return breakdown;
   return `${formatInt(totalPulls)} ${pullWord} (${breakdown})`;
@@ -357,7 +339,6 @@ function SummonPlanRow({
   const {
     session,
     cost,
-    singles,
     outsideTimeline,
     isMuted,
     unavailable,
@@ -383,14 +364,8 @@ function SummonPlanRow({
   );
   const rollCountText = formatPlannedRollCount(
     cost.totalResults,
-    session.spending.multis,
-    singles,
-    pullDisplay,
-  );
-  const rollCountAriaLabel = formatPlannedRollCountAriaLabel(
-    cost.totalResults,
-    session.spending.multis,
-    singles,
+    session.spending,
+    session.startingBonusCount,
     pullDisplay,
   );
   const pityCount = Math.floor(
@@ -488,10 +463,7 @@ function SummonPlanRow({
             </div>
 
             <div className="timeline-plans-metrics-line">
-              <strong
-                className="timeline-plans-rolls-count"
-                aria-label={rollCountAriaLabel}
-              >
+              <strong className="timeline-plans-rolls-count">
                 {rollCountText}
               </strong>
               {!isMuted && !unavailable && !outsideTimeline ? (
@@ -729,6 +701,7 @@ function SummonPlanRow({
                     <button
                       type="button"
                       className="timeline-plans-action-btn timeline-danger-button"
+                      data-confirm-danger="true"
                       aria-label={`Confirm remove plan for ${session.target.name} on ${session.day}`}
                       onClick={() => {
                         onDeleteSession(session.id);
@@ -760,6 +733,7 @@ function SummonPlanRow({
                   <button
                     type="button"
                     className="timeline-plans-action-btn timeline-danger-button"
+                    data-confirm-danger="true"
                     aria-label={`Confirm delete plan for ${session.target.name} on ${session.day}`}
                     onClick={() => {
                       onDeleteSession(session.id);
@@ -973,6 +947,7 @@ function WishlistPlanRow({
                   <button
                     type="button"
                     className="timeline-plans-action-btn timeline-danger-button"
+                    data-confirm-danger="true"
                     aria-label={`Confirm remove ${item.name} from wishlist`}
                     onClick={() => {
                       onRemoveWishlistItem(item.key);

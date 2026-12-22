@@ -83,21 +83,49 @@ export function remainingQuartzForTargetPulls({
   return Math.max(0, requiredTotalQuartz - totalQuartz);
 }
 
+function formatCountedNoun(
+  count: number,
+  singular: string,
+  plural: string,
+): string {
+  return `${count.toLocaleString("en-NZ")} ${count === 1 ? singular : plural}`;
+}
+
+export function formatSummonRollBreakdown({
+  multis,
+  quartzSingles,
+  tickets,
+  singleBonuses = 0,
+  fragmentsConverted = 0,
+}: {
+  multis: number;
+  quartzSingles: number;
+  tickets: number;
+  singleBonuses?: number;
+  fragmentsConverted?: number;
+}): string {
+  const parts: string[] = [];
+  if (multis > 0) parts.push(formatCountedNoun(multis, "multi", "multis"));
+  if (quartzSingles > 0) {
+    parts.push(formatCountedNoun(quartzSingles, "SQ single", "SQ singles"));
+  }
+  if (tickets > 0) parts.push(formatCountedNoun(tickets, "ticket", "tickets"));
+  if (fragmentsConverted > 0) {
+    parts.push(formatCountedNoun(fragmentsConverted, "fragment", "fragments"));
+  }
+  if (singleBonuses > 0) {
+    parts.push(`+${singleBonuses.toLocaleString("en-NZ")} bonus`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "0 summons";
+}
+
 export function formatMultiSingleBreakdown(
   multis: number,
   singles: number,
 ): string {
   const parts: string[] = [];
-  if (multis > 0) {
-    parts.push(
-      `${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"}`,
-    );
-  }
-  if (singles > 0) {
-    parts.push(
-      `${singles.toLocaleString("en-NZ")} ${singles === 1 ? "single" : "singles"}`,
-    );
-  }
+  if (multis > 0) parts.push(formatCountedNoun(multis, "multi", "multis"));
+  if (singles > 0) parts.push(formatCountedNoun(singles, "single", "singles"));
   return parts.length > 0 ? parts.join(", ") : "0 pulls";
 }
 
@@ -127,26 +155,22 @@ export function formatSessionSpendSummary(
   }
   const components: string[] = [];
   if (spending.multis > 0) {
-    components.push(
-      `${spending.multis.toLocaleString("en-NZ")} ${spending.multis === 1 ? "multi" : "multis"}`,
-    );
+    components.push(formatCountedNoun(spending.multis, "multi", "multis"));
   }
   if (spending.quartzSingles > 0) {
     components.push(
-      `${spending.quartzSingles.toLocaleString("en-NZ")} ${spending.quartzSingles === 1 ? "SQ single" : "SQ singles"}`,
+      formatCountedNoun(spending.quartzSingles, "SQ single", "SQ singles"),
     );
   }
   if (spending.fragmentsConverted > 0) {
     components.push(
-      `${spending.fragmentsConverted.toLocaleString("en-NZ")} ${spending.fragmentsConverted === 1 ? "fragment" : "fragments"}`,
+      formatCountedNoun(spending.fragmentsConverted, "fragment", "fragments"),
     );
   }
   if (spending.tickets > 0) {
-    components.push(
-      `${spending.tickets.toLocaleString("en-NZ")} ${spending.tickets === 1 ? "ticket" : "tickets"}`,
-    );
+    components.push(formatCountedNoun(spending.tickets, "ticket", "tickets"));
   }
-  const pullLabel = `${totalPulls.toLocaleString("en-NZ")} ${totalPulls === 1 ? "pull" : "pulls"}`;
+  const pullLabel = formatCountedNoun(totalPulls, "pull", "pulls");
   const bonusSuffix =
     singleBonuses > 0
       ? ` (+${singleBonuses.toLocaleString("en-NZ")} bonus)`
