@@ -47,8 +47,25 @@ describe("Timeline settings", () => {
     expect(displayIdx).toBeLessThan(profileIdx);
     expect(profileIdx).toBeLessThan(backupIdx);
     expect(backupIdx).toBeLessThan(aboutIdx);
-    expect(html).toContain("2026-12-21");
+    expect(html).toContain('dateTime="2026-12-21">Dec 21, 2026</time>');
     expect(html).toContain("Privacy policy");
+  });
+
+  it("omits Schedule data updated when lastCheckedAt is missing or invalid", () => {
+    const missingHtml = renderToStaticMarkup(
+      <TimelineSettingsDetails signedIn={false} onClose={() => undefined} />,
+    );
+    expect(missingHtml).not.toContain("Schedule data updated");
+
+    const invalidHtml = renderToStaticMarkup(
+      <TimelineSettingsDetails
+        signedIn={false}
+        onClose={() => undefined}
+        lastCheckedAt={new Date("not-a-date")}
+      />,
+    );
+    expect(invalidHtml).not.toContain("Schedule data updated");
+    expect(invalidHtml).not.toContain("Invalid Date");
   });
 
   it("opens account controls without exposing identity data", () => {

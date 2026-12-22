@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { AppearanceControl } from "~/app/_components/appearance-control";
 import { kofiSupportUrl } from "~/app/_lib/support";
+import { formatCalendarDay } from "../_lib/schedule-date";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 
@@ -69,6 +70,13 @@ export function TimelineSettingsDetails({
   lastCheckedAt?: Date;
 }) {
   const { setPanel } = useTimelineSettings();
+  const validLastCheckedAt =
+    lastCheckedAt && !Number.isNaN(lastCheckedAt.getTime())
+      ? lastCheckedAt
+      : null;
+  const lastCheckedDay = validLastCheckedAt
+    ? validLastCheckedAt.toISOString().slice(0, 10)
+    : null;
   useLayoutEffect(() => {
     const targetId = returnFocusRef?.current;
     if (!targetId) return;
@@ -167,7 +175,7 @@ export function TimelineSettingsDetails({
             Pity calculator
           </Link>
           <Link
-            href={`/schedule/${(lastCheckedAt ?? new Date()).getUTCFullYear()}`}
+            href={`/schedule/${(validLastCheckedAt ?? new Date()).getUTCFullYear()}`}
             className="timeline-tonal-button"
           >
             Yearly schedule
@@ -215,11 +223,11 @@ export function TimelineSettingsDetails({
           </a>
         </div>
         <p className="timeline-settings-footer-meta">
-          {lastCheckedAt ? (
+          {lastCheckedDay ? (
             <>
               Schedule data updated{" "}
-              <time dateTime={lastCheckedAt.toISOString().slice(0, 10)}>
-                {lastCheckedAt.toISOString().slice(0, 10)}
+              <time dateTime={lastCheckedDay}>
+                {formatCalendarDay(lastCheckedDay)}
               </time>
               {" · "}
             </>
