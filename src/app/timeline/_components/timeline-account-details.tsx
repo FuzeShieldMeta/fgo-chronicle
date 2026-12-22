@@ -146,6 +146,7 @@ export function TimelineAccountDetails({
             type="button"
             className="timeline-primary-button timeline-sync-sign-in"
             disabled={action !== null}
+            aria-busy={action === "SIGN_IN" || undefined}
             onClick={() => void beginSignIn()}
           >
             {action === "SIGN_IN" ? "Opening Google…" : "Continue with Google"}
@@ -223,6 +224,7 @@ export function TimelineAccountDetails({
               type="button"
               className="timeline-primary-button"
               disabled={action !== null}
+              aria-busy={action === "SWITCH" || undefined}
               onClick={requestAccountSwitch}
             >
               {action === "SWITCH"
@@ -233,6 +235,7 @@ export function TimelineAccountDetails({
               type="button"
               className="timeline-sync-secondary-action"
               disabled={action !== null}
+              aria-busy={action === "SIGN_OUT" || undefined}
               onClick={requestSignOut}
             >
               {action === "SIGN_OUT" ? "Signing out…" : "Sign out"}

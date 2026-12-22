@@ -182,6 +182,7 @@ export function PlannerBackupControls({
                 type="button"
                 className="timeline-tonal-button"
                 disabled={persistence === "requesting"}
+                aria-busy={persistence === "requesting" || undefined}
                 onClick={() => void protectBrowserStorage()}
               >
                 {persistence === "requesting"
@@ -279,6 +280,7 @@ export function PlannerBackupControls({
             <button
               type="button"
               className="timeline-tonal-button timeline-danger-button"
+              data-confirm-danger="true"
               onClick={() => {
                 onReset();
                 setConfirmingReset(false);

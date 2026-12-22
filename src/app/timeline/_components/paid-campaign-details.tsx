@@ -636,6 +636,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                         <button
                           type="button"
                           className="timeline-tonal-button timeline-pickup-action-btn timeline-danger-button"
+                          data-confirm-danger="true"
                           onClick={() => {
                             clearDestinyLineup();
                             setConfirmingClearDestiny(false);
@@ -1043,6 +1044,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       <button
                         type="button"
                         className="timeline-tonal-button timeline-pickup-action-btn timeline-danger-button"
+                        data-confirm-danger="true"
                         onClick={confirmResetRatings}
                       >
                         Confirm reset

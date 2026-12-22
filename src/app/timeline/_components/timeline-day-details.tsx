@@ -1561,6 +1561,7 @@ export function TimelineDayDetails({
                         <button
                           type="button"
                           className="summon-danger-button"
+                          data-confirm-danger="true"
                           onClick={() => handleDeleteSession(session)}
                           onKeyDown={(event) => {
                             if (event.key === "Escape") {
