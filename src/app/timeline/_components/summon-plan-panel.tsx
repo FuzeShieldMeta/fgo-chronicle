@@ -26,10 +26,12 @@ import {
   calculateAvailablePulls,
   calculateRemainingPulls,
   calculateSummonCost,
+  formatSummonRollBreakdown,
   fragmentsPerQuartz,
   paidSummonsPerMulti,
   pullsForTargetProbability,
   quartzPerMulti,
+  quartzPerSingle,
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
@@ -79,39 +81,6 @@ const pullBudgets = [
   },
 ] as const;
 
-function formatPlanBreakdown({
-  multis,
-  quartzSingles,
-  tickets,
-  singleBonuses,
-}: {
-  multis: number;
-  quartzSingles: number;
-  tickets: number;
-  singleBonuses: number;
-}) {
-  const parts: string[] = [];
-  if (multis > 0) {
-    parts.push(
-      `${multis.toLocaleString("en-NZ")} ${multis === 1 ? "multi" : "multis"}`,
-    );
-  }
-  if (quartzSingles > 0) {
-    parts.push(
-      `${quartzSingles.toLocaleString("en-NZ")} ${quartzSingles === 1 ? "SQ single" : "SQ singles"}`,
-    );
-  }
-  if (tickets > 0) {
-    parts.push(
-      `${tickets.toLocaleString("en-NZ")} ${tickets === 1 ? "ticket" : "tickets"}`,
-    );
-  }
-  if (singleBonuses > 0) {
-    parts.push(`+${singleBonuses.toLocaleString("en-NZ")} bonus`);
-  }
-  return parts.length > 0 ? `(${parts.join(" · ")})` : "(0 summons)";
-}
-
 type SpendInputField =
   "multis" | "quartzSingles" | "fragmentsConverted" | "tickets";
 
@@ -142,8 +111,7 @@ function SpendStepper({
   id,
   label,
   resource,
-  before,
-  after,
+  costHint,
   subHint,
   subHintTone,
   value,
@@ -158,8 +126,7 @@ function SpendStepper({
   id: string;
   label: string;
   resource: ForecastResourceType;
-  before: number;
-  after: number;
+  costHint: string;
   subHint?: string | null;
   subHintTone?: "error" | "positive";
   value: number;
@@ -229,9 +196,6 @@ function SpendStepper({
     }
   }
 
-  const changed = after !== before;
-  const shortfall = after < 0;
-
   return (
     <div
       className="summon-stepper-field"
@@ -243,24 +207,7 @@ function SpendStepper({
           <ResourceIcon resource={resource} />
           <span>{label}</span>
         </label>
-        <span
-          key={`${before}:${after}`}
-          className="summon-stepper-balance summon-value-tick"
-          data-changed={changed ? "true" : undefined}
-        >
-          <span className="sr-only">Before: </span>
-          {before.toLocaleString("en-NZ")}
-          <span aria-hidden="true">→</span>
-          <span className="sr-only"> to After: </span>
-          <span
-            className="summon-balance-after"
-            data-changed={changed ? "true" : undefined}
-            data-shortfall={shortfall ? "true" : undefined}
-          >
-            {shortfall ? <ShortfallWarningIcon /> : null}
-            {after.toLocaleString("en-NZ")}
-          </span>
-        </span>
+        <span className="summon-stepper-cost-hint">{costHint}</span>
       </div>
       <div className="summon-stepper-control">
         <button
@@ -658,12 +605,14 @@ export function SummonPlanPanel({
                   {cost.totalResults === 1 ? "pull" : "pulls"}
                 </strong>
                 <span className="summon-summary-breakdown">
-                  {formatPlanBreakdown({
+                  (
+                  {formatSummonRollBreakdown({
                     multis: spending.multis,
                     quartzSingles: spending.quartzSingles,
                     tickets: spending.tickets,
                     singleBonuses,
                   })}
+                  )
                 </span>
               </div>
               <div className="summon-summary-odds-group">
@@ -700,7 +649,7 @@ export function SummonPlanPanel({
                     className="summon-odds-link-btn"
                     onClick={onShowOdds}
                   >
-                    Odds <span aria-hidden="true">→</span>
+                    Probability <span aria-hidden="true">→</span>
                   </button>
                 ) : null}
               </div>
@@ -802,14 +751,13 @@ export function SummonPlanPanel({
 
       <h3 className="summon-section-title">Resource plan</h3>
 
-      {/* Colour-coded 2×2 stepper grid with right-aligned live before → after balances */}
+      {/* Colour-coded 2×2 stepper grid with per-control cost hints */}
       <div className="summon-stepper-grid">
         <SpendStepper
           id="summon-spend-multis"
           label="Multis"
           resource="SAINT_QUARTZ"
-          before={previewBalances.SAINT_QUARTZ}
-          after={sqAfter}
+          costHint={`${quartzPerMulti} SQ`}
           value={spending.multis}
           inputValue={fieldValue("multis")}
           highlighted={Boolean(highlightApplied || flashedFields.multis)}
@@ -822,8 +770,7 @@ export function SummonPlanPanel({
           id="summon-spend-singles"
           label="SQ singles"
           resource="SAINT_QUARTZ"
-          before={previewBalances.SAINT_QUARTZ}
-          after={sqAfter}
+          costHint={`${quartzPerSingle} SQ`}
           subHint={
             singleBonuses > 0 &&
             spending.quartzSingles > 0 &&
@@ -843,8 +790,7 @@ export function SummonPlanPanel({
           id="summon-spend-fragments"
           label="Fragments"
           resource="SAINT_QUARTZ_FRAGMENT"
-          before={previewBalances.SAINT_QUARTZ_FRAGMENT}
-          after={remaining?.fragments ?? previewBalances.SAINT_QUARTZ_FRAGMENT}
+          costHint={`${fragmentsPerQuartz} fragments`}
           subHint={
             hasInvalidFragmentMultiple
               ? `Multiples of ${fragmentsPerQuartz}`
@@ -875,8 +821,7 @@ export function SummonPlanPanel({
           id="summon-spend-tickets"
           label="Tickets"
           resource="SUMMON_TICKET"
-          before={previewBalances.SUMMON_TICKET}
-          after={remaining?.tickets ?? previewBalances.SUMMON_TICKET}
+          costHint="1 ticket"
           subHint={
             singleBonuses > 0 &&
             spending.tickets > 0 &&
@@ -944,10 +889,13 @@ export function SummonPlanPanel({
               availableTickets: previewBalances.SUMMON_TICKET,
               startingBonusCount: spending.startingBonusCount,
             });
+            const presetOverBudget =
+              totalAvailablePulls !== null && targetPulls > totalAvailablePulls;
             return (
               <button
                 key={label}
                 type="button"
+                data-over-budget={presetOverBudget ? "true" : undefined}
                 aria-pressed={
                   spending.multis === allocation.multis &&
                   spending.quartzSingles === allocation.quartzSingles &&
@@ -987,6 +935,9 @@ export function SummonPlanPanel({
               key={value}
               type="button"
               aria-label={`Set ${value} multis`}
+              data-over-budget={
+                value > maxAffordableMultis ? "true" : undefined
+              }
               aria-pressed={
                 spending.multis === value &&
                 spending.quartzSingles === 0 &&

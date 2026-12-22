@@ -350,3 +350,55 @@ it("shows a shortfall without disabling save", () => {
   expect(html).toContain("Earliest affordable date: Oct 4, 2026");
   expect(html).toContain('type="submit"');
 });
+
+it("shows stepper cost hints without repeating balances, flags over-budget presets, and labels the Probability link", () => {
+  const html = renderToStaticMarkup(
+    <SummonPlanPanel
+      day="2026-10-01"
+      banner={{ id: "banner", name: "Pickup", lineupKey: "banner:lineup" }}
+      target={{
+        servantId: 1,
+        name: "Target",
+        startingNp: 0,
+        rate: 0.008,
+        rateKind: "STANDARD_PRESET",
+        rateEvidenceUrl: null,
+        guaranteedEligible: true,
+        startingGuaranteedCount: 0,
+      }}
+      balances={{
+        SAINT_QUARTZ: 90,
+        SUMMON_TICKET: 0,
+        SAINT_QUARTZ_FRAGMENT: 0,
+        HOLY_GRAIL: 0,
+        CRYSTALLIZED_LORE: 0,
+      }}
+      spending={{
+        multis: 1,
+        quartzSingles: 0,
+        tickets: 0,
+        fragmentsConverted: 0,
+        startingBonusCount: 0,
+      }}
+      onSpendingChange={vi.fn()}
+      onSave={vi.fn()}
+      onShowOdds={vi.fn()}
+    />,
+  );
+
+  expect(html).toContain("Probability ");
+  expect(html).not.toContain(">Odds ");
+  expect(html).toContain(">30 SQ</span>");
+  expect(html).toContain(">3 SQ</span>");
+  expect(html).toContain(">7 fragments</span>");
+  expect(html).toContain(">1 ticket</span>");
+  expect(html).not.toContain("summon-stepper-balance");
+  // 90 SQ = 3 affordable multis (33 pulls): 3 multis is in-budget, 5+ multis and odds presets are over-budget.
+  expect(html).toContain('aria-label="Set 3 multis" aria-pressed="false"');
+  expect(html).toContain(
+    'aria-label="Set 5 multis" data-over-budget="true" aria-pressed="false"',
+  );
+  expect(html).toContain(
+    'data-over-budget="true" aria-pressed="false">Pity (330)',
+  );
+});
