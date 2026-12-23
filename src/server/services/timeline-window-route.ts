@@ -6,7 +6,7 @@ import {
 } from "~/server/api/routers/timeline";
 
 const successCacheControl =
-  "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
+  "public, max-age=60, s-maxage=21600, stale-while-revalidate=86400";
 const failureCacheControl = "private, no-store";
 
 type TimelineWindowGetter = typeof getCachedTimelineWindow;

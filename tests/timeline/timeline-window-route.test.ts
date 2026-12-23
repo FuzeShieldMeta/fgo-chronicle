@@ -3,8 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { handleTimelineWindowRequest } from "~/server/services/timeline-window-route";
 
+function offsetDay(days: number) {
+  const value = new Date();
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
 function currentDay() {
-  return new Date().toISOString().slice(0, 10);
+  return offsetDay(0);
 }
 
 describe("handleTimelineWindowRequest", () => {
@@ -25,7 +31,7 @@ describe("handleTimelineWindowRequest", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
-      "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400",
+      "public, max-age=60, s-maxage=21600, stale-while-revalidate=86400",
     );
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
@@ -40,6 +46,8 @@ describe("handleTimelineWindowRequest", () => {
     "https://example.com/api/timeline/window",
     `https://example.com/api/timeline/window?scheduleStartDay=${currentDay()}&index=nope`,
     "https://example.com/api/timeline/window?scheduleStartDay=2020-01-01&index=0",
+    `https://example.com/api/timeline/window?scheduleStartDay=${offsetDay(-2)}&index=0`,
+    `https://example.com/api/timeline/window?scheduleStartDay=${offsetDay(2)}&index=0`,
   ])("rejects invalid public input without caching it", async (url) => {
     const getWindow = vi.fn();
 

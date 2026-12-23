@@ -19,7 +19,7 @@ import {
   type SchedulePortraits,
 } from "./_components/schedule-ledger-client";
 
-export const revalidate = 21600;
+export const revalidate = 86400;
 
 function parseScheduleYear(raw: string): number | null {
   if (!/^\d{4}$/.test(raw)) return null;

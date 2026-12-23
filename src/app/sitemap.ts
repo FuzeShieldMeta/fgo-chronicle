@@ -5,7 +5,7 @@ import { siteUrl } from "~/app/_lib/site-url";
 import { activeScheduleYears } from "~/app/timeline/_lib/schedule-date";
 import { servantPath } from "~/shared/servant-slug";
 
-export const revalidate = 21600;
+export const revalidate = 86400;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
