@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { buildFaqPageJsonLd } from "~/app/_lib/json-ld";
 import {
   pityBonusCaption,
-  pityExplainerBullets,
   pityFaqItems,
   pityReferenceMilestones,
 } from "~/app/pity-calculator/_lib/pity-reference";
@@ -47,14 +46,18 @@ describe("pityReferenceMilestones", () => {
     });
   });
 
-  it("explains 10+1 bonus and uses the current solo 4★ rate (2.1%) consistently", () => {
-    const soloSrPercent = Number(
+  it("explains 10+1 bonus and uses the current single ★4 rate (2.1%) with standardised ★4 notation", () => {
+    const singleSrPercent = Number(
       (standardSummonRates[1].rate * 100).toFixed(2),
     );
     expect(pityBonusCaption).toContain("900 SQ");
     expect(pityBonusCaption).toContain("990 SQ");
-    expect(pityExplainerBullets).toHaveLength(4);
-    expect(pityExplainerBullets.join(" ")).toContain(`${soloSrPercent}%`);
+    const faqText = pityFaqItems
+      .map((i) => `${i.question} ${i.answer}`)
+      .join(" ");
+    expect(faqText).toContain(`${singleSrPercent}%`);
+    expect(faqText).toContain("★4");
+    expect(faqText).not.toMatch(/4★|5★|\bSolo\b/i);
   });
 
   it("produces valid FAQPage JSON-LD matching visible FAQ items verbatim", () => {

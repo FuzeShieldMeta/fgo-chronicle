@@ -26,7 +26,7 @@ function formatRatePercent(rate: number): number {
 }
 
 export const soloSsrPercent = formatRatePercent(standardSoloSsrRate);
-const soloSrPercent = formatRatePercent(standardSummonRates[1].rate);
+const singleSrPercent = formatRatePercent(standardSummonRates[1].rate);
 
 function buildMilestoneRow(
   probability: number,
@@ -70,13 +70,6 @@ const pityTickets = hardPityMilestone.tickets;
 
 export const pityBonusCaption = `FGO grants 1 free bonus roll for every ${paidSummonsPerMulti} rolls on the same banner (10+1), which is why ${summonPityThreshold}-pull hard pity costs ${pityQuartz.toLocaleString("en-NZ")} SQ (${pityTickets} tickets) rather than ${(summonPityThreshold * quartzPerSingle).toLocaleString("en-NZ")} SQ.`;
 
-export const pityExplainerBullets: readonly string[] = [
-  `Solo rate-up ★5 Servants have a flat ${soloSsrPercent}% rate per pull, with no soft pity.`,
-  `Pull ${summonPityThreshold} (${pityQuartz.toLocaleString("en-NZ")} SQ or ${pityTickets} Summon Tickets with the 10+1 bonus) guarantees the featured ★5.`,
-  "Pity does not carry over between banners and resets once you summon the featured ★5.",
-  `★4 rate-up Servants (${soloSrPercent}% solo) do not have hard pity.`,
-];
-
 export const pityFaqItems: readonly FaqItem[] = [
   {
     question: "How much Saint Quartz is pity in FGO?",
@@ -92,7 +85,7 @@ export const pityFaqItems: readonly FaqItem[] = [
     answer: `Every ${paidSummonsPerMulti} paid rolls on the same banner (whether from a ${quartzPerMulti} SQ multi-roll or ${paidSummonsPerMulti} single rolls using SQ or tickets) grant 1 free bonus roll (${paidSummonsPerMulti + 1} total summons).`,
   },
   {
-    question: "Do 4★ Servants have pity in FGO?",
-    answer: `No. Only featured ★5 Servants have ${summonPityThreshold}-pull hard pity. Solo ★4 rate-up Servants have a ${soloSrPercent}% rate per pull with no guaranteed ceiling.`,
+    question: "Do ★4 Servants have pity in FGO?",
+    answer: `No. Only featured ★5 Servants have ${summonPityThreshold}-pull hard pity. Single ★4 rate-up Servants have a ${singleSrPercent}% rate per pull with no guaranteed ceiling.`,
   },
 ];

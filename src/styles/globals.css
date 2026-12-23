@@ -10409,16 +10409,6 @@ a.timeline-pickup-servant-link:hover {
   line-height: 1.5;
 }
 
-.sheet-ref-list {
-  margin: 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 8px;
-  color: var(--md-on-surface);
-  font-size: 0.9375rem;
-  line-height: 1.55;
-}
-
 .sheet-faq-list {
   margin: 0;
   display: grid;

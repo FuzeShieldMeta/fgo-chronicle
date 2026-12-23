@@ -1,5 +1,7 @@
-import { ContentAppBar } from "~/app/_components/content-app-bar";
+import Link from "next/link";
 import { Suspense } from "react";
+
+import { ContentAppBar } from "~/app/_components/content-app-bar";
 import {
   buildBreadcrumbJsonLd,
   buildFaqPageJsonLd,
@@ -7,12 +9,10 @@ import {
 } from "~/app/_lib/json-ld";
 import { buildPageMetadata } from "~/app/_lib/site";
 import { siteUrl } from "~/app/_lib/site-url";
-import Link from "next/link";
-
+import { activeScheduleYears } from "~/app/timeline/_lib/schedule-date";
 import { PityCalculatorClient } from "./_components/pity-calculator-client";
 import {
   pityBonusCaption,
-  pityExplainerBullets,
   pityFaqItems,
   pityReferenceMilestones,
   soloSsrPercent,
@@ -26,6 +26,8 @@ export const metadata = buildPageMetadata({
 });
 
 export default function PityCalculatorPage() {
+  const activeYear = activeScheduleYears()[0]!;
+
   return (
     <main className="content-page">
       <script
@@ -48,23 +50,29 @@ export default function PityCalculatorPage() {
           __html: serialiseJsonLd(buildFaqPageJsonLd(pityFaqItems)),
         }}
       />
-      <ContentAppBar />
+      <ContentAppBar href="/" label="Open planner" />
 
-      <div className="content-sheet-wrap">
-        <article className="content-sheet">
+      <div className="pity-sheet-wrap">
+        <article className="pity-sheet">
           <Suspense
             fallback={
               <>
-                <header className="sheet-header">
-                  <div className="sheet-header-titles">
-                    <h1>FGO Pity &amp; Summon Odds Calculator</h1>
-                  </div>
-                  <div className="sheet-header-actions">
-                    <Link className="sheet-header-link" href="/">
-                      Open timeline planner →
-                    </Link>
-                  </div>
-                </header>
+                <div className="pity-top-band">
+                  <header className="pity-editorial-header">
+                    <div className="pity-header-titles">
+                      <h1>FGO Pity &amp; Summon Odds Calculator</h1>
+                      <p className="pity-header-nudge">
+                        Check your pull count and NP1–NP6 odds with 10+1 bonus
+                        rolls and 330-pull hard pity.
+                      </p>
+                    </div>
+                    <div className="pity-header-actions">
+                      <Link className="sheet-btn-primary" href="/">
+                        Open planner
+                      </Link>
+                    </div>
+                  </header>
+                </div>
                 <div className="sheet-callout">
                   <p>Loading summon calculator…</p>
                 </div>
@@ -80,7 +88,7 @@ export default function PityCalculatorPage() {
           >
             <div className="sheet-section-bar">
               <h2 id="pity-reference-heading">
-                Pulls &amp; SQ Reference (Solo ★5, {soloSsrPercent}%)
+                Pulls &amp; SQ Reference (★5, {soloSsrPercent}%)
               </h2>
               <span className="sheet-section-count">With 10+1 bonus</span>
             </div>
@@ -124,22 +132,6 @@ export default function PityCalculatorPage() {
             </div>
           </section>
 
-          <section
-            className="sheet-section"
-            aria-labelledby="pity-rules-heading"
-          >
-            <div className="sheet-section-bar">
-              <h2 id="pity-rules-heading">How FGO Pity Works</h2>
-            </div>
-            <div className="sheet-ref-body">
-              <ul className="sheet-ref-list">
-                {pityExplainerBullets.map((bullet) => (
-                  <li key={bullet}>{bullet}</li>
-                ))}
-              </ul>
-            </div>
-          </section>
-
           <section className="sheet-section" aria-labelledby="pity-faq-heading">
             <div className="sheet-section-bar">
               <h2 id="pity-faq-heading">Frequently Asked Questions</h2>
@@ -155,6 +147,19 @@ export default function PityCalculatorPage() {
               </dl>
             </div>
           </section>
+
+          <footer className="servant-footer">
+            <nav aria-label="Site links" className="servant-site-footer">
+              <Link href="/">Planner</Link>
+              <Link href={`/schedule/${activeYear}`}>
+                {activeYear} schedule
+              </Link>
+              <Link href="/servants">Servants</Link>
+              <Link href="/pity-calculator">Pity calculator</Link>
+              <Link href="/methodology">Methodology</Link>
+              <Link href="/privacy">Privacy</Link>
+            </nav>
+          </footer>
         </article>
       </div>
     </main>
