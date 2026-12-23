@@ -25,14 +25,17 @@ import {
 import { ServantShareButton } from "~/app/timeline/_components/servant-share-button";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
+  activeScheduleYears,
   formatCalendarDay,
   formatScheduleDayRange,
+  formatShortCalendarDay,
 } from "~/app/timeline/_lib/schedule-date";
+import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
 import {
   standardSsrOdds,
   summonPityThreshold,
 } from "~/app/timeline/_lib/summon-cost";
-import { bannerFormatMeta } from "~/shared/banner-format";
+import { formatPaidBannerBadge } from "~/shared/banner-format";
 import { atlasAcademyServantUrl } from "~/shared/featured-servants";
 import {
   parseServantSlugId,
@@ -53,15 +56,24 @@ function bannerFocusHref(bannerId: string): string {
 function formatBannerRowStatus(
   live: boolean,
   status: "OFFICIAL" | "CURATED" | "PROJECTED",
-): { statusLabel: string; statusTone?: "live" | "positive" | "projected" } {
+): {
+  statusLabel: string | null;
+  statusTone?: "live" | "positive" | "projected";
+} {
   if (live) return { statusLabel: "Live", statusTone: "live" };
   if (status === "OFFICIAL") {
     return { statusLabel: "Official", statusTone: "positive" };
   }
   if (status === "CURATED") {
-    return { statusLabel: "Curated" };
+    return { statusLabel: null };
   }
   return { statusLabel: "Projected", statusTone: "projected" };
+}
+
+function formatConciseBannerDate(targetDay: string, todayDay: string): string {
+  return calendarDayDistance(todayDay, targetDay) <= 330
+    ? formatShortCalendarDay(targetDay)
+    : formatCalendarDay(targetDay);
 }
 
 export async function generateMetadata({
@@ -120,9 +132,20 @@ export default async function ServantBannerPage({
   );
   const { rarity } = data.servant;
   const { liveStandardBanner, nextFutureStandardBanner } = data;
+  const primaryBanner =
+    liveStandardBanner ??
+    nextFutureStandardBanner ??
+    data.servant.pickups[0] ??
+    null;
+  const primaryFocusHref = primaryBanner
+    ? bannerFocusHref(primaryBanner.id)
+    : "/";
   const remaining = Math.max(0, summonPityThreshold - data.pulls);
+  const initialTodayUtc = data.asOf.toISOString().slice(0, 10);
+
   const bannerRows: ServantBannerRow[] = data.servant.pickups.map((banner) => ({
     id: banner.id,
+    focusHref: bannerFocusHref(banner.id),
     rotations:
       banner.rotationCount > 1
         ? banner.rotations.map(
@@ -146,10 +169,31 @@ export default async function ServantBannerPage({
     endsAtIso: banner.endsAt ? banner.endsAt.toISOString() : null,
     startsAtPrecision: banner.startsAtPrecision,
     endsAtPrecision: banner.endsAtPrecision,
-    formatLabel: banner.paid ? bannerFormatMeta(banner.format).label : null,
+    formatLabel: banner.paid ? formatPaidBannerBadge(banner.format) : null,
     paid: banner.paid,
+    live: banner.startsAt <= data.asOf,
+    cumulativePulls: data.cumulativePullsByBannerId[banner.id] ?? null,
     ...formatBannerRowStatus(banner.startsAt <= data.asOf, banner.status),
   }));
+
+  const scheduleYears = activeScheduleYears(data.asOf);
+  const preferredScheduleYear = primaryBanner
+    ? primaryBanner.startsAt.getUTCFullYear()
+    : scheduleYears[0]!;
+  const footerScheduleYear = scheduleYears.includes(preferredScheduleYear)
+    ? preferredScheduleYear
+    : scheduleYears[0]!;
+
+  const totalUpcoming = data.servant.pickups.length;
+  const upcomingLabel = `${totalUpcoming} upcoming ${totalUpcoming === 1 ? "banner" : "banners"}`;
+  const nextStartDay = nextFutureStandardBanner
+    ? (data.savingsTargetDay ??
+      nextFutureStandardBanner.startsAt.toISOString().slice(0, 10))
+    : null;
+  const conciseNextDate = nextStartDay
+    ? formatConciseBannerDate(nextStartDay, initialTodayUtc)
+    : null;
+  const pityCalcHref = `/pity-calculator?sq=${data.estimatedSq}&tickets=${data.estimatedTickets}`;
 
   return (
     <main className="content-page">
@@ -171,64 +215,104 @@ export default async function ServantBannerPage({
           ),
         }}
       />
-      <ContentAppBar href="/servants" label="← All Servants" />
+      <ContentAppBar href="/servants" label="Servants" />
 
-      <div className="content-sheet-wrap">
-        <article className="content-sheet">
-          <header className="sheet-header">
-            <div className="sheet-header-identity">
-              <span className="sheet-portrait-frame">
+      <div className="servant-sheet-wrap">
+        <article className="servant-sheet">
+          <div className="servant-top-band">
+            <header className="servant-editorial-header">
+              <div className="servant-header-identity">
                 <ServantThumbnail
                   url={data.servant.thumbnailUrl}
                   name={data.servant.name}
-                  size={72}
+                  size={74}
                 />
-              </span>
-              <div className="sheet-header-titles">
-                <p className="sheet-eyebrow">FGO NA Banner Schedule</p>
-                <h1>{data.servant.name}</h1>
-                <div className="sheet-header-sub">
-                  {data.servant.rarity != null ? (
-                    <span
-                      className="timeline-rarity-tag"
-                      data-rarity={data.servant.rarity}
-                    >
-                      ★{data.servant.rarity}
+                <div className="servant-header-titles">
+                  <h1>{data.servant.name}</h1>
+                  <div className="servant-header-meta">
+                    <span className="servant-header-tags">
+                      {data.servant.rarity != null ? (
+                        <span
+                          className="timeline-rarity-tag"
+                          data-rarity={data.servant.rarity}
+                        >
+                          ★{data.servant.rarity}
+                        </span>
+                      ) : null}
+                      <span className="servant-header-class">{classLabel}</span>
                     </span>
-                  ) : null}
-                  <span className="sheet-pill" data-tone="header">
-                    {classLabel}
-                  </span>
+                    <span className="servant-header-summary">
+                      {totalUpcoming === 0 ? (
+                        "No upcoming NA banners in the next 2 years"
+                      ) : liveStandardBanner ? (
+                        `${upcomingLabel} · Live now`
+                      ) : nextFutureStandardBanner && conciseNextDate ? (
+                        <>
+                          {upcomingLabel} · Next up {conciseNextDate} (
+                          <LocalBannerCountdown
+                            startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
+                            startsAtPrecision={
+                              nextFutureStandardBanner.startsAtPrecision
+                            }
+                            asOfIso={data.asOf.toISOString()}
+                            compact
+                          />
+                          )
+                        </>
+                      ) : (
+                        `${totalUpcoming} Paid SQ ${totalUpcoming === 1 ? "banner" : "banners"}`
+                      )}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="sheet-header-actions">
-              <ServantShareButton
-                servantId={data.servant.id}
-                servantName={data.servant.name}
-                variant="pill"
-                label="Copy link"
-              />
-              <a
-                className="sheet-header-link"
-                href={atlasUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Atlas Academy DB <span aria-hidden="true">↗</span>
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </div>
-          </header>
+              <div className="servant-header-actions">
+                <Link className="sheet-btn-primary" href={primaryFocusHref}>
+                  Plan on timeline
+                </Link>
+                <ServantShareButton
+                  servantId={data.servant.id}
+                  servantName={data.servant.name}
+                  variant="pill"
+                  label="Share"
+                />
+                <a
+                  className="sheet-btn-secondary"
+                  href={atlasUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Atlas <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </div>
+            </header>
+
+            {!nextFutureStandardBanner ? (
+              <p className="servant-planner-nudge">
+                Already have Saint Quartz saved? Add your balance in the{" "}
+                <Link
+                  className="schedule-planner-nudge-link"
+                  href={primaryFocusHref}
+                >
+                  interactive planner
+                </Link>{" "}
+                for exact odds.
+              </p>
+            ) : null}
+          </div>
 
           {liveStandardBanner ? (
-            <div className="sheet-callout" data-tone="live">
+            <div className="servant-live-strip">
               <p>
+                <span className="schedule-badge" data-tone="live">
+                  Live
+                </span>{" "}
                 <strong>
                   {fullBannerTitle(liveStandardBanner) ??
                     liveStandardBanner.name}
                 </strong>{" "}
-                is live on NA now (
+                (
                 <LocalBannerDateRange
                   startsAtIso={liveStandardBanner.startsAt.toISOString()}
                   endsAtIso={
@@ -239,170 +323,164 @@ export default async function ServantBannerPage({
                   startsAtPrecision={liveStandardBanner.startsAtPrecision}
                   endsAtPrecision={liveStandardBanner.endsAtPrecision}
                 />
-                ).
+                )
               </p>
-              {!nextFutureStandardBanner ? (
-                <Link
-                  className="sheet-btn-secondary"
-                  href={bannerFocusHref(liveStandardBanner.id)}
-                >
-                  Plan on timeline →
-                </Link>
-              ) : null}
+              <Link
+                className="servant-live-plan-btn"
+                href={bannerFocusHref(liveStandardBanner.id)}
+              >
+                Plan
+              </Link>
             </div>
           ) : null}
 
-          {nextFutureStandardBanner ? (
-            <>
-              <div className="sheet-kpi-strip">
-                <div className="sheet-kpi-cell">
-                  <span className="sheet-kpi-label">Next standard banner</span>
-                  <span className="sheet-kpi-value">
-                    <LocalBannerDateRange
-                      startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
-                      endsAtIso={
-                        nextFutureStandardBanner.endsAt
-                          ? nextFutureStandardBanner.endsAt.toISOString()
-                          : null
-                      }
-                      startsAtPrecision={
-                        nextFutureStandardBanner.startsAtPrecision
-                      }
-                      endsAtPrecision={nextFutureStandardBanner.endsAtPrecision}
-                    />
+          {nextFutureStandardBanner && conciseNextDate ? (
+            <section
+              className="servant-forecast-strip"
+              aria-label="Pull forecast before next standard banner"
+            >
+              <p className="servant-forecast-line">
+                <span>You can earn </span>
+                <strong className="servant-forecast-pulls">
+                  {pullCount(data.pulls)}
+                </strong>
+                <span> (</span>
+                <span className="servant-forecast-resource">
+                  <Image
+                    src="/icons/saint-quartz.png"
+                    alt=""
+                    width={14}
+                    height={14}
+                    className="sheet-resource-icon"
+                  />
+                  {data.estimatedSq.toLocaleString("en-NZ")} SQ
+                </span>
+                <span> · </span>
+                <span className="servant-forecast-resource">
+                  <Image
+                    src="/icons/summon-ticket.png"
+                    alt=""
+                    width={14}
+                    height={14}
+                    className="sheet-resource-icon"
+                  />
+                  {data.estimatedTickets.toLocaleString("en-NZ")}{" "}
+                  {data.estimatedTickets === 1 ? "ticket" : "tickets"}
+                </span>
+                <span>) before {conciseNextDate}</span>
+                {rarity === 5 && data.pulls > 0 ? (
+                  <span className="servant-forecast-odds">
+                    {" · "}
+                    {remaining === 0
+                      ? "Guaranteed NP1"
+                      : `~${(standardSsrOdds(data.pulls) * 100).toFixed(1)}% for NP1`}
                   </span>
-                  <span className="sheet-kpi-meta">
-                    <LocalBannerCountdown
-                      startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
-                      startsAtPrecision={
-                        nextFutureStandardBanner.startsAtPrecision
-                      }
-                      asOfIso={data.asOf.toISOString()}
-                    />
-                  </span>
-                </div>
-
-                <div className="sheet-kpi-cell">
-                  <span className="sheet-kpi-label">
-                    <Image
-                      src="/icons/saint-quartz.png"
-                      alt=""
-                      width={16}
-                      height={16}
-                      className="sheet-resource-icon"
-                    />
-                    Est. F2P Saint Quartz
-                  </span>
-                  <span className="sheet-kpi-value">
-                    {data.estimatedSq.toLocaleString("en-NZ")} SQ
-                  </span>
-                  <span className="sheet-kpi-meta">
-                    {pullCount(data.sqPulls)}
-                  </span>
-                </div>
-
-                <div className="sheet-kpi-cell">
-                  <span className="sheet-kpi-label">
-                    <Image
-                      src="/icons/summon-ticket.png"
-                      alt=""
-                      width={16}
-                      height={16}
-                      className="sheet-resource-icon"
-                    />
-                    Est. Summon Tickets
-                  </span>
-                  <span className="sheet-kpi-value">
-                    {data.estimatedTickets.toLocaleString("en-NZ")}
-                  </span>
-                  <span className="sheet-kpi-meta">
-                    {pullCount(data.ticketPulls)}
-                  </span>
-                </div>
-
-                <div className="sheet-kpi-cell">
-                  <span className="sheet-kpi-label">
-                    {rarity === 5 ? "Est. Pulls & Pity" : "Est. Pulls"}
-                  </span>
-                  <span className="sheet-kpi-value">
-                    {data.pulls.toLocaleString("en-NZ")}
-                    {rarity === 5 && (
-                      <span
-                        className="sheet-pill"
-                        data-tone={remaining === 0 ? "positive" : undefined}
-                      >
-                        {remaining === 0
-                          ? "Pity ready"
-                          : `${pullCount(remaining)} short`}
-                      </span>
-                    )}
-                  </span>
-                  {rarity === 5 && data.pulls > 0 && (
-                    <span className="sheet-kpi-meta">
-                      {remaining === 0
-                        ? "Guaranteed NP1"
-                        : `~${(standardSsrOdds(data.pulls) * 100).toFixed(1)}% for NP1`}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="sheet-cta-bar">
-                <p className="sheet-cta-note">
-                  {data.savingsTargetDay
-                    ? `Based on F2P Saint Quartz and Summon Tickets from today until ${formatCalendarDay(data.savingsTargetDay)} (${fullBannerTitle(nextFutureStandardBanner) ?? nextFutureStandardBanner.name}).`
-                    : `Track your Saint Quartz and Summon Tickets on the full two-year schedule.`}
-                </p>
-                <div className="sheet-cta-actions">
-                  {rarity === 5 && (
-                    <Link
-                      className="sheet-btn-primary"
-                      href={`/pity-calculator?sq=${data.estimatedSq}&tickets=${data.estimatedTickets}`}
+                ) : null}
+                {rarity === 5 ? (
+                  <>
+                    {" "}
+                    <span
+                      className="servant-pity-badge"
+                      data-tone={remaining === 0 ? "positive" : "shortfall"}
                     >
-                      Check NP1–NP6 odds →
-                    </Link>
-                  )}
-                  <Link
-                    className="sheet-btn-secondary"
-                    href={bannerFocusHref(nextFutureStandardBanner.id)}
-                  >
-                    Plan on timeline →
-                  </Link>
-                </div>
-              </div>
-            </>
-          ) : !liveStandardBanner && data.servant.pickups.length > 0 ? (
-            <div className="sheet-callout" data-tone="warning">
-              <p>
-                Only Paid SQ banners (Lucky Bag / Destiny Order) are scheduled
-                for {data.servant.name} in the next two years.
+                      {remaining === 0
+                        ? "Pity reached"
+                        : `${remaining.toLocaleString("en-NZ")} short of pity`}
+                    </span>
+                  </>
+                ) : null}
               </p>
-              <Link
-                className="sheet-btn-secondary"
-                href={
-                  data.servant.pickups[0]
-                    ? bannerFocusHref(data.servant.pickups[0].id)
-                    : "/"
-                }
-              >
-                Plan on timeline →
-              </Link>
+
+              <p className="servant-forecast-sub">
+                {rarity === 5 && remaining === 0 ? (
+                  <>Starting from 0, you&apos;re already on track for pity. </>
+                ) : rarity === 5 && data.pityReachedBannerDate ? (
+                  <>
+                    Starting from 0, you&apos;ll hit pity by{" "}
+                    <strong className="servant-pity-milestone">
+                      {formatCalendarDay(data.pityReachedBannerDate)}
+                    </strong>
+                    . Already have SQ saved?{" "}
+                  </>
+                ) : (
+                  <>Starting from 0. Already have SQ saved? </>
+                )}
+                Track your balance in the{" "}
+                <Link
+                  className="schedule-planner-nudge-link"
+                  href={primaryFocusHref}
+                >
+                  interactive planner
+                </Link>
+                {rarity === 5 ? (
+                  <>
+                    {" "}
+                    or{" "}
+                    <Link
+                      className="schedule-planner-nudge-link"
+                      href={pityCalcHref}
+                    >
+                      check NP1–NP6 odds
+                    </Link>
+                  </>
+                ) : null}
+                .
+              </p>
+            </section>
+          ) : !liveStandardBanner && data.servant.pickups.length > 0 ? (
+            <div className="servant-inline-note">
+              <p>
+                Only Paid SQ campaigns (Lucky Bag / Destiny Order) are scheduled
+                for {data.servant.name} in the next two years. Browse the{" "}
+                <Link className="schedule-planner-nudge-link" href="/servants">
+                  Servant directory
+                </Link>{" "}
+                or open the{" "}
+                <Link
+                  className="schedule-planner-nudge-link"
+                  href={primaryFocusHref}
+                >
+                  timeline
+                </Link>
+                .
+              </p>
             </div>
           ) : null}
 
           {bannerRows.length > 0 ? (
-            <ServantBannerList banners={bannerRows} />
+            <ServantBannerList
+              banners={bannerRows}
+              initialTodayUtc={initialTodayUtc}
+            />
           ) : (
-            <div className="sheet-callout">
+            <div className="servant-inline-note">
               <p>
                 No upcoming NA banners are scheduled for {data.servant.name} in
-                the next two years.
+                the next two years. Browse the{" "}
+                <Link className="schedule-planner-nudge-link" href="/servants">
+                  Servant directory
+                </Link>{" "}
+                or open the{" "}
+                <Link className="schedule-planner-nudge-link" href="/">
+                  timeline
+                </Link>
+                .
               </p>
-              <Link className="sheet-btn-secondary" href="/">
-                Open timeline →
-              </Link>
             </div>
           )}
+
+          <footer className="servant-footer">
+            <nav aria-label="Site links" className="servant-site-footer">
+              <Link href="/">Planner</Link>
+              <Link href={`/schedule/${footerScheduleYear}`}>
+                {footerScheduleYear} schedule
+              </Link>
+              <Link href="/servants">Servants</Link>
+              <Link href="/pity-calculator">Pity calculator</Link>
+              <Link href="/methodology">Methodology</Link>
+              <Link href="/privacy">Privacy</Link>
+            </nav>
+          </footer>
         </article>
       </div>
     </main>
