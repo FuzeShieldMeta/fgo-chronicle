@@ -64,6 +64,17 @@ export function defaultPaidSqCost(format?: BannerFormat | null): number | null {
   return null;
 }
 
+export function formatPaidBannerBadge(format?: BannerFormat | null): string {
+  const cost = defaultPaidSqCost(format);
+  if (format === "LUCKY_BAG") {
+    return cost ? `Lucky Bag · ${cost} Paid SQ` : "Lucky Bag · Paid SQ";
+  }
+  if (format === "DESTINY_ORDER") {
+    return cost ? `Destiny Order · ${cost} Paid SQ` : "Destiny Order · Paid SQ";
+  }
+  return "Paid SQ";
+}
+
 export function formatPaidBannerCost(
   paidSqCost: number,
   maxSummons?: number | null,

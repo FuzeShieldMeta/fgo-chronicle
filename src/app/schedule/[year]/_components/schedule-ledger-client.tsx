@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
+  formatCalendarDurationLabel,
   formatShortCalendarDay,
   scheduleRangeOverlapsYear,
   shortTimeZoneLabel,
@@ -14,7 +15,10 @@ import {
   calendarDayDistance,
   calendarDayKey,
 } from "~/app/timeline/_lib/schedule-layout";
-import { defaultPaidSqCost, type BannerFormat } from "~/shared/banner-format";
+import {
+  formatPaidBannerBadge,
+  type BannerFormat,
+} from "~/shared/banner-format";
 import { normaliseServantClassName } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
 import { normaliseSearchText } from "~/shared/timeline-search";
@@ -153,24 +157,6 @@ function rowActionCopy(kind: ScheduleRow["kind"], name: string) {
     return { label: "Plan", ariaLabel: `Plan ${name}` };
   }
   return { label: "Open", ariaLabel: `Open ${name} in planner` };
-}
-
-function formatPaidBadgeLabel(format?: BannerFormat): string {
-  const cost = defaultPaidSqCost(format);
-  if (format === "LUCKY_BAG") {
-    return cost ? `Lucky Bag · ${cost} Paid SQ` : "Lucky Bag · Paid SQ";
-  }
-  if (format === "DESTINY_ORDER") {
-    return cost ? `Destiny Order · ${cost} Paid SQ` : "Destiny Order · Paid SQ";
-  }
-  return "Paid SQ";
-}
-
-function formatDurationMeta(start: string, end: string | null): string {
-  if (!end) return "End date unknown";
-  if (end <= start) return "Runs 1 day";
-  const days = Math.max(1, calendarDayDistance(start, end));
-  return `Runs ${days} ${days === 1 ? "day" : "days"} · Ends ${formatShortCalendarDay(end)}`;
 }
 
 type KeyDateItem = {
@@ -866,7 +852,10 @@ export function ScheduleLedgerClient({
                       isOfficial || row.status === "OFFICIAL";
                     const showProjected =
                       !showOfficial && row.status !== "CURATED";
-                    const durationMeta = formatDurationMeta(start, end);
+                    const durationMeta = formatCalendarDurationLabel(
+                      start,
+                      end,
+                    );
 
                     const visibleIds = ids.filter((id) => {
                       const portrait = portraits[id];
@@ -947,7 +936,7 @@ export function ScheduleLedgerClient({
                                       className="schedule-badge"
                                       data-tone="paid"
                                     >
-                                      {formatPaidBadgeLabel(format)}
+                                      {formatPaidBannerBadge(format)}
                                     </span>
                                   ) : null}
                                   {showOfficial ? (

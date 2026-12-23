@@ -86,6 +86,16 @@ export function formatShortCalendarDay(day: string, referenceDay?: string) {
   return shortMonthDayFormat.format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+export function formatCalendarDurationLabel(
+  start: string,
+  end: string | null,
+): string {
+  if (!end) return "End date unknown";
+  if (end <= start) return "Runs 1 day";
+  const days = Math.max(1, calendarDayDistance(start, end));
+  return `Runs ${days} ${days === 1 ? "day" : "days"} · Ends ${formatShortCalendarDay(end)}`;
+}
+
 export function formatSummonResourceAmounts({
   quartz = 0,
   tickets = 0,
