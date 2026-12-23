@@ -1,32 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
+import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
-  formatCalendarRange,
+  formatShortCalendarDay,
   scheduleRangeOverlapsYear,
   shortTimeZoneLabel,
   type SerialisedScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
-import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import {
+  calendarDayDistance,
+  calendarDayKey,
+} from "~/app/timeline/_lib/schedule-layout";
+import { defaultPaidSqCost, type BannerFormat } from "~/shared/banner-format";
+import { normaliseServantClassName } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
+import { normaliseSearchText } from "~/shared/timeline-search";
 
 export type ScheduleRow = {
+  key: string;
   name: string;
   start: SerialisedScheduleTime;
   end: SerialisedScheduleTime | null;
   kind: "Event" | "Banner" | "Paid";
+  format?: BannerFormat;
   official: boolean;
   status?: "OFFICIAL" | "CURATED" | "PROJECTED";
+  hasLottery?: boolean;
   ids: number[];
-  pool?: { key: string; count: number };
+  fiveStarCount?: number;
 };
+
 export type SchedulePortraits = Record<
   number,
-  [name: string, url: string | null]
+  [
+    name: string,
+    url: string | null,
+    className?: string | null,
+    rarity?: number | null,
+  ]
 >;
-const filters = ["All", "Events", "Banners"] as const;
+
+type FilterOption = "All" | "Banners" | "Events" | "Paid SQ";
+type RarityFilter = "5" | "4+" | "all";
+
+const filterOptions: readonly FilterOption[] = [
+  "All",
+  "Banners",
+  "Events",
+  "Paid SQ",
+];
+
+const rarityFilterOptions: readonly { value: RarityFilter; label: string }[] = [
+  { value: "5", label: "★5 only" },
+  { value: "4+", label: "★5 & ★4" },
+  { value: "all", label: "All (★1–★5)" },
+];
+
 const months = [
   "January",
   "February",
@@ -40,9 +72,46 @@ const months = [
   "October",
   "November",
   "December",
-];
+] as const;
 
-function localSchedule(rows: ScheduleRow[], year: number, timeZone: string) {
+const lottoTitlePattern = /\b(lotto|lottery|box\s*event)\b/i;
+const newYearTitlePattern = /new\s*year/i;
+
+function matchesRarityFilter(
+  rarity: number | null | undefined,
+  rarityFilter: RarityFilter,
+) {
+  const effectiveRarity = rarity ?? 5;
+  if (rarityFilter === "5") return effectiveRarity === 5;
+  if (rarityFilter === "4+") return effectiveRarity >= 4;
+  return true;
+}
+
+function parseFilterParam(raw: string | null): FilterOption | null {
+  if (raw === "Events" || raw === "Banners" || raw === "Paid SQ") return raw;
+  if (raw === "Paid") return "Paid SQ";
+  return null;
+}
+
+function filterToQueryParam(filter: FilterOption): string | null {
+  if (filter === "All") return null;
+  if (filter === "Paid SQ") return "Paid";
+  return filter;
+}
+
+type LocalScheduleEntry = {
+  row: ScheduleRow;
+  index: number;
+  month: string;
+  start: string;
+  end: string | null;
+};
+
+function localSchedule(
+  rows: ScheduleRow[],
+  year: number,
+  timeZone: string,
+): LocalScheduleEntry[] {
   return rows
     .flatMap((row, index) => {
       const range = scheduleRangeOverlapsYear(
@@ -57,91 +126,517 @@ function localSchedule(rows: ScheduleRow[], year: number, timeZone: string) {
       return [
         {
           row,
-          date: formatCalendarRange(range.start, range.end),
           index,
           month: key,
           start: range.start,
+          end: range.end,
         },
       ];
     })
-    .sort((a, b) => a.start.localeCompare(b.start));
+    .sort((a, b) => a.start.localeCompare(b.start) || a.index - b.index);
 }
+
+function formatUniqueShortMonths(entries: LocalScheduleEntry[]) {
+  const seen: string[] = [];
+  for (const entry of entries) {
+    const label = formatShortCalendarDay(entry.start).split(" ")[0] ?? "";
+    if (label && !seen.includes(label)) seen.push(label);
+  }
+  return seen.join(", ");
+}
+
+function rowActionCopy(kind: ScheduleRow["kind"], name: string) {
+  if (kind === "Paid") {
+    return { label: "View pool", ariaLabel: `View pool for ${name}` };
+  }
+  if (kind === "Banner") {
+    return { label: "Plan", ariaLabel: `Plan ${name}` };
+  }
+  return { label: "Open", ariaLabel: `Open ${name} in planner` };
+}
+
+function formatPaidBadgeLabel(format?: BannerFormat): string {
+  const cost = defaultPaidSqCost(format);
+  if (format === "LUCKY_BAG") {
+    return cost ? `Lucky Bag · ${cost} Paid SQ` : "Lucky Bag · Paid SQ";
+  }
+  if (format === "DESTINY_ORDER") {
+    return cost ? `Destiny Order · ${cost} Paid SQ` : "Destiny Order · Paid SQ";
+  }
+  return "Paid SQ";
+}
+
+function formatDurationMeta(start: string, end: string | null): string {
+  if (!end) return "End date unknown";
+  if (end <= start) return "Runs 1 day";
+  const days = Math.max(1, calendarDayDistance(start, end));
+  return `Runs ${days} ${days === 1 ? "day" : "days"} · Ends ${formatShortCalendarDay(end)}`;
+}
+
+type KeyDateItem = {
+  id: string;
+  prefix: string;
+  value: string;
+  onActivate: () => void;
+};
 
 export function ScheduleLedgerClient({
   year,
   years,
   rows,
   portraits,
+  initialTodayUtc,
 }: {
   year: number;
   years: number[];
   rows: ScheduleRow[];
   portraits: SchedulePortraits;
+  initialTodayUtc: string;
 }) {
-  const [filter, setFilter] = useState<(typeof filters)[number]>("All");
-  const [showPortraits, setShowPortraits] = useState(false);
+  const [filter, setFilter] = useState<FilterOption>("All");
+  const [rarityFilter, setRarityFilter] = useState<RarityFilter>("4+");
+  const [query, setQuery] = useState("");
+  const [activeMonth, setActiveMonth] = useState<string | null>(null);
+  const [hasMounted, setHasMounted] = useState(false);
   const timeZone = useBrowserTimeZone();
+  const [today, setToday] = useState(initialTodayUtc);
+  const monthNavRef = useRef<HTMLElement | null>(null);
+  const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  useEffect(() => {
+    setHasMounted(true);
+    setToday(calendarDayKey(new Date(), "EXACT", timeZone));
+  }, [timeZone]);
+
   const timeZoneLabel = useMemo(
     () =>
-      timeZone === "UTC"
-        ? "Dates in UTC"
-        : `Local dates · ${shortTimeZoneLabel(timeZone, new Date())}`,
+      timeZone === "UTC" ? "UTC" : shortTimeZoneLabel(timeZone, new Date()),
     [timeZone],
   );
+
   useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get("filter");
-    if (param === "Events" || param === "Banners") {
-      setFilter(param);
+    const parsed = parseFilterParam(
+      new URLSearchParams(window.location.search).get("filter"),
+    );
+    if (parsed) {
+      setFilter(parsed);
     }
   }, []);
-  function updateFilter(next: (typeof filters)[number]) {
+
+  const updateFilter = useCallback((next: FilterOption) => {
     setFilter(next);
     const url = new URL(window.location.href);
-    if (next === "All") {
+    const param = filterToQueryParam(next);
+    if (!param) {
       url.searchParams.delete("filter");
     } else {
-      url.searchParams.set("filter", next);
+      url.searchParams.set("filter", param);
     }
     window.history.replaceState(null, "", url.toString());
-  }
+  }, []);
+
   const entries = useMemo(
     () => localSchedule(rows, year, timeZone),
     [rows, year, timeZone],
   );
-  const events = entries.filter(({ row }) => row.kind === "Event").length;
-  const counts = {
-    All: entries.length,
-    Events: events,
-    Banners: entries.length - events,
-  };
-  const visible = entries.filter(
-    ({ row }) =>
-      filter === "All" || (row.kind === "Event") === (filter === "Events"),
+
+  const counts = useMemo(() => {
+    let events = 0;
+    let paid = 0;
+    for (const { row } of entries) {
+      if (row.kind === "Event") events += 1;
+      else if (row.kind === "Paid") paid += 1;
+    }
+    return {
+      All: entries.length,
+      Banners: entries.length - events,
+      Events: events,
+      "Paid SQ": paid,
+    };
+  }, [entries]);
+
+  const searchableEntries = useMemo(
+    () =>
+      entries.map((entry) => {
+        const servantNames = entry.row.ids
+          .map((id) => portraits[id]?.[0] ?? "")
+          .join(" ");
+        return {
+          entry,
+          haystack: normaliseSearchText(`${entry.row.name} ${servantNames}`),
+        };
+      }),
+    [entries, portraits],
   );
-  const groups = new Map<string, typeof entries>();
-  for (const entry of visible) {
-    const group = groups.get(entry.month) ?? [];
-    group.push(entry);
-    groups.set(entry.month, group);
-  }
-  const official = visible.filter(
-    ({ row }) => row.status === "OFFICIAL" || row.official,
-  ).length;
-  const curated = visible.filter(({ row }) => row.status === "CURATED").length;
-  const projected = visible.length - official - curated;
-  useEffect(() => {
-    setShowPortraits(true);
+
+  const normalisedQuery = useMemo(
+    () => normaliseSearchText(query.trim()),
+    [query],
+  );
+
+  const visible = useMemo(() => {
+    return searchableEntries
+      .filter(({ entry, haystack }) => {
+        if (filter === "Events" && entry.row.kind !== "Event") return false;
+        if (filter === "Banners" && entry.row.kind === "Event") return false;
+        if (filter === "Paid SQ" && entry.row.kind !== "Paid") return false;
+        if (normalisedQuery) {
+          return haystack.includes(normalisedQuery);
+        }
+        if (
+          rarityFilter === "5" &&
+          entry.row.kind === "Banner" &&
+          entry.row.ids.length > 0 &&
+          (entry.row.fiveStarCount ?? 0) === 0
+        ) {
+          const hasFiveStar = entry.row.ids.some(
+            (id) => (portraits[id]?.[3] ?? 5) === 5,
+          );
+          if (!hasFiveStar) return false;
+        }
+        return true;
+      })
+      .map(({ entry }) => entry);
+  }, [searchableEntries, filter, normalisedQuery, rarityFilter, portraits]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, LocalScheduleEntry[]>();
+    for (const entry of visible) {
+      const group = map.get(entry.month) ?? [];
+      group.push(entry);
+      map.set(entry.month, group);
+    }
+    return map;
+  }, [visible]);
+
+  const visibleMonthKeys = useMemo(
+    () => Array.from(groups.keys()).filter((key) => key !== "continuing"),
+    [groups],
+  );
+
+  const jumpToMonth = useCallback((monthKey: string) => {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`month-${monthKey}`);
+      if (!target) return;
+      const prefersReduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({
+        behavior: prefersReduced ? "auto" : "smooth",
+        block: "start",
+      });
+    });
   }, []);
-  const yearFilterQuery = filter === "All" ? "" : `?filter=${filter}`;
+
+  const keyDates = useMemo<KeyDateItem[]>(() => {
+    const items: KeyDateItem[] = [];
+    const janKey = `${year}-01`;
+    const newYearEntry = entries.find(
+      (entry) =>
+        entry.month === janKey && newYearTitlePattern.test(entry.row.name),
+    );
+    if (newYearEntry) {
+      const jan1BannerWithServant =
+        entries.find(
+          (entry) =>
+            entry.month === janKey &&
+            entry.row.kind === "Banner" &&
+            entry.row.ids.length > 0 &&
+            (newYearTitlePattern.test(entry.row.name) ||
+              entry.start === `${year}-01-01`),
+        ) ?? null;
+      const featuredId = jan1BannerWithServant?.row.ids.find(
+        (id) => (portraits[id]?.[3] ?? 5) === 5,
+      );
+      const featuredName =
+        featuredId !== undefined ? portraits[featuredId]?.[0] : undefined;
+      const startLabel = formatShortCalendarDay(newYearEntry.start);
+      items.push({
+        id: "new-year",
+        prefix: "New Year",
+        value: featuredName ? `${startLabel} (${featuredName})` : startLabel,
+        onActivate: () => {
+          if (query) setQuery("");
+          if (
+            filter !== "All" &&
+            ((filter === "Events") !== (newYearEntry.row.kind === "Event") ||
+              (filter === "Paid SQ" && newYearEntry.row.kind !== "Paid"))
+          ) {
+            updateFilter("All");
+          }
+          jumpToMonth(janKey);
+        },
+      });
+    }
+
+    const paidEntries = entries.filter((entry) => entry.row.kind === "Paid");
+    if (paidEntries.length > 0) {
+      const monthList = formatUniqueShortMonths(paidEntries);
+      items.push({
+        id: "paid-sq",
+        prefix: "Paid SQ",
+        value:
+          monthList ||
+          `${paidEntries.length} ${paidEntries.length === 1 ? "campaign" : "campaigns"}`,
+        onActivate: () => {
+          if (query) setQuery("");
+          updateFilter("Paid SQ");
+          const firstPaid = paidEntries[0];
+          if (firstPaid && firstPaid.month !== "continuing") {
+            setActiveMonth(firstPaid.month);
+          }
+        },
+      });
+    }
+
+    const lottoEntries = entries.filter(
+      (entry) =>
+        entry.row.kind === "Event" &&
+        ((entry.row.hasLottery ?? false) ||
+          lottoTitlePattern.test(entry.row.name)),
+    );
+    if (lottoEntries.length > 0) {
+      const firstLotto = lottoEntries[0]!;
+      const monthList = formatUniqueShortMonths(lottoEntries);
+      items.push({
+        id: "lotto",
+        prefix: "Lotto",
+        value: monthList || formatShortCalendarDay(firstLotto.start),
+        onActivate: () => {
+          if (query) setQuery("");
+          if (filter === "Banners" || filter === "Paid SQ") {
+            updateFilter("Events");
+          }
+          jumpToMonth(firstLotto.month);
+        },
+      });
+    }
+
+    const currentMonthKey = today.slice(0, 7);
+    if (today.startsWith(`${year}-`)) {
+      const currentMonthEntries = entries.filter(
+        (entry) => entry.month === currentMonthKey,
+      );
+      if (currentMonthEntries.length > 0) {
+        const monthIndex = Number(currentMonthKey.slice(5)) - 1;
+        const shortMonth = months[monthIndex]?.slice(0, 3) ?? currentMonthKey;
+        items.push({
+          id: "current-month",
+          prefix: "Current",
+          value: shortMonth,
+          onActivate: () => {
+            if (query) setQuery("");
+            if (!groups.has(currentMonthKey)) {
+              updateFilter("All");
+            }
+            jumpToMonth(currentMonthKey);
+          },
+        });
+      }
+    }
+
+    return items;
+  }, [
+    entries,
+    filter,
+    groups,
+    jumpToMonth,
+    portraits,
+    query,
+    today,
+    updateFilter,
+    year,
+  ]);
+
+  useEffect(() => {
+    setActiveMonth((previous) => {
+      if (previous && visibleMonthKeys.includes(previous)) return previous;
+      return visibleMonthKeys[0] ?? null;
+    });
+  }, [visibleMonthKeys]);
+
+  useEffect(() => {
+    if (
+      typeof IntersectionObserver === "undefined" ||
+      visibleMonthKeys.length === 0
+    ) {
+      return;
+    }
+    const visibleSet = new Set<string>();
+    const observer = new IntersectionObserver(
+      (observerEntries) => {
+        for (const item of observerEntries) {
+          const monthKey = item.target.getAttribute("data-schedule-month");
+          if (!monthKey || monthKey === "continuing") continue;
+          if (item.isIntersecting) {
+            visibleSet.add(monthKey);
+          } else {
+            visibleSet.delete(monthKey);
+          }
+        }
+        if (visibleSet.size > 0) {
+          const firstVisible = visibleMonthKeys.find((key) =>
+            visibleSet.has(key),
+          );
+          if (firstVisible) {
+            setActiveMonth(firstVisible);
+          }
+        }
+      },
+      { rootMargin: "-52px 0px -65% 0px", threshold: 0 },
+    );
+
+    for (const key of visibleMonthKeys) {
+      const element = sectionRefs.current.get(key);
+      if (element) observer.observe(element);
+    }
+
+    return () => observer.disconnect();
+  }, [visibleMonthKeys]);
+
+  useEffect(() => {
+    if (!activeMonth) return;
+    const nav = monthNavRef.current;
+    if (!nav || nav.scrollWidth <= nav.clientWidth + 1) return;
+
+    const timer = window.setTimeout(() => {
+      const pill = nav.querySelector<HTMLElement>(
+        `[data-month-link="${activeMonth}"]`,
+      );
+      if (!pill) return;
+      const pillLeft = pill.offsetLeft;
+      const pillRight = pillLeft + pill.offsetWidth;
+      const viewLeft = nav.scrollLeft;
+      const viewRight = viewLeft + nav.clientWidth;
+      if (pillLeft >= viewLeft + 8 && pillRight <= viewRight - 8) {
+        return;
+      }
+      const targetLeft = Math.max(
+        0,
+        pillLeft - (nav.clientWidth - pill.offsetWidth) / 2,
+      );
+      const prefersReduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      nav.scrollTo({
+        left: targetLeft,
+        behavior: prefersReduced ? "auto" : "smooth",
+      });
+    }, 140);
+
+    return () => window.clearTimeout(timer);
+  }, [activeMonth]);
+
+  const filterParam = filterToQueryParam(filter);
+  const yearFilterQuery = filterParam
+    ? `?filter=${encodeURIComponent(filterParam)}`
+    : "";
+
+  const currentYearIndex = years.indexOf(year);
+  const prevYear = currentYearIndex > 0 ? years[currentYearIndex - 1] : null;
+  const nextYear =
+    currentYearIndex >= 0 && currentYearIndex < years.length - 1
+      ? years[currentYearIndex + 1]
+      : null;
+
+  const isCurrentOrPastYear = today.slice(0, 4) >= String(year);
+
+  const searchHandoffTarget = useMemo(() => {
+    if (!normalisedQuery || visible.length === 0) return null;
+    const firstBanner = visible.find((entry) => entry.row.kind !== "Event");
+    if (firstBanner) {
+      return {
+        key: firstBanner.row.key,
+        copy: "Track matching banners and calculate your Saint Quartz in the planner.",
+      };
+    }
+    const firstEvent = visible[0]!;
+    return {
+      key: firstEvent.row.key,
+      copy: "Track matching events and calculate your Saint Quartz in the planner.",
+    };
+  }, [normalisedQuery, visible]);
+
+  const groupEntries = useMemo(() => Array.from(groups), [groups]);
+
   return (
-    <>
-      <div className="sheet-tabs-bar">
-        <nav aria-label="Forecast years">
-          <ul className="sheet-tabs">
+    <div className="schedule-page">
+      <div className="schedule-top-band">
+        <header className="schedule-editorial-header">
+          <div className="schedule-header-titles">
+            <h1>FGO NA {year} Banner Schedule &amp; Events</h1>
+            <p className="schedule-header-subtitle">
+              {counts.All > 0 ? (
+                <>
+                  {counts.Events} {counts.Events === 1 ? "event" : "events"} ·{" "}
+                  {counts.Banners} summoning{" "}
+                  {counts.Banners === 1 ? "banner" : "banners"}
+                  {counts["Paid SQ"] > 0
+                    ? ` · ${counts["Paid SQ"]} Paid SQ`
+                    : ""}{" "}
+                  · Official &amp; projected dates
+                </>
+              ) : (
+                <>Official and projected FGO Global dates for {year}</>
+              )}
+            </p>
+            <p className="schedule-planner-nudge">
+              Want to see these on a visual timeline and track your Saint
+              Quartz?{" "}
+              <Link className="schedule-planner-nudge-link" href="/">
+                Try the interactive planner
+              </Link>
+              .
+            </p>
+          </div>
+          <div className="schedule-header-actions">
+            <Link className="sheet-btn-secondary" href="/pity-calculator">
+              Pity calculator
+            </Link>
+            <Link className="sheet-btn-primary" href="/">
+              Open planner
+            </Link>
+          </div>
+        </header>
+
+        {keyDates.length > 0 && (
+          <section
+            className="schedule-key-dates"
+            aria-label={`${year} key dates`}
+          >
+            <span className="schedule-key-dates-label">Key dates</span>
+            <div className="schedule-key-dates-list">
+              {keyDates.map((item, idx) => (
+                <span key={item.id} className="schedule-key-dates-item">
+                  {idx > 0 ? (
+                    <span className="schedule-key-dates-sep" aria-hidden="true">
+                      ·
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="schedule-key-date-link"
+                    onClick={item.onActivate}
+                  >
+                    <span className="schedule-key-date-prefix">
+                      {item.prefix}:
+                    </span>{" "}
+                    <span>{item.value}</span>
+                  </button>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      <div className="schedule-controls">
+        <nav aria-label="Forecast years" className="schedule-year-nav">
+          <ul className="schedule-year-tabs">
             {years.map((y) => (
               <li key={y}>
                 <Link
-                  className="sheet-tab-link"
+                  className="schedule-year-tab"
                   href={`/schedule/${y}${yearFilterQuery}`}
                   aria-current={y === year ? "page" : undefined}
                 >
@@ -151,143 +646,467 @@ export function ScheduleLedgerClient({
             ))}
           </ul>
         </nav>
-        <div
-          className="sheet-filter-tabs"
-          role="group"
-          aria-label="Schedule type"
-        >
-          {filters.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className="sheet-filter-tab"
-              aria-pressed={filter === value}
-              onClick={() => updateFilter(value)}
+
+        <div className="schedule-filter-bar">
+          <div className="schedule-filter-controls">
+            <div
+              className="schedule-filter-chips"
+              role="group"
+              aria-label="Schedule type"
             >
-              {value} ({counts[value]})
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="schedule-summary sheet-section-count">
-        <span role="status">
-          Official: {official}
-          {curated > 0 ? ` · Curated: ${curated}` : ""} · Projected: {projected}
-        </span>
-        <span>{timeZoneLabel}</span>
-      </div>
-      <nav aria-label="Jump to month" className="schedule-months">
-        {months.map((name, i) => {
-          const month = `${year}-${String(i + 1).padStart(2, "0")}`;
-          return groups.has(month) ? (
-            <a key={month} href={`#month-${month}`} title={name}>
-              {name.slice(0, 3)}
-            </a>
-          ) : (
-            <span key={month} aria-disabled="true">
-              {name.slice(0, 3)}
-            </span>
-          );
-        })}
-      </nav>
-      {!visible.length && (
-        <div className="sheet-callout">
-          <p>
-            No {filter === "All" ? "events or banners" : filter.toLowerCase()}{" "}
-            scheduled for {year}.
-          </p>
-        </div>
-      )}
-      {Array.from(groups, ([month, entries]) => (
-        <section className="sheet-section" key={month}>
-          <div className="sheet-section-bar">
-            <h2 id={`month-${month}`}>
-              {month === "continuing"
-                ? `Continuing from ${year - 1}`
-                : `${months[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`}
-            </h2>
+              {filterOptions.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="schedule-chip-btn"
+                  aria-pressed={filter === option}
+                  onClick={() => updateFilter(option)}
+                >
+                  {option} ({counts[option]})
+                </button>
+              ))}
+            </div>
+
+            {filter !== "Events" && filter !== "Paid SQ" && (
+              <div
+                className="schedule-rarity-group"
+                role="group"
+                aria-label="Featured servant rarity"
+              >
+                {rarityFilterOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className="schedule-rarity-btn"
+                    aria-pressed={rarityFilter === option.value}
+                    onClick={() => setRarityFilter(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <ul className="sheet-rows">
-            {entries.map(({ row, date, index }) => {
-              const { name, kind, official, ids, pool } = row;
-              return (
-                <li className="sheet-row" key={index}>
-                  <div className="sheet-row-date">{date}</div>
-                  <div className="sheet-row-body">
-                    <span className="sheet-row-title">{name}</span>
-                    {(ids.length > 0 || pool) && (
-                      <div className="sheet-servant-chips">
-                        {ids.map((id) => {
-                          const [label, url] = portraits[id]!;
-                          return (
-                            <Link
-                              key={id}
-                              prefetch={false}
-                              className="sheet-servant-chip"
-                              href={servantPath(id, label)}
-                            >
-                              {showPortraits && (
-                                <ServantThumbnail
-                                  url={url}
-                                  name={label}
-                                  size={24}
-                                />
-                              )}
-                              {label}
-                            </Link>
-                          );
-                        })}
-                        {pool && (
-                          <Link
-                            prefetch={false}
-                            className="sheet-servant-chip schedule-pool"
-                            href={`/?focus=${encodeURIComponent(pool.key)}`}
-                          >
-                            {ids.length ? (
-                              `+${pool.count - ids.length} more`
-                            ) : (
-                              <>
-                                {pool.count > 0 &&
-                                  `${pool.count} featured ★5 · `}
-                                View pool in planner →
-                              </>
-                            )}
-                          </Link>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <div className="sheet-row-meta">
-                    <span
-                      className="sheet-pill"
-                      data-tone={
-                        kind === "Event"
-                          ? "event"
-                          : kind === "Paid"
-                            ? "paid"
-                            : "banner"
-                      }
-                    >
-                      {kind === "Paid" ? "Paid SQ" : kind}
+
+          <div className="schedule-search-wrap">
+            <input
+              type="search"
+              className="schedule-search-input"
+              aria-label="Filter by servant, event, or banner"
+              placeholder="Filter by servant, event, or banner…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query.length > 0 && (
+              <button
+                type="button"
+                className="schedule-search-clear"
+                aria-label="Clear filter"
+                onClick={() => setQuery("")}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="schedule-body-grid">
+        <nav
+          ref={monthNavRef}
+          aria-label="Jump to month"
+          className="schedule-month-nav"
+        >
+          {months.map((name, i) => {
+            const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+            const monthEntries = groups.get(month);
+            const hasEntries = Boolean(monthEntries && monthEntries.length > 0);
+            const isActive = activeMonth === month;
+            return hasEntries ? (
+              <a
+                key={month}
+                href={`#month-${month}`}
+                title={name}
+                data-month-link={month}
+                data-active={isActive ? "true" : undefined}
+                aria-current={isActive ? "location" : undefined}
+                className="schedule-month-item"
+                onClick={() => setActiveMonth(month)}
+              >
+                <span>{name.slice(0, 3)}</span>
+                <span className="schedule-month-count" aria-hidden="true">
+                  {monthEntries!.length}
+                </span>
+              </a>
+            ) : (
+              <span
+                key={month}
+                aria-disabled="true"
+                className="schedule-month-item"
+              >
+                <span>{name.slice(0, 3)}</span>
+                <span className="schedule-month-count" aria-hidden="true">
+                  0
+                </span>
+              </span>
+            );
+          })}
+        </nav>
+
+        <div className="schedule-spine-main">
+          {searchHandoffTarget ? (
+            <div
+              className="schedule-search-handoff"
+              role="region"
+              aria-label="Open search results in planner"
+            >
+              <p>{searchHandoffTarget.copy}</p>
+              <Link
+                prefetch={false}
+                className="schedule-handoff-link"
+                href={`/?focus=${encodeURIComponent(searchHandoffTarget.key)}`}
+              >
+                Open in planner
+              </Link>
+            </div>
+          ) : null}
+
+          {groupEntries.length === 0 ? (
+            <div className="schedule-empty-state">
+              <p>
+                {normalisedQuery
+                  ? `No ${filter === "All" ? "events or banners" : filter.toLowerCase()} match “${query.trim()}” in ${year}.`
+                  : `No ${filter === "All" ? "events or banners" : filter.toLowerCase()} scheduled for ${year}.`}
+              </p>
+              {(filter !== "All" ||
+                query.length > 0 ||
+                rarityFilter !== "4+") && (
+                <button
+                  type="button"
+                  className="sheet-btn-secondary"
+                  onClick={() => {
+                    setQuery("");
+                    setRarityFilter("4+");
+                    updateFilter("All");
+                  }}
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          ) : (
+            groupEntries.map(([month, monthEntries], groupIdx) => (
+              <section
+                className="schedule-month-section"
+                key={month}
+                data-schedule-month={month}
+                ref={(el) => {
+                  if (el) {
+                    sectionRefs.current.set(month, el);
+                  } else {
+                    sectionRefs.current.delete(month);
+                  }
+                }}
+              >
+                <div className="schedule-month-divider">
+                  <h2 id={`month-${month}`}>
+                    {month === "continuing"
+                      ? `Continuing from ${year - 1}`
+                      : `${months[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`}
+                  </h2>
+                  <span className="schedule-month-divider-meta">
+                    <span>
+                      {monthEntries.length}{" "}
+                      {monthEntries.length === 1 ? "item" : "items"}
                     </span>
-                    {official || row.status === "OFFICIAL" ? (
-                      <span className="sheet-pill" data-tone="positive">
-                        Official
-                      </span>
-                    ) : row.status === "CURATED" ? (
-                      <span className="sheet-pill">Curated</span>
-                    ) : (
-                      <span className="sheet-pill" data-tone="projected">
-                        Projected
-                      </span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </>
+                    {groupIdx === 0 ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="schedule-month-tz">
+                          {timeZoneLabel}
+                        </span>
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+
+                <ul className="schedule-spine-list">
+                  {monthEntries.map(({ row, index, start, end }) => {
+                    const {
+                      name,
+                      kind,
+                      format,
+                      official: isOfficial,
+                      ids,
+                      fiveStarCount,
+                    } = row;
+                    const effectiveEnd = end ?? start;
+                    const isEnded =
+                      isCurrentOrPastYear &&
+                      end !== null &&
+                      effectiveEnd < today;
+                    const isLive =
+                      isCurrentOrPastYear &&
+                      start <= today &&
+                      (end === null ? start === today : end >= today);
+                    const daysUntil =
+                      hasMounted && !isEnded && !isLive && start > today
+                        ? calendarDayDistance(today, start)
+                        : null;
+                    const spineTone = isEnded
+                      ? "ended"
+                      : kind === "Paid"
+                        ? "paid"
+                        : kind === "Event"
+                          ? "event"
+                          : "banner";
+                    const startShort = formatShortCalendarDay(start);
+                    const action = rowActionCopy(kind, name);
+                    const showOfficial =
+                      isOfficial || row.status === "OFFICIAL";
+                    const showProjected =
+                      !showOfficial && row.status !== "CURATED";
+                    const durationMeta = formatDurationMeta(start, end);
+
+                    const visibleIds = ids.filter((id) => {
+                      const portrait = portraits[id];
+                      if (!portrait) return false;
+                      if (matchesRarityFilter(portrait[3], rarityFilter)) {
+                        return true;
+                      }
+                      if (
+                        normalisedQuery &&
+                        normaliseSearchText(portrait[0]).includes(
+                          normalisedQuery,
+                        )
+                      ) {
+                        return true;
+                      }
+                      return false;
+                    });
+                    const visibleFiveStarCount = visibleIds.filter(
+                      (id) => (portraits[id]?.[3] ?? 5) === 5,
+                    ).length;
+                    const overflowCount =
+                      fiveStarCount !== undefined && visibleIds.length > 0
+                        ? Math.max(0, fiveStarCount - visibleFiveStarCount)
+                        : 0;
+                    const servantDensity =
+                      visibleIds.length === 1
+                        ? "single"
+                        : visibleIds.length <= 3
+                          ? "multi"
+                          : "grid";
+                    const thumbnailSize =
+                      servantDensity === "single"
+                        ? 56
+                        : servantDensity === "multi"
+                          ? 48
+                          : 40;
+
+                    return (
+                      <li
+                        className="schedule-spine-row"
+                        key={`${row.key}-${index}`}
+                        data-spine={spineTone}
+                        data-ended={isEnded ? "true" : undefined}
+                        data-kind={kind.toLowerCase()}
+                      >
+                        <div className="schedule-date-rail">
+                          <span className="schedule-rail-start">
+                            {startShort}
+                          </span>
+                          {isLive ? (
+                            <span className="schedule-badge" data-tone="live">
+                              Live
+                            </span>
+                          ) : daysUntil !== null && daysUntil > 0 ? (
+                            <span className="schedule-rail-countdown">
+                              In {daysUntil}d
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="schedule-spine-col" aria-hidden="true">
+                          <span
+                            className="schedule-spine-dot"
+                            data-spine={spineTone}
+                          />
+                        </div>
+
+                        <div className="schedule-content-col">
+                          <div className="schedule-row-head">
+                            <div className="schedule-row-title-group">
+                              <span className="schedule-row-title">{name}</span>
+                              {(kind === "Paid" ||
+                                showOfficial ||
+                                showProjected) && (
+                                <div className="schedule-row-badges">
+                                  {kind === "Paid" ? (
+                                    <span
+                                      className="schedule-badge"
+                                      data-tone="paid"
+                                    >
+                                      {formatPaidBadgeLabel(format)}
+                                    </span>
+                                  ) : null}
+                                  {showOfficial ? (
+                                    <span
+                                      className="schedule-badge"
+                                      data-tone="positive"
+                                    >
+                                      Official
+                                    </span>
+                                  ) : showProjected ? (
+                                    <span
+                                      className="schedule-badge"
+                                      data-tone="projected"
+                                    >
+                                      Projected
+                                    </span>
+                                  ) : null}
+                                </div>
+                              )}
+                            </div>
+                            <Link
+                              prefetch={false}
+                              className="schedule-row-link"
+                              data-action={kind.toLowerCase()}
+                              href={`/?focus=${encodeURIComponent(row.key)}`}
+                              aria-label={action.ariaLabel}
+                            >
+                              {action.label}
+                            </Link>
+                          </div>
+
+                          <p className="schedule-row-submeta">{durationMeta}</p>
+
+                          {visibleIds.length > 0 ? (
+                            <div
+                              className="schedule-servant-tiles"
+                              data-density={servantDensity}
+                            >
+                              {visibleIds.map((id) => {
+                                const [label, url, rawClass, rawRarity] =
+                                  portraits[id]!;
+                                const classLabel =
+                                  normaliseServantClassName(rawClass);
+                                const rarity = rawRarity ?? 5;
+                                return (
+                                  <Link
+                                    key={id}
+                                    prefetch={false}
+                                    className="schedule-servant-tile"
+                                    href={servantPath(id, label)}
+                                  >
+                                    <ServantThumbnail
+                                      url={url}
+                                      name={label}
+                                      size={thumbnailSize}
+                                      responsive
+                                    />
+                                    <span className="schedule-servant-info">
+                                      <span className="schedule-servant-name">
+                                        {label}
+                                      </span>
+                                      <span className="schedule-servant-meta">
+                                        <span
+                                          className="timeline-rarity-tag"
+                                          data-rarity={rarity}
+                                        >
+                                          ★{rarity}
+                                        </span>
+                                        {classLabel ? (
+                                          <span>{classLabel}</span>
+                                        ) : null}
+                                      </span>
+                                    </span>
+                                  </Link>
+                                );
+                              })}
+                              {overflowCount > 0 ? (
+                                <span className="schedule-overflow-chip">
+                                  +{overflowCount} more
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : fiveStarCount !== undefined &&
+                            fiveStarCount > 0 ? (
+                            <p className="schedule-pool-meta">
+                              {fiveStarCount} featured ★5
+                            </p>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+      </div>
+
+      <footer className="schedule-footer">
+        {(prevYear !== null || nextYear !== null) && (
+          <nav
+            aria-label="Adjacent schedule years"
+            className="schedule-year-pagination"
+          >
+            {prevYear !== null ? (
+              <Link
+                className="sheet-btn-secondary"
+                href={`/schedule/${prevYear}${yearFilterQuery}`}
+              >
+                {prevYear} Schedule
+              </Link>
+            ) : (
+              <span />
+            )}
+            {nextYear !== null ? (
+              <Link
+                className="sheet-btn-secondary"
+                href={`/schedule/${nextYear}${yearFilterQuery}`}
+              >
+                {nextYear} Schedule
+              </Link>
+            ) : null}
+          </nav>
+        )}
+
+        <div className="schedule-footer-callout">
+          <div className="schedule-footer-callout-copy">
+            <strong>Plan your {year} summons</strong>
+            <p>
+              Forecast your Saint Quartz, fragments, and tickets across upcoming
+              banners, browse the Servant directory, or calculate pulls to pity.
+            </p>
+          </div>
+          <div className="schedule-footer-callout-actions">
+            <Link className="sheet-btn-primary" href="/">
+              Open planner
+            </Link>
+            <Link className="sheet-btn-secondary" href="/servants">
+              Servant directory
+            </Link>
+            <Link className="sheet-btn-secondary" href="/pity-calculator">
+              Pity calculator
+            </Link>
+          </div>
+        </div>
+
+        <nav aria-label="Site links" className="schedule-site-footer">
+          <Link href="/">Planner</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/servants">Servants</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/pity-calculator">Pity calculator</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/methodology">Methodology</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/privacy">Privacy</Link>
+        </nav>
+      </footer>
+    </div>
   );
 }

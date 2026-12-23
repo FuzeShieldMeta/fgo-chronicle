@@ -1,11 +1,11 @@
-import { siteUrl } from "~/app/_lib/site-url";
-import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
+import { cache } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ContentAppBar } from "~/app/_components/content-app-bar";
+import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
 import { buildPageMetadata } from "~/app/_lib/site";
+import { siteUrl } from "~/app/_lib/site-url";
 import {
   activeScheduleYears,
   scheduleRangeOverlapsYear,
@@ -15,16 +15,81 @@ import { getCachedYearlySchedule } from "~/server/services/yearly-schedule";
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import {
   ScheduleLedgerClient,
-  type ScheduleRow,
   type SchedulePortraits,
+  type ScheduleRow,
 } from "./_components/schedule-ledger-client";
 
 export const revalidate = 86400;
+
+const loadYearlySchedule = cache((year: number) =>
+  getCachedYearlySchedule(year),
+);
 
 function parseScheduleYear(raw: string): number | null {
   if (!/^\d{4}$/.test(raw)) return null;
   const year = Number(raw);
   return activeScheduleYears().includes(year) ? year : null;
+}
+
+function buildScheduleRows(
+  schedule: Awaited<ReturnType<typeof getCachedYearlySchedule>>,
+) {
+  const portraits: SchedulePortraits = {};
+  const rows: ScheduleRow[] = [];
+  for (const entry of schedule) {
+    const banner = entry.kind === "BANNER" ? entry : null;
+    const paid = isPaidBannerFormat(banner?.format);
+    const inline = banner?.featuredServants ?? banner?.featuredFiveStars ?? [];
+    const count = banner?.featuredFiveStarCount ?? 0;
+    for (const servant of inline) {
+      portraits[servant.id] ??= [
+        servant.name,
+        servant.thumbnailUrl ?? null,
+        servant.className ?? null,
+        servant.rarity ?? null,
+      ];
+    }
+    const inlineFiveStarCount = inline.filter(
+      (servant) => servant.rarity === 5,
+    ).length;
+    const row: ScheduleRow = {
+      key: entry.key,
+      name: entry.name,
+      start: serialiseScheduleTime(entry.startsAt, entry.startsAtPrecision),
+      end: entry.endsAt
+        ? serialiseScheduleTime(entry.endsAt, entry.endsAtPrecision)
+        : null,
+      kind: paid ? "Paid" : banner ? "Banner" : "Event",
+      format: banner?.format,
+      official: entry.status === "OFFICIAL",
+      status: entry.status,
+      ids: inline.map((servant) => servant.id),
+    };
+    if (entry.kind === "EVENT" && entry.hasLottery) {
+      row.hasLottery = true;
+    }
+    if (paid || count > inlineFiveStarCount) {
+      row.fiveStarCount = count;
+    }
+    rows.push(row);
+  }
+  return { portraits, rows };
+}
+
+function buildYearlyScheduleDescription(
+  year: number,
+  counts: { eventCount: number; bannerCount: number; paidCount: number },
+) {
+  const { eventCount, bannerCount, paidCount } = counts;
+  if (eventCount + bannerCount === 0) {
+    return `FGO NA ${year} events and summoning banners, including New Year, GSSR Lucky Bag, and Destiny Order campaigns, with local-timezone dates.`;
+  }
+  const eventLabel = `${eventCount} ${eventCount === 1 ? "event" : "events"}`;
+  const bannerLabel = `${bannerCount} ${bannerCount === 1 ? "banner" : "banners"}`;
+  if (paidCount > 0) {
+    return `FGO NA ${year} schedule: ${eventLabel} & ${bannerLabel}, including ${paidCount} Paid SQ (GSSR Lucky Bag & Destiny Order) and New Year campaigns. Local-timezone dates.`;
+  }
+  return `FGO NA ${year} schedule: ${eventLabel} & ${bannerLabel}, including New Year campaigns, with official and projected local-timezone dates.`;
 }
 
 export async function generateMetadata({
@@ -34,9 +99,22 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const year = parseScheduleYear((await params).year);
   if (!year) return { title: "Schedule Not Found" };
+  const schedule = await loadYearlySchedule(year);
+  const { rows } = buildScheduleRows(schedule);
+  const yearRows = rows.filter(
+    (row) =>
+      scheduleRangeOverlapsYear(row.start, row.end, year, "UTC") !== null,
+  );
+  const eventCount = yearRows.filter((row) => row.kind === "Event").length;
+  const bannerCount = yearRows.length - eventCount;
+  const paidCount = yearRows.filter((row) => row.kind === "Paid").length;
   return buildPageMetadata({
     title: `FGO NA ${year} Banner Schedule & Events`,
-    description: `FGO Global (NA) ${year} events and summoning banners, with official and projected dates.`,
+    description: buildYearlyScheduleDescription(year, {
+      eventCount,
+      bannerCount,
+      paidCount,
+    }),
     path: `/schedule/${year}`,
   });
 }
@@ -48,43 +126,9 @@ export default async function YearlySchedulePage({
 }) {
   const year = parseScheduleYear((await params).year);
   if (!year) notFound();
-  const schedule = await getCachedYearlySchedule(year);
-  const portraits: SchedulePortraits = {};
-  const rows: ScheduleRow[] = [];
-  for (const entry of schedule) {
-    const banner = entry.kind === "BANNER" ? entry : null;
-    const paid = isPaidBannerFormat(banner?.format);
-    const inline = banner?.featuredFiveStars ?? [];
-    const count = banner?.featuredFiveStarCount ?? 0;
-    for (const servant of inline) {
-      portraits[servant.id] ??= [servant.name, servant.thumbnailUrl ?? null];
-    }
-    const row: ScheduleRow = {
-      name: entry.name,
-      start: serialiseScheduleTime(entry.startsAt, entry.startsAtPrecision),
-      end: entry.endsAt
-        ? serialiseScheduleTime(entry.endsAt, entry.endsAtPrecision)
-        : null,
-      kind: paid ? "Paid" : banner ? "Banner" : "Event",
-      official: entry.status === "OFFICIAL",
-      status: entry.status,
-      ids: inline.map((servant) => servant.id),
-    };
-    if (paid || count > inline.length) {
-      row.pool = {
-        key: entry.key,
-        count,
-      };
-    }
-    rows.push(row);
-  }
-  const yearRows = rows.filter(
-    (row) =>
-      scheduleRangeOverlapsYear(row.start, row.end, year, "UTC") !== null,
-  );
-  const eventCount = yearRows.filter((row) => row.kind === "Event").length;
-  const bannerCount = yearRows.length - eventCount;
-  const paidCount = yearRows.filter((row) => row.kind === "Paid").length;
+  const schedule = await loadYearlySchedule(year);
+  const { portraits, rows } = buildScheduleRows(schedule);
+  const initialTodayUtc = new Date().toISOString().slice(0, 10);
   return (
     <main className="content-page">
       <script
@@ -102,34 +146,15 @@ export default async function YearlySchedulePage({
         }}
       />
       <ContentAppBar href="/servants" label="Servants" />
-      <div className="content-sheet-wrap">
-        <article className="content-sheet">
-          <header className="sheet-header">
-            <div className="sheet-header-titles">
-              <h1>FGO NA {year} Banner Schedule &amp; Events</h1>
-            </div>
-            <div className="sheet-header-actions">
-              <Link className="sheet-header-link" href="/pity-calculator">
-                Pity calculator
-              </Link>
-              <Link className="sheet-header-link" href="/">
-                Track savings →
-              </Link>
-            </div>
-          </header>
-          <p className="sheet-schedule-intro">
-            {yearRows.length > 0
-              ? `Tracking ${eventCount} ${eventCount === 1 ? "event" : "events"} and ${bannerCount} summoning ${bannerCount === 1 ? "banner" : "banners"} for FGO NA in ${year}${paidCount > 0 ? `, including ${paidCount} Paid SQ ${paidCount === 1 ? "campaign" : "campaigns"}` : ""}. `
-              : `Scheduled FGO NA events and summoning banners for ${year}. `}
-            Official dates reflect FGO Global announcements; projected dates are
-            estimated two years ahead of JP.
-          </p>
+      <div className="schedule-sheet-wrap">
+        <article className="schedule-sheet">
           <ScheduleLedgerClient
             key={year}
             year={year}
             portraits={portraits}
             rows={rows}
             years={activeScheduleYears()}
+            initialTodayUtc={initialTodayUtc}
           />
         </article>
       </div>

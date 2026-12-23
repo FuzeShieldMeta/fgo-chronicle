@@ -21,20 +21,24 @@ test("annual schedules align the header and tall pickup rows", async ({
     await page.goto("/schedule/" + y);
     await checkMetadata(page);
     await page.evaluate(() => document.fonts.ready);
-    const titles = await page.locator(".sheet-header-titles").boundingBox();
-    const actions = await page.locator(".sheet-header-actions").boundingBox();
+    const titles = await page.locator(".schedule-header-titles").boundingBox();
+    const actions = await page
+      .locator(".schedule-header-actions")
+      .boundingBox();
     expect(titles).not.toBeNull();
     expect(actions).not.toBeNull();
     // Keep header actions side-by-side with the title (never wrapped underneath).
     expect(actions!.x).toBeGreaterThanOrEqual(titles!.x + titles!.width - 1);
     expect(actions!.y).toBeLessThan(titles!.y + titles!.height);
     const offsets = await page
-      .locator(".sheet-row:has(.sheet-servant-chips)")
+      .locator(".schedule-spine-row:has(.schedule-servant-tiles)")
       .evaluateAll((items) =>
         items.map(
           (item) =>
-            item.querySelector(".sheet-row-date")!.getBoundingClientRect().top -
-            item.querySelector(".sheet-row-title")!.getBoundingClientRect().top,
+            item.querySelector(".schedule-rail-start")!.getBoundingClientRect()
+              .top -
+            item.querySelector(".schedule-row-title")!.getBoundingClientRect()
+              .top,
         ),
       );
     rows += offsets.length;
