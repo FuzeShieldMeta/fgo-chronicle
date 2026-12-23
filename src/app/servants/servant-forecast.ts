@@ -9,13 +9,13 @@ import { createDefaultPlayerForecastProfile } from "~/app/timeline/_lib/player-f
 import { createRewardPreferences } from "~/app/timeline/_lib/reward-preferences";
 import { calendarDays } from "~/app/timeline/_lib/schedule-layout";
 import { forecastPullBudget } from "~/app/timeline/_lib/summon-cost";
-import { unstable_cache } from "next/cache";
-import { db } from "~/server/db";
+import {
+  getCachedServantCatalogue,
+  getCuratorRevision,
+} from "~/server/services/public-schedule";
 import {
   getCachedTimelineIncome,
   getCachedTimelineList,
-  getCuratorRevision,
-  publicTimelineCacheOptions,
 } from "~/server/api/routers/timeline";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import { servantClassLabels } from "~/shared/servant-class.mjs";
@@ -23,23 +23,15 @@ import { isPaidBannerFormat } from "~/shared/banner-format";
 import { composeBannerTitle } from "~/shared/schedule-display-title";
 import type { CampaignPickup } from "~/app/timeline/_lib/banner-campaign";
 
-const catalogue = unstable_cache(
-  async (_revision: number) =>
-    db.servant.findMany({
-      select: {
-        id: true,
-        name: true,
-        className: true,
-        rarity: true,
-        faceId: true,
-        thumbnailPath: true,
-        atlasNaAvailable: true,
-      },
-      orderBy: { id: "asc" },
-    }),
-  ["servant-catalogue-v1"],
-  publicTimelineCacheOptions,
-);
+function servantForecastWindow(now: Date) {
+  const from = new Date(now);
+  from.setUTCHours(0, 0, 0, 0);
+  const end = new Date(now);
+  end.setUTCDate(end.getUTCDate() + 730);
+  const to = new Date(end);
+  to.setUTCHours(23, 59, 59, 999);
+  return { from, end, to };
+}
 
 function pickupWindows(banner: CampaignPickup) {
   const paid = isPaidBannerFormat(banner.format);
@@ -136,14 +128,9 @@ export async function servantForecasts(
   now = new Date(),
   providedRevision?: number,
 ) {
-  const from = new Date(now);
-  from.setUTCHours(0, 0, 0, 0);
-  const end = new Date(now);
-  end.setUTCDate(end.getUTCDate() + 730);
-  const to = new Date(end);
-  to.setUTCHours(23, 59, 59, 999);
+  const { from, end, to } = servantForecastWindow(now);
   const revision = providedRevision ?? (await getCuratorRevision());
-  const servants = (await catalogue(revision)).filter(
+  const servants = (await getCachedServantCatalogue(revision)).filter(
     (s) => servantId === undefined || s.id === servantId,
   );
   if (!servants.length) return [];
@@ -219,18 +206,17 @@ export const loadServantPageData = cache(async (servantId: number) => {
       .slice(0, 10);
 
     savingsTargetDay = targetDay;
-    const income = await getCachedTimelineIncome(
-      {
-        from: new Date(startDay),
-        to: nextFutureStandardBanner.startsAt,
-      },
-      revision,
-    );
+    const { from, to } = servantForecastWindow(now);
+    const income = await getCachedTimelineIncome({ from, to }, revision);
     const days = calendarDays(startDay, targetDay);
     const profile = createDefaultPlayerForecastProfile(startDay);
     const cells = buildIncomeLedger(
       days,
-      income.filter((item) => item.expectedAt >= now),
+      income.filter(
+        (item) =>
+          item.expectedAt >= now &&
+          item.expectedAt <= nextFutureStandardBanner.startsAt,
+      ),
       profile,
       "UTC",
       createRewardPreferences(),
