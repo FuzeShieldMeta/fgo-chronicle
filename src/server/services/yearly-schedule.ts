@@ -30,7 +30,7 @@ import {
 } from "./global-baseline-select";
 import { withServantThumbnail } from "./servant-thumbnails";
 
-const previewLimit = 6;
+const previewLimit = 10;
 const scheduleFields = {
   id: true,
   name: true,
@@ -77,6 +77,7 @@ export async function queryYearlyScheduleEntries(year: number) {
         ...scheduleFields,
         sourceKey: true,
         type: true,
+        hasLottery: true,
         sourceStartsAt: true,
         sourceEndsAt: true,
         curation: publicEventCurationSelect,
@@ -112,14 +113,14 @@ export async function queryYearlyScheduleEntries(year: number) {
           },
         },
         featured: {
-          where: { servant: { rarity: 5 } },
           take: previewLimit,
-          orderBy: { servantId: "asc" },
+          orderBy: [{ servant: { rarity: "desc" } }, { servantId: "asc" }],
           select: {
             servant: {
               select: {
                 id: true,
                 name: true,
+                className: true,
                 rarity: true,
                 faceId: true,
                 thumbnailPath: true,
@@ -190,7 +191,8 @@ export async function queryYearlyScheduleEntries(year: number) {
           b.featured.map(({ servant }) => [servant.id, servant] as const),
         ),
       ).values(),
-    ];
+    ].sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0) || a.id - b.id);
+    const fiveStarRoster = roster.filter((servant) => servant.rarity === 5);
     const anyTruncated = group.some(
       (b) => (counts.get(b.id) ?? 0) > previewLimit,
     );
@@ -198,10 +200,16 @@ export async function queryYearlyScheduleEntries(year: number) {
       group.length === 1
         ? (counts.get(first.id) ?? 0)
         : anyTruncated
-          ? Math.max(roster.length, ...group.map((b) => counts.get(b.id) ?? 0))
-          : roster.length;
+          ? Math.max(
+              fiveStarRoster.length,
+              ...group.map((b) => counts.get(b.id) ?? 0),
+            )
+          : fiveStarRoster.length;
     const collapsed =
       isPaidBannerFormat(first.format) || featuredFiveStarCount > 12;
+    const featuredServants = collapsed
+      ? []
+      : roster.slice(0, previewLimit).map(withServantThumbnail);
     return {
       ...dates(first),
       kind: "BANNER" as const,
@@ -212,9 +220,10 @@ export async function queryYearlyScheduleEntries(year: number) {
           ? projectedScheduleTitle(campaignName, first)
           : publicBannerLabel({ ...first, campaignName }, roster),
       featuredFiveStarCount,
-      featuredFiveStars: collapsed
-        ? []
-        : roster.slice(0, previewLimit).map(withServantThumbnail),
+      featuredServants,
+      featuredFiveStars: featuredServants.filter(
+        (servant) => servant.rarity === 5,
+      ),
     };
   });
   return [
@@ -227,6 +236,7 @@ export async function queryYearlyScheduleEntries(year: number) {
         kind: "EVENT" as const,
         key: "event:" + event.id,
         name: projectedScheduleTitle(event.name, event),
+        hasLottery: event.hasLottery,
       })),
     ...pickups,
   ].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
@@ -235,7 +245,7 @@ export async function queryYearlyScheduleEntries(year: number) {
 const cachedYearlySchedule = unstable_cache(
   async (year: number, _revision: number) =>
     superjson.stringify(await queryYearlyScheduleEntries(year)),
-  ["yearly-schedule-v1"],
+  ["yearly-schedule-v4"],
   publicTimelineCacheOptions,
 );
 

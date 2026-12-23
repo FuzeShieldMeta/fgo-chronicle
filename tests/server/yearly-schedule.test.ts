@@ -33,7 +33,7 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
       status: "PROJECTED",
       sourceRegion: "JP",
       sourceIdentities: [],
-      featured: Array.from({ length: Math.min(6, count) }, (_, i) => ({
+      featured: Array.from({ length: Math.min(10, count) }, (_, i) => ({
         servant: { id: i, name: String(i), rarity: 5 },
       })),
     })),
@@ -47,11 +47,11 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
       (row) =>
         row.kind === "BANNER" && [
           row.featuredFiveStarCount,
-          row.featuredFiveStars.length,
+          row.featuredServants.length,
         ],
     ),
   ).toEqual([
-    [9, 6],
+    [9, 9],
     [363, 0],
     [3, 0],
   ]);
@@ -77,9 +77,8 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
   expect(banners.mock.calls[0]?.[0]).toMatchObject({
     select: {
       featured: {
-        take: 6,
-        where: { servant: { rarity: 5 } },
-        orderBy: { servantId: "asc" },
+        take: 10,
+        orderBy: [{ servant: { rarity: "desc" } }, { servantId: "asc" }],
       },
     },
   });
