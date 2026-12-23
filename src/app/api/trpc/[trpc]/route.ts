@@ -3,13 +3,23 @@ import { type NextRequest } from "next/server";
 
 import { env } from "~/env";
 import { appRouter } from "~/server/api/root";
-import { createTRPCContext } from "~/server/api/trpc";
+import { createPublicTRPCContext, createTRPCContext } from "~/server/api/trpc";
+import {
+  buildTrpcResponseMeta,
+  isPublicCacheableTrpcGet,
+} from "~/server/api/trpc-http-cache";
 
 /**
  * This wraps the `createTRPCContext` helper and provides the required context for the tRPC API when
  * handling a HTTP request (e.g. when you make requests from Client Components).
+ *
+ * Public-only GET queries skip `auth()` so they do not read session cookies and remain eligible
+ * for Edge CDN caching.
  */
 const createContext = async (req: NextRequest) => {
+  if (isPublicCacheableTrpcGet(req)) {
+    return createPublicTRPCContext({ headers: req.headers });
+  }
   return createTRPCContext({
     headers: req.headers,
   });
@@ -21,6 +31,13 @@ const handler = (req: NextRequest) =>
     req,
     router: appRouter,
     createContext: () => createContext(req),
+    responseMeta: ({ paths, type, errors }) =>
+      buildTrpcResponseMeta({
+        method: req.method,
+        paths,
+        type,
+        errors,
+      }),
     onError: ({ path, error }) => {
       if (env.NODE_ENV === "development") {
         console.error(

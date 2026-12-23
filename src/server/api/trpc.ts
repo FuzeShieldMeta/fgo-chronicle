@@ -37,6 +37,12 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
   };
 };
 
+export const createPublicTRPCContext = (opts: { headers: Headers }) => ({
+  db,
+  session: null,
+  ...opts,
+});
+
 /**
  * 2. INITIALIZATION
  *
