@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   defaultPaidSqCost,
@@ -13,11 +14,14 @@ import {
 } from "~/shared/banner-format";
 import {
   normaliseServantClassName,
-  servantAtlasUrl,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
-import { servantMatchesSearch } from "~/shared/timeline-search";
+import { servantPath } from "~/shared/servant-slug";
+import {
+  servantMatchesSearch,
+  servantSearchQuery,
+} from "~/shared/timeline-search";
 import {
   formatCalendarDay,
   formatScheduleDayRange,
@@ -123,6 +127,65 @@ function PortraitServantName({ name }: { name: string }) {
   );
 }
 
+function PaidPoolPortraitTile({
+  servant,
+  matched,
+  selected = false,
+  onSearchServant,
+}: {
+  servant: FeaturedServant;
+  matched: boolean;
+  selected?: boolean;
+  onSearchServant?: (query: string) => void;
+}) {
+  const content = (
+    <>
+      <span className="paid-portrait-media">
+        <ServantThumbnail
+          url={servant.thumbnailUrl}
+          name={servant.name}
+          size={48}
+        />
+        {selected ? (
+          <span className="paid-selected-check" aria-hidden="true">
+            ✓
+          </span>
+        ) : null}
+      </span>
+      <PortraitServantName name={servant.name} />
+    </>
+  );
+
+  if (onSearchServant) {
+    return (
+      <button
+        type="button"
+        className="paid-portrait-tile"
+        data-matched={matched ? "true" : undefined}
+        data-selected={selected ? "true" : undefined}
+        title={servant.name}
+        aria-label={`Search upcoming banners for ${servant.name}`}
+        onClick={() => onSearchServant(servantSearchQuery(servant))}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <Link
+      className="paid-portrait-tile"
+      data-matched={matched ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
+      href={servantPath(servant.id, servant.name)}
+      title={servant.name}
+      aria-label={`${servant.name}: upcoming NA banners`}
+    >
+      {content}
+    </Link>
+  );
+}
+
 export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   entry,
   timeZone,
@@ -136,6 +199,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   onChangeGssrRatings,
   destinyOrderPicks: controlledDestinyPicks,
   onChangeDestinyOrderPicks,
+  onSearchServant,
   onClose,
   onBack,
 }: {
@@ -154,6 +218,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     campaignKey: string,
     picks: Record<string, number>,
   ) => void;
+  onSearchServant?: (query: string) => void;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -889,35 +954,14 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                             Boolean(normalizedQuery) &&
                             matchesServant(servant, normalizedQuery);
                           const isPicked = pickedId === servant.id;
-                          const atlasUrl = servantAtlasUrl(servant);
                           return (
-                            <a
+                            <PaidPoolPortraitTile
                               key={servant.id}
-                              className="paid-portrait-tile"
-                              data-matched={matched ? "true" : undefined}
-                              data-selected={isPicked ? "true" : undefined}
-                              href={atlasUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={servant.name}
-                            >
-                              <span className="paid-portrait-media">
-                                <ServantThumbnail
-                                  url={servant.thumbnailUrl}
-                                  name={servant.name}
-                                  size={48}
-                                />
-                                {isPicked ? (
-                                  <span
-                                    className="paid-selected-check"
-                                    aria-hidden="true"
-                                  >
-                                    ✓
-                                  </span>
-                                ) : null}
-                              </span>
-                              <PortraitServantName name={servant.name} />
-                            </a>
+                              servant={servant}
+                              matched={matched}
+                              selected={isPicked}
+                              onSearchServant={onSearchServant}
+                            />
                           );
                         })}
                       </div>
@@ -1155,26 +1199,13 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       const matched =
                         Boolean(normalizedQuery) &&
                         matchesServant(servant, normalizedQuery);
-                      const atlasUrl = servantAtlasUrl(servant);
                       return (
-                        <a
+                        <PaidPoolPortraitTile
                           key={servant.id}
-                          className="paid-portrait-tile"
-                          data-matched={matched ? "true" : undefined}
-                          href={atlasUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={servant.name}
-                        >
-                          <span className="paid-portrait-media">
-                            <ServantThumbnail
-                              url={servant.thumbnailUrl}
-                              name={servant.name}
-                              size={48}
-                            />
-                          </span>
-                          <PortraitServantName name={servant.name} />
-                        </a>
+                          servant={servant}
+                          matched={matched}
+                          onSearchServant={onSearchServant}
+                        />
                       );
                     })}
                   </div>

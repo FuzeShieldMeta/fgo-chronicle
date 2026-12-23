@@ -553,4 +553,59 @@ describe("PaidCampaignDetails", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm clear" }));
     expect(container.querySelector(".paid-slot-picker")).toBeNull();
   });
+
+  it("opens in-app Search from GSSR Pools and Destiny Order Browse slots, falling back to internal servant routes without Atlas links", () => {
+    const onSearchServant = vi.fn();
+    const { rerender, container } = render(
+      <PaidCampaignDetails
+        entry={beastOrder}
+        timeZone="UTC"
+        today="2026-12-04"
+        onSearchServant={onSearchServant}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const poolButton = screen.getByRole("button", {
+      name: /Search upcoming banners for Ereshkigal/i,
+    });
+    fireEvent.click(poolButton);
+    expect(onSearchServant).toHaveBeenCalledWith("Ereshkigal Beast");
+    expect(container.querySelector('a[href*="atlasacademy.io"]')).toBeNull();
+
+    rerender(
+      <PaidCampaignDetails
+        entry={beastOrder}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+    const fallbackLink = screen.getByRole("link", {
+      name: /Ereshkigal: upcoming NA banners/i,
+    });
+    expect(fallbackLink.getAttribute("href")).toBe("/servants/417-ereshkigal");
+    expect(fallbackLink.getAttribute("target")).toBeNull();
+    expect(container.querySelector('a[href*="atlasacademy.io"]')).toBeNull();
+
+    // Destiny Order Browse slots also calls onSearchServant without Atlas links
+    onSearchServant.mockClear();
+    rerender(
+      <PaidCampaignDetails
+        entry={{ ...beastOrder, format: "DESTINY_ORDER" }}
+        timeZone="UTC"
+        today="2026-12-04"
+        onSearchServant={onSearchServant}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Browse slots/i }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Search upcoming banners for Ereshkigal/i,
+      }),
+    );
+    expect(onSearchServant).toHaveBeenCalledWith("Ereshkigal Beast");
+    expect(container.querySelector('a[href*="atlasacademy.io"]')).toBeNull();
+  });
 });
