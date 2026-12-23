@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { copyTextWithFallback } from "~/app/_lib/clipboard";
 import {
   forecastPullBudget,
   formatMultiSingleBreakdown,
@@ -20,25 +21,24 @@ import {
   standardSoloSsrRate,
   standardSummonRates,
 } from "~/app/timeline/_lib/summon-rate";
-import { copyTextWithFallback } from "~/app/_lib/clipboard";
 import { readSavedBalances } from "../_lib/saved-balances";
 
 const RATE_PRESETS = [
   {
     id: "ssr-solo",
-    label: "5★ (SSR) Solo Rate-Up (0.8%)",
+    label: "★5 Rate-Up (0.8%)",
     rate: standardSoloSsrRate,
     pity: summonPityThreshold,
   },
   {
     id: "sr-solo",
-    label: "4★ (SR) Solo Rate-Up (2.1%)",
+    label: "★4 Single Rate-Up (2.1%)",
     rate: standardSummonRates[1].rate,
     pity: null,
   },
   {
     id: "sr-dual",
-    label: "4★ (SR) Dual Rate-Up (1.4%)",
+    label: "★4 Dual Rate-Up (1.4%)",
     rate: standardSummonRates[2].rate,
     pity: null,
   },
@@ -153,6 +153,10 @@ export function PityCalculatorClient() {
           targetPulls: effectivePityTarget,
         })
       : 0;
+  const breakdown =
+    budget.total > 0
+      ? formatMultiSingleBreakdown(budget.multis, budget.singles)
+      : null;
 
   async function handleShareOdds() {
     const params = new URLSearchParams({
@@ -181,44 +185,76 @@ export function PityCalculatorClient() {
 
   return (
     <>
-      <header className="sheet-header">
-        <div className="sheet-header-titles">
-          <h1>FGO Pity &amp; Summon Odds Calculator</h1>
-        </div>
-        <div className="sheet-header-actions">
-          {savedBalances ? (
+      <div className="pity-top-band">
+        <header className="pity-editorial-header">
+          <div className="pity-header-titles">
+            <h1>FGO Pity &amp; Summon Odds Calculator</h1>
+            <p className="pity-header-nudge">
+              Check your pull count and NP1–NP6 odds with 10+1 bonus rolls and
+              330-pull hard pity.
+            </p>
+          </div>
+          <div className="pity-header-actions">
+            {savedBalances ? (
+              <button
+                type="button"
+                className="sheet-btn-secondary pity-balances-btn"
+                data-loaded={loadedBalancesNotice ? "true" : undefined}
+                onClick={() => {
+                  setSqInput(String(savedBalances.sq));
+                  setTicketsInput(String(savedBalances.tickets));
+                  setFragmentsInput(String(savedBalances.fragments));
+                  setLoadedBalancesNotice(true);
+                }}
+              >
+                {loadedBalancesNotice ? "Balances loaded" : "Load my balances"}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="sheet-header-link"
-              onClick={() => {
-                setSqInput(String(savedBalances.sq));
-                setTicketsInput(String(savedBalances.tickets));
-                setFragmentsInput(String(savedBalances.fragments));
-                setLoadedBalancesNotice(true);
-              }}
+              className="servant-share-button pity-share-btn"
+              data-variant="pill"
+              data-copied={copiedOdds ? "true" : undefined}
+              onClick={() => void handleShareOdds()}
             >
-              {loadedBalancesNotice ? "Balances loaded" : "Load my balances"}
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="servant-share-icon"
+              >
+                {copiedOdds ? (
+                  <path d="M20 6 9 17l-5-5" />
+                ) : (
+                  <>
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </>
+                )}
+              </svg>
+              <span>{copiedOdds ? "Copied" : "Share odds"}</span>
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="sheet-header-link"
-            data-copied={copiedOdds ? "true" : undefined}
-            onClick={() => void handleShareOdds()}
-          >
-            {copiedOdds ? "Copied" : "Share odds"}
-          </button>
-          <span className="sr-only" role="status" aria-live="polite">
-            {copiedOdds ? "Copied summon odds link to clipboard" : ""}
-          </span>
-          <Link className="sheet-header-link" href="/">
-            Open timeline planner →
-          </Link>
-        </div>
-      </header>
+            <span className="sr-only" role="status" aria-live="polite">
+              {copiedOdds ? "Copied summon odds link to clipboard" : ""}
+            </span>
+            <Link className="sheet-btn-primary" href="/">
+              Open planner
+            </Link>
+          </div>
+        </header>
+      </div>
 
       <section aria-label="Summon odds and pity calculator">
-        <div className="sheet-inputs-grid">
+        <div
+          className="sheet-inputs-grid"
+          data-has-pity={preset.pity !== null ? "true" : "false"}
+        >
           <label className="sheet-field">
             <span className="sheet-field-label">
               <Image
@@ -228,7 +264,7 @@ export function PityCalculatorClient() {
                 height={16}
                 className="sheet-resource-icon"
               />
-              Saint Quartz (SQ)
+              Saint Quartz
             </span>
             <input
               className="sheet-input"
@@ -276,7 +312,7 @@ export function PityCalculatorClient() {
                 height={16}
                 className="sheet-resource-icon"
               />
-              SQ Fragments
+              Fragments
             </span>
             <input
               className="sheet-input"
@@ -291,7 +327,21 @@ export function PityCalculatorClient() {
             />
           </label>
 
-          <label className="sheet-field">
+          {preset.pity !== null ? (
+            <label className="sheet-field">
+              <span className="sheet-field-label">Pity Progress (0–329)</span>
+              <input
+                className="sheet-input"
+                type="number"
+                min={0}
+                max={summonPityThreshold - 1}
+                value={pityInput}
+                onChange={(e) => setPityInput(e.target.value)}
+              />
+            </label>
+          ) : null}
+
+          <label className="sheet-field sheet-field--rate">
             <span className="sheet-field-label">Rate-up</span>
             <select
               className="sheet-select"
@@ -305,68 +355,64 @@ export function PityCalculatorClient() {
               ))}
             </select>
           </label>
-
-          {preset.pity !== null ? (
-            <label className="sheet-field">
-              <span className="sheet-field-label">
-                Current pity progress (0–329)
-              </span>
-              <input
-                className="sheet-input"
-                type="number"
-                min={0}
-                max={summonPityThreshold - 1}
-                value={pityInput}
-                onChange={(e) => setPityInput(e.target.value)}
-              />
-            </label>
-          ) : null}
         </div>
 
-        <div className="sheet-kpi-strip" data-cols="2">
-          <div className="sheet-kpi-cell">
-            <span className="sheet-kpi-label">Total Pulls</span>
-            <span className="sheet-kpi-value">
-              {budget.total.toLocaleString("en-NZ")}
-            </span>
-            <span className="sheet-kpi-meta">
-              {formatMultiSingleBreakdown(budget.multis, budget.singles)}
-            </span>
-          </div>
-
-          <div className="sheet-kpi-cell">
-            <span className="sheet-kpi-label">Pity (330)</span>
+        <div className="pity-summary-strip">
+          <p className="pity-summary-line">
+            <strong className="pity-summary-pulls">
+              {budget.total.toLocaleString("en-NZ")}{" "}
+              {budget.total === 1 ? "pull" : "pulls"}
+            </strong>
+            {breakdown ? (
+              <span className="pity-summary-muted"> ({breakdown})</span>
+            ) : null}{" "}
             {preset.pity !== null ? (
               <>
-                <span className="sheet-kpi-value">
-                  <span
-                    className="sheet-pill"
-                    data-tone={
-                      remainingPullsForPity === 0 ? "positive" : undefined
-                    }
-                  >
-                    {remainingPullsForPity === 0
-                      ? "Pity reached"
-                      : `${remainingPullsForPity.toLocaleString("en-NZ")} ${remainingPullsForPity === 1 ? "pull" : "pulls"} short`}
-                  </span>
-                </span>
-                <span className="sheet-kpi-meta">
+                <span
+                  className="servant-pity-badge"
+                  data-tone={
+                    remainingPullsForPity === 0 ? "positive" : "shortfall"
+                  }
+                >
                   {remainingPullsForPity === 0
-                    ? "Guaranteed NP1"
-                    : `${remainingSqForPity.toLocaleString("en-NZ")} SQ needed`}
+                    ? "Pity reached"
+                    : `${remainingPullsForPity.toLocaleString("en-NZ")} short of pity`}
+                </span>
+                <span className="pity-summary-muted">
+                  {" · "}
+                  {remainingPullsForPity === 0
+                    ? `Guaranteed ★5 on pull ${summonPityThreshold}`
+                    : `${remainingSqForPity.toLocaleString("en-NZ")} SQ needed for hard pity`}
                 </span>
               </>
             ) : (
+              <span className="servant-pity-badge" data-tone="neutral">
+                No hard pity
+              </span>
+            )}
+          </p>
+
+          <p className="pity-summary-sub">
+            {preset.pity !== null && remainingPullsForPity > 0 ? (
               <>
-                <span className="sheet-kpi-value">
-                  <span className="sheet-pill">No pity</span>
-                </span>
-                <span className="sheet-kpi-meta">
-                  4★ rate-up has no hard pity
-                </span>
+                Want to see when you&apos;ll save enough? Track your Saint
+                Quartz across upcoming banners in the{" "}
+                <Link className="schedule-planner-nudge-link" href="/">
+                  interactive planner
+                </Link>
+                .
+              </>
+            ) : (
+              <>
+                Planning across multiple banners? Map out your summons and
+                savings in the{" "}
+                <Link className="schedule-planner-nudge-link" href="/">
+                  interactive planner
+                </Link>
+                .
               </>
             )}
-          </div>
+          </p>
         </div>
 
         <div className="sheet-section">

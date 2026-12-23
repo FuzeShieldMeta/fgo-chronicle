@@ -28,9 +28,9 @@ describe("PityCalculatorClient", () => {
       new URLSearchParams("sq=600&tickets=20&fragments=70&preset=sr-solo"),
     );
 
-    render(<PityCalculatorClient />);
+    const { container } = render(<PityCalculatorClient />);
 
-    expect(screen.getByLabelText("Saint Quartz (SQ)")).toHaveProperty(
+    expect(screen.getByLabelText("Saint Quartz")).toHaveProperty(
       "value",
       "600",
     );
@@ -38,11 +38,16 @@ describe("PityCalculatorClient", () => {
       "value",
       "20",
     );
-    expect(screen.getByLabelText("SQ Fragments")).toHaveProperty("value", "70");
+    expect(screen.getByLabelText("Fragments")).toHaveProperty("value", "70");
     expect(screen.getByLabelText("Rate-up")).toHaveProperty("value", "sr-solo");
-    expect(screen.getByText("No pity")).toBeTruthy();
-    expect(screen.getByText("4★ rate-up has no hard pity")).toBeTruthy();
+    expect(screen.getByText("No hard pity")).toBeTruthy();
     expect(screen.getByText("Summon Odds")).toBeTruthy();
+    expect(
+      screen.getAllByRole("link", { name: "interactive planner" }),
+    ).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "interactive planner" })).toHaveLength(1);
+    expect(container.textContent).not.toContain("→");
+    expect(container.textContent).not.toMatch(/5★|4★|\bSolo\b/i);
   });
 
   it("safely clamps negative, non-numeric, and oversized query params", () => {
@@ -54,15 +59,12 @@ describe("PityCalculatorClient", () => {
 
     render(<PityCalculatorClient />);
 
-    expect(screen.getByLabelText("Saint Quartz (SQ)")).toHaveProperty(
-      "value",
-      "0",
-    );
+    expect(screen.getByLabelText("Saint Quartz")).toHaveProperty("value", "0");
     expect(screen.getByLabelText("Summon Tickets")).toHaveProperty(
       "value",
       "0",
     );
-    expect(screen.getByLabelText("SQ Fragments")).toHaveProperty(
+    expect(screen.getByLabelText("Fragments")).toHaveProperty(
       "value",
       "100000",
     );
@@ -72,17 +74,17 @@ describe("PityCalculatorClient", () => {
     );
   });
 
-  it("shows Total Pulls, zero-suppressed breakdown, and pity shortfall for 300 SQ", () => {
+  it("shows compact pull summary, zero-suppressed breakdown, and pity shortfall for 300 SQ", () => {
     mockUseSearchParams.mockReturnValue(
       new URLSearchParams("sq=300&tickets=0"),
     );
 
     render(<PityCalculatorClient />);
 
-    expect(screen.getByText("Total Pulls")).toBeTruthy();
-    expect(screen.getByText("10 multis")).toBeTruthy();
-    expect(screen.getByText("220 pulls short")).toBeTruthy();
-    expect(screen.getByText("600 SQ needed")).toBeTruthy();
+    expect(screen.getByText("110 pulls")).toBeTruthy();
+    expect(screen.getByText("(10 multis)")).toBeTruthy();
+    expect(screen.getByText("220 short of pity")).toBeTruthy();
+    expect(screen.getByText(/600 SQ needed for hard pity/)).toBeTruthy();
   });
 
   it("shows Pity reached when query params supply 900 SQ", () => {
@@ -93,6 +95,16 @@ describe("PityCalculatorClient", () => {
     render(<PityCalculatorClient />);
 
     expect(screen.getByText("Pity reached")).toBeTruthy();
+    expect(screen.getByText(/Guaranteed ★5 on pull 330/)).toBeTruthy();
+  });
+
+  it("omits breakdown clutter when total pulls is 0", () => {
+    mockUseSearchParams.mockReturnValue(new URLSearchParams("sq=0&tickets=0"));
+
+    render(<PityCalculatorClient />);
+
+    expect(screen.getByText("0 pulls")).toBeTruthy();
+    expect(screen.queryByText(/0 multis/)).toBeNull();
   });
 
   it("copies the current query-param URL when Share odds is clicked", async () => {
@@ -118,14 +130,17 @@ describe("PityCalculatorClient", () => {
     });
   });
 
-  it("exposes current 2.1% solo SR and 1.4% dual SR rate-up presets", () => {
+  it("exposes standardised ★5 and ★4 rate-up preset labels", () => {
     mockUseSearchParams.mockReturnValue(new URLSearchParams());
 
     render(<PityCalculatorClient />);
 
     const select = screen.getByLabelText<HTMLSelectElement>("Rate-up");
     const labels = Array.from(select.options).map((o) => o.text);
-    expect(labels).toContain("4★ (SR) Solo Rate-Up (2.1%)");
-    expect(labels).toContain("4★ (SR) Dual Rate-Up (1.4%)");
+    expect(labels).toEqual([
+      "★5 Rate-Up (0.8%)",
+      "★4 Single Rate-Up (2.1%)",
+      "★4 Dual Rate-Up (1.4%)",
+    ]);
   });
 });
