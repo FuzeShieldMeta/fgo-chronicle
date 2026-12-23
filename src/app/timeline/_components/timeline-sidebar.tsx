@@ -167,6 +167,7 @@ export interface TimelineSidebarProps {
   scheduleStartDay: string;
   scheduleEndDay: string;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onOpenSessionBanner?: (session: SummonSession) => Promise<void>;
   onDeleteSession?: (sessionId: string) => void;
   onOpenNextPickup: (session: SummonSession) => Promise<void>;
   onToggleMuted: (session: SummonSession, muted: boolean) => void;
@@ -323,6 +324,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   scheduleStartDay,
   scheduleEndDay,
   onOpenSession,
+  onOpenSessionBanner,
   onDeleteSession,
   onOpenNextPickup,
   onToggleMuted,
@@ -597,6 +599,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           throughDay={scheduleEndDay}
           onRetry={rewardChoices.retry}
           onOpenSession={onOpenSession}
+          onOpenSessionBanner={onOpenSessionBanner}
           onDeleteSession={onDeleteSession}
           onOpenNextPickup={onOpenNextPickup}
           onToggleMuted={onToggleMuted}
@@ -627,7 +630,6 @@ export const TimelineSidebar = memo(function TimelineSidebar({
               : undefined
           }
           onRemoveWishlistItem={onRemoveWishlistItem}
-          onSearchServant={onSearchServant}
           onClose={onClose}
         />
       ) : searchPanelOpen ? (
@@ -780,6 +782,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   )
               : undefined
           }
+          onSearchServant={onSearchServant}
           onClose={onClose}
           onBack={
             searchResultKey === selectedKey

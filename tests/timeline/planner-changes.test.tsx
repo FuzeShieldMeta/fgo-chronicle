@@ -716,6 +716,69 @@ describe("Changes sidebar", () => {
     expect(html).toContain("30M Downloads Vol. 2: Clear 7 quests");
     expect(html).not.toContain("[30M Downloads Vol. 2]");
   });
+
+  it("renders banner jump buttons on Summons and Wishlist cards instead of external Atlas servant triggers", () => {
+    const html = renderToStaticMarkup(
+      <PlannerChangesDetails
+        sessions={[session]}
+        preferences={createRewardPreferences()}
+        rewards={[]}
+        ledgerCells={new Map()}
+        servants={[
+          {
+            id: session.target.servantId ?? 1,
+            name: session.target.name,
+            className: "Caster",
+            rarity: 5,
+            thumbnailUrl: null,
+          },
+        ]}
+        entries={[
+          {
+            key: "banner:banner-1",
+            name: "Castoria Pickup",
+            startsAt: new Date("2026-10-16T00:00:00Z"),
+            startsAtPrecision: "DATE_ONLY",
+            featuredServants: [
+              {
+                id: 284,
+                name: "Altria Caster",
+                className: "Caster",
+                rarity: 5,
+                thumbnailUrl: null,
+              },
+            ],
+          },
+        ]}
+        wishlist={[
+          {
+            key: "banner:banner-1",
+            name: "Castoria Pickup",
+            startsAtIso: "2026-10-16T00:00:00Z",
+            tier: "MUST_PULL",
+          },
+        ]}
+        status="ready"
+        timeZone="UTC"
+        fromDay="2026-10-01"
+        throughDay="2026-10-31"
+        onRetry={vi.fn()}
+        onOpenSession={vi.fn().mockResolvedValue(undefined)}
+        onOpenSessionBanner={vi.fn().mockResolvedValue(undefined)}
+        onOpenWishlistItem={vi.fn().mockResolvedValue(undefined)}
+        onOpenReward={vi.fn().mockResolvedValue(undefined)}
+        onResetReward={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(html).toContain(
+      'aria-label="Jump to Castoria Pickup (Altria Caster)"',
+    );
+    expect(html).toContain('class="timeline-plans-card-title-btn"');
+    expect(html).toContain('class="timeline-plans-wishlist-servant-btn"');
+    expect(html).not.toContain('class="timeline-plans-servant-trigger" href=');
+    expect(html).toContain(">Atlas ↗</a>");
+  });
 });
 
 describe("resource change markers", () => {

@@ -42,10 +42,7 @@ import {
   calendarDays,
 } from "../_lib/schedule-layout";
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
-import {
-  servantSearchQuery,
-  type TimelineSearchEntry,
-} from "~/shared/timeline-search";
+import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import {
   normaliseServantClassName,
   servantAtlasUrl,
@@ -314,10 +311,10 @@ function SummonPlanRow({
   onArmDelete,
   onCancelDelete,
   onOpenSession,
+  onOpenSessionBanner,
   onDeleteSession,
   onOpenNextPickup,
   onToggleMuted,
-  onSearchServant,
 }: {
   model: SessionViewModel;
   gap: InterPlanGap | null;
@@ -331,10 +328,10 @@ function SummonPlanRow({
   onArmDelete: (sessionId: string) => void;
   onCancelDelete: () => void;
   onOpenSession: (session: SummonSession) => void;
+  onOpenSessionBanner?: (session: SummonSession) => void;
   onDeleteSession?: (sessionId: string) => void;
   onOpenNextPickup?: (session: SummonSession) => void;
   onToggleMuted?: (session: SummonSession, muted: boolean) => void;
-  onSearchServant?: (query: string) => void;
 }) {
   const {
     session,
@@ -446,9 +443,20 @@ function SummonPlanRow({
         <div className="timeline-plans-content-col">
           <div className="timeline-plans-card-body">
             <div className="timeline-plans-card-header">
-              <span className="timeline-plans-card-title">
-                {session.banner.name}
-              </span>
+              {onOpenSessionBanner && !outsideTimeline ? (
+                <button
+                  type="button"
+                  className="timeline-plans-card-title-btn"
+                  disabled={opening}
+                  onClick={() => onOpenSessionBanner(session)}
+                >
+                  {session.banner.name}
+                </button>
+              ) : (
+                <span className="timeline-plans-card-title">
+                  {session.banner.name}
+                </span>
+              )}
               {badge ? (
                 <span
                   className="timeline-plans-health-badge"
@@ -555,40 +563,23 @@ function SummonPlanRow({
             </div>
 
             <div className="timeline-plans-servant-row">
-              {onSearchServant ? (
+              {onOpenSessionBanner && !outsideTimeline ? (
                 <button
                   type="button"
                   className="timeline-plans-servant-trigger"
-                  onClick={() =>
-                    onSearchServant(
-                      servantSearchQuery({
-                        name: servant?.name ?? session.target.name,
-                        className: servant?.className,
-                      }),
-                    )
-                  }
-                  aria-label={`Search upcoming banners for ${session.target.name}`}
+                  disabled={opening}
+                  onClick={() => onOpenSessionBanner(session)}
+                  aria-label={`Jump to ${session.banner.name} (${session.target.name})`}
                 >
                   {servantIdentityContent}
                 </button>
-              ) : servantUrl ? (
-                <a
-                  className="timeline-plans-servant-trigger"
-                  href={servantUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
-                >
-                  {servantIdentityContent}
-                </a>
               ) : (
                 <div className="timeline-plans-servant-trigger">
                   {servantIdentityContent}
                 </div>
               )}
 
-              {(session.target.servantId !== null && servant) ||
-              (onSearchServant && servantUrl) ? (
+              {(session.target.servantId !== null && servant) || servantUrl ? (
                 <div className="timeline-plans-servant-utils">
                   {session.target.servantId !== null && servant ? (
                     <ServantShareButton
@@ -602,7 +593,7 @@ function SummonPlanRow({
                       className="timeline-plans-util-btn"
                     />
                   ) : null}
-                  {onSearchServant && servantUrl ? (
+                  {servantUrl ? (
                     <a
                       className="timeline-plans-util-btn"
                       href={servantUrl}
@@ -849,7 +840,18 @@ function WishlistPlanRow({
       </div>
       <div className="timeline-plans-content-col">
         <div className="timeline-plans-card-header">
-          <span className="timeline-plans-card-title">{item.name}</span>
+          {onOpenWishlistItem ? (
+            <button
+              type="button"
+              className="timeline-plans-card-title-btn"
+              disabled={opening}
+              onClick={() => onOpenWishlistItem(item)}
+            >
+              {item.name}
+            </button>
+          ) : (
+            <span className="timeline-plans-card-title">{item.name}</span>
+          )}
           <span className="timeline-plans-wishlist-chip" data-tier={item.tier}>
             {item.tier === "MUST_PULL" ? "★ Must-Pull" : "☆ Maybe"}
           </span>
@@ -858,11 +860,8 @@ function WishlistPlanRow({
           <ul className="timeline-plans-wishlist-servants">
             {visibleServants.map((servant) => {
               const displayClass = normaliseServantClassName(servant.className);
-              return (
-                <li
-                  key={servant.id}
-                  className="timeline-plans-wishlist-servant"
-                >
+              const servantBody = (
+                <>
                   <ServantThumbnail
                     url={servant.thumbnailUrl}
                     name={servant.name}
@@ -888,6 +887,26 @@ function WishlistPlanRow({
                       ) : null}
                     </span>
                   </span>
+                </>
+              );
+              return (
+                <li
+                  key={servant.id}
+                  className="timeline-plans-wishlist-servant"
+                >
+                  {onOpenWishlistItem ? (
+                    <button
+                      type="button"
+                      className="timeline-plans-wishlist-servant-btn"
+                      disabled={opening}
+                      aria-label={`Jump to ${item.name} (${servant.name})`}
+                      onClick={() => onOpenWishlistItem(item)}
+                    >
+                      {servantBody}
+                    </button>
+                  ) : (
+                    servantBody
+                  )}
                 </li>
               );
             })}
@@ -1002,6 +1021,7 @@ export function PlannerChangesDetails({
   throughDay,
   onRetry,
   onOpenSession,
+  onOpenSessionBanner,
   onDeleteSession,
   onOpenNextPickup,
   onToggleMuted,
@@ -1013,7 +1033,6 @@ export function PlannerChangesDetails({
   onOpenWishlistItem,
   onPlanWishlistItem,
   onRemoveWishlistItem,
-  onSearchServant,
   onClose,
 }: {
   sessions: readonly SummonSession[];
@@ -1039,6 +1058,7 @@ export function PlannerChangesDetails({
   throughDay: string;
   onRetry: () => void;
   onOpenSession: (session: SummonSession) => Promise<void>;
+  onOpenSessionBanner?: (session: SummonSession) => Promise<void>;
   onDeleteSession?: (sessionId: string) => void;
   onOpenNextPickup?: (session: SummonSession) => Promise<void>;
   onToggleMuted?: (session: SummonSession, muted: boolean) => void;
@@ -1684,6 +1704,12 @@ export function PlannerChangesDetails({
                     onOpenSession={(session) =>
                       void open(() => onOpenSession(session))
                     }
+                    onOpenSessionBanner={
+                      onOpenSessionBanner
+                        ? (session) =>
+                            void open(() => onOpenSessionBanner(session))
+                        : undefined
+                    }
                     onDeleteSession={onDeleteSession}
                     onOpenNextPickup={
                       onOpenNextPickup
@@ -1692,7 +1718,6 @@ export function PlannerChangesDetails({
                         : undefined
                     }
                     onToggleMuted={onToggleMuted}
-                    onSearchServant={onSearchServant}
                   />
                 ))}
               </ol>

@@ -3267,6 +3267,28 @@ function TimelineScheduleContent({
           scheduleStartDay={scheduleStartDay}
           scheduleEndDay={scheduleEndDay}
           onOpenSession={navigateToSession}
+          onOpenSessionBanner={async (session) => {
+            const matched = entries.find(
+              (candidate) =>
+                candidate.kind === "BANNER" &&
+                (candidate.id === session.banner.id ||
+                  candidate.key === `banner:${session.banner.id}` ||
+                  (session.banner.campaignKey &&
+                    candidate.campaignKey === session.banner.campaignKey)),
+            );
+            if (matched) {
+              await navigateToEntry(matched);
+            } else if (
+              session.day >= calendar.today &&
+              session.day <= scheduleEndDay
+            ) {
+              await navigateToEntry({
+                key: `banner:${session.banner.id}`,
+                startsAt: new Date(`${session.day}T00:00:00Z`),
+                startsAtPrecision: "DATE_ONLY",
+              });
+            }
+          }}
           onDeleteSession={(sessionId) =>
             persistSummonSessions(
               deleteSummonSession(summonSessions, sessionId),
