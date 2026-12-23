@@ -249,7 +249,7 @@ html {
 body {
   min-width: 320px;
   margin: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: var(--md-background);
   color: var(--md-on-background);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -464,16 +464,35 @@ button {
 .content-brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-size: var(--timeline-type-app-title);
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .content-back-link {
-  min-height: 44px;
-  padding: 12px 16px;
-  border: 1px solid rgb(255 255 255 / 45%);
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 38%);
+  border-radius: var(--md-control-radius);
+  background: rgb(255 255 255 / 12%);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.content-back-link:hover {
+  background: rgb(255 255 255 / 20%);
+  border-color: rgb(255 255 255 / 55%);
 }
 
 .content-brand:focus-visible,
@@ -10259,16 +10278,6 @@ a.timeline-pickup-servant-link:hover {
 }
 
 @media (max-width: 640px) {
-  .content-app-bar {
-    gap: 8px;
-  }
-
-  .content-back-link {
-    padding: 10px;
-    font-size: 0.875rem;
-    white-space: nowrap;
-  }
-
   .sheet-header-actions {
     max-width: 100%;
   }
@@ -10521,19 +10530,35 @@ a.timeline-pickup-servant-link:hover {
 .content-app-bar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .content-app-bar .appearance-setting select {
-  min-height: 32px;
-  padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 45%);
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 38%);
   border-radius: var(--md-control-radius);
   background: rgb(255 255 255 / 12%);
   color: var(--md-on-brand-bar);
+  font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.content-app-bar .appearance-setting select:hover {
+  background: rgb(255 255 255 / 20%);
+  border-color: rgb(255 255 255 / 55%);
+}
+
+.content-app-bar .appearance-setting select:focus-visible {
+  outline: 3px solid var(--md-attention);
+  outline-offset: 2px;
 }
 
 .content-app-bar .appearance-setting select option {
@@ -10544,17 +10569,16 @@ a.timeline-pickup-servant-link:hover {
 @media (max-width: 640px) {
   .content-app-bar {
     flex-wrap: wrap;
-    gap: 10px 12px;
-    padding: 10px 16px;
+    gap: 8px 12px;
+    padding: 8px 16px;
   }
 
-  .content-app-bar .appearance-setting select {
-    min-height: 44px;
-    font-size: 1rem;
-  }
-
+  .content-app-bar .appearance-setting select,
   .content-back-link {
-    padding: 10px 12px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 0.875rem;
   }
 }
 
