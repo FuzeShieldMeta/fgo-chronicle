@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { database, cache } = vi.hoisted(() => ({
   database: {
-    event: { findMany: vi.fn() },
-    banner: { findMany: vi.fn() },
-    servant: { findMany: vi.fn() },
+    event: { findMany: vi.fn(), findUnique: vi.fn() },
+    banner: { findMany: vi.fn(), findUnique: vi.fn() },
+    servant: { findMany: vi.fn(), findUnique: vi.fn() },
+    rewardDefinition: { findMany: vi.fn() },
     curatorChange: { count: vi.fn() },
   },
   cache: new Map<string, unknown>(),
@@ -23,6 +24,7 @@ import {
   encodeCachePayload,
   timelineRouter,
 } from "~/server/api/routers/timeline";
+import { bannerRouter } from "~/server/api/routers/banner";
 const today = new Date().toISOString().slice(0, 10);
 const event = {
   id: "one",
@@ -188,6 +190,7 @@ describe("public timeline search", () => {
     await caller().search({ scheduleStartDay: today, query: "imported" });
     await caller().search({ scheduleStartDay: today, query: "pickup" });
     expect(database.event.findMany).toHaveBeenCalledTimes(1);
+    cache.delete(JSON.stringify([["curator-revision-v1"], []]));
     database.curatorChange.count.mockResolvedValue(1);
     database.event.findMany.mockResolvedValue([
       {
@@ -251,6 +254,72 @@ describe("public timeline search", () => {
       sourceRegions: ["JP_PROJECTED", "NA"],
     });
     expect(database.event.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches timeline.servants via shared catalogue, timeline.rewardChoices with reordered IDs, timeline.details, and banner.*", async () => {
+    database.servant.findMany.mockResolvedValue([
+      {
+        id: 1,
+        name: "Artoria",
+        className: "Saber",
+        rarity: 5,
+        faceId: null,
+        thumbnailPath: null,
+        atlasNaAvailable: true,
+      },
+      {
+        id: 2,
+        name: "Gareth",
+        className: "Lancer",
+        rarity: 2,
+        faceId: null,
+        thumbnailPath: null,
+        atlasNaAvailable: true,
+      },
+    ]);
+    await caller().servants({ ids: [2, 1] });
+    await caller().servants({ ids: [1] });
+    expect(database.servant.findMany).toHaveBeenCalledTimes(1);
+
+    database.rewardDefinition.findMany.mockResolvedValue([]);
+    await caller().rewardChoices({ ids: ["r2", "r1"] });
+    await caller().rewardChoices({ ids: ["r1", "r2"] });
+    expect(database.rewardDefinition.findMany).toHaveBeenCalledTimes(1);
+
+    database.banner.findUnique.mockResolvedValue({
+      id: "hidden-banner",
+      hidden: true,
+      name: "Secret",
+      startsAt: new Date(`${today}T00:00:00Z`),
+      endsAt: null,
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: null,
+      status: "PROJECTED",
+      sourceUrl: null,
+      sourceRegion: "JP",
+      updatedAt: new Date(),
+      dateOverlay: null,
+      family: null,
+      featured: [],
+      summonLineups: [],
+    });
+    await expect(
+      caller().details({ kind: "BANNER", id: "hidden-banner" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      caller().details({ kind: "BANNER", id: "hidden-banner" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(database.banner.findUnique).toHaveBeenCalledTimes(1);
+
+    const bCaller = bannerRouter.createCaller({
+      db: database as never,
+      headers: new Headers(),
+      session: null,
+    });
+    const found = await bCaller.searchServants({ query: "art", limit: 5 });
+    expect(found).toEqual([{ id: 1, name: "Artoria", className: "Saber" }]);
+    // Reused the already-cached servant catalogue with zero extra DB calls.
+    expect(database.servant.findMany).toHaveBeenCalledTimes(1);
   });
 
   it("round-trips Dates via encodeCachePayload/decodeCachePayload and compresses a ~3 MB fixture under 500 KB", () => {

@@ -4,7 +4,10 @@ import {
   describeDateConfirmation,
   type DateConfirmationEvidence,
 } from "./date-confirmation";
-type CompatibleOwnership<T> = Omit<T, "ownedFields"> & {
+type CompatibleOwnership<T> = Omit<
+  T,
+  "ownedFields" | "eventId" | "rewardId"
+> & {
   ownedFields?: string[];
 };
 

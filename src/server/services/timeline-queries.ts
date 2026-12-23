@@ -1,6 +1,10 @@
 import {
+  curatedEventIntervalOrWhere,
   incomeSourceEventTypes,
   intervalWhere,
+  publicEventCurationSelect,
+  publicRewardCurationSelect,
+  publicServantCatalogueSelect,
 } from "~/server/services/public-schedule";
 import storyChapters from "~/data/story-chapters.json";
 import { classifyEventCategory } from "~/shared/event-classification";
@@ -19,7 +23,10 @@ import type { FeaturedServant } from "~/shared/featured-servants";
 import { z } from "zod";
 
 import type { Prisma } from "../../../generated/prisma";
-import { timelineWindowAt } from "~/app/timeline/_lib/progressive-timeline";
+import {
+  timelineWindowAt,
+  timelineWindows,
+} from "~/app/timeline/_lib/progressive-timeline";
 import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
 import type { db } from "~/server/db";
 import {
@@ -100,7 +107,7 @@ export const scheduleStartDaySchema = z
     if (
       !Number.isFinite(start) ||
       new Date(start).toISOString().slice(0, 10) !== scheduleStartDay ||
-      distanceFromToday > 2 * 24 * 60 * 60 * 1_000
+      distanceFromToday > 1 * 24 * 60 * 60 * 1_000
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -142,7 +149,7 @@ const familySelect = {
 
 const eventSelect = {
   dateOverlay: publicEventDateOverlaySelect,
-  curation: true,
+  curation: publicEventCurationSelect,
   globalBaseline: publicEventGlobalBaselineSelect,
   dateEvidence: publicDateEvidenceSelect,
   id: true,
@@ -179,15 +186,7 @@ const eventSelect = {
   },
 } as const;
 
-const servantSummarySelect = {
-  id: true,
-  name: true,
-  rarity: true,
-  className: true,
-  faceId: true,
-  thumbnailPath: true,
-  atlasNaAvailable: true,
-} as const;
+const servantSummarySelect = publicServantCatalogueSelect;
 
 const bannerSelect = {
   featured: {
@@ -254,7 +253,7 @@ const bannerSelect = {
 
 export const relatedEventSelect = {
   dateOverlay: publicEventDateOverlaySelect,
-  curation: true,
+  curation: publicEventCurationSelect,
   globalBaseline: publicEventGlobalBaselineSelect,
   dateEvidence: publicDateEvidenceSelect,
   id: true,
@@ -321,7 +320,7 @@ export const rewardSourceSelect = {
   updatedAt: true,
   rewards: {
     select: {
-      curation: true,
+      curation: publicRewardCurationSelect,
       dateOverlay: publicRewardDateOverlaySelect,
       globalBaseline: publicRewardGlobalBaselineSelect,
       reviews: publicRewardReviewSelect,
@@ -344,7 +343,7 @@ export const rewardSourceSelect = {
 
 export const incomeContributionSelect = {
   dateOverlay: publicRewardDateOverlaySelect,
-  curation: true,
+  curation: publicRewardCurationSelect,
   globalBaseline: publicRewardGlobalBaselineSelect,
   reviews: publicRewardReviewSelect,
   rewardSourceId: true,
@@ -593,7 +592,7 @@ type RelatedScheduleEntry = {
   projectionMethod?: "TWO_CALENDAR_YEARS" | "JP_NA_SCHEDULE_BOUNDARIES" | null;
   lastSyncedAt?: Date | null;
   updatedAt: Date;
-  curation?: Prisma.EventCurationGetPayload<Record<string, never>> | null;
+  curation?: Parameters<typeof effectiveEvent>[0]["curation"];
   globalBaseline?: Parameters<typeof effectiveEvent>[0]["globalBaseline"];
   dateEvidence?: Parameters<typeof effectiveEvent>[0]["dateEvidence"];
   dateOverlay?: Parameters<typeof effectiveEvent>[0]["dateOverlay"];
@@ -687,34 +686,7 @@ export async function queryTimelineListWithBanners(
               intervalWhere(input.from, input.to),
               { globalBaseline: { is: intervalWhere(input.from, input.to) } },
               { dateOverlay: { is: intervalWhere(input.from, input.to) } },
-              {
-                curation: {
-                  is: {
-                    active: true,
-                    ...intervalWhere(input.from, input.to),
-                  },
-                },
-              },
-              {
-                curation: {
-                  is: { active: true, startsAt: { lte: input.to } },
-                },
-                OR: [
-                  { endsAt: { gte: input.from } },
-                  { globalBaseline: { is: { endsAt: { gte: input.from } } } },
-                  { dateOverlay: { is: { endsAt: { gte: input.from } } } },
-                ],
-              },
-              {
-                curation: {
-                  is: { active: true, endsAt: { gte: input.from } },
-                },
-                OR: [
-                  { startsAt: { lte: input.to } },
-                  { globalBaseline: { is: { startsAt: { lte: input.to } } } },
-                  { dateOverlay: { is: { startsAt: { lte: input.to } } } },
-                ],
-              },
+              ...curatedEventIntervalOrWhere(input.from, input.to),
             ],
             ...(input.sourceRegions
               ? { AND: eventRegionWhere(input.sourceRegions) }
@@ -1175,15 +1147,66 @@ export async function queryIncome(
 
 export type TimelineWindowInput = z.infer<typeof timelineWindowSchema>;
 
-function timelineWindowRange(input: TimelineWindowInput) {
-  const definition = timelineWindowAt(input.scheduleStartDay, input.index);
-  const from = new Date(`${definition.fromDay}T00:00:00.000Z`);
+function paddedDayRange(fromDay: string, throughDay: string) {
+  const from = new Date(`${fromDay}T00:00:00.000Z`);
   from.setUTCDate(
     from.getUTCDate() - timelineSchedule.queryBoundaryPaddingDays,
   );
-  const to = new Date(`${definition.throughDay}T23:59:59.999Z`);
+  const to = new Date(`${throughDay}T23:59:59.999Z`);
   to.setUTCDate(to.getUTCDate() + timelineSchedule.queryBoundaryPaddingDays);
-  return { definition, range: { from, to } };
+  return { from, to };
+}
+
+function timelineWindowRange(input: TimelineWindowInput) {
+  const definition = timelineWindowAt(input.scheduleStartDay, input.index);
+  return {
+    definition,
+    range: paddedDayRange(definition.fromDay, definition.throughDay),
+  };
+}
+
+export function fullTimelineSnapshotRange(scheduleStartDay: string) {
+  const windows = timelineWindows(scheduleStartDay);
+  return paddedDayRange(windows[0]!.fromDay, windows.at(-1)!.throughDay);
+}
+
+export function sliceTimelineWindow<
+  TEntry extends {
+    kind: "EVENT" | "BANNER";
+    startsAt: Date;
+    endsAt: Date | null;
+    campaignKey?: string | null;
+  },
+  TIncome extends { expectedAt: Date },
+>(
+  input: TimelineWindowInput,
+  entries: readonly TEntry[],
+  incomeContributions: readonly TIncome[],
+) {
+  const { definition, range } = timelineWindowRange(input);
+  const overlappingCampaignKeys = new Set<string>();
+  for (const entry of entries) {
+    if (
+      entry.kind === "BANNER" &&
+      entry.campaignKey &&
+      overlapsRange(entry, range.from, range.to)
+    ) {
+      overlappingCampaignKeys.add(entry.campaignKey);
+    }
+  }
+  return {
+    ...definition,
+    entries: entries.filter(
+      (entry) =>
+        overlapsRange(entry, range.from, range.to) ||
+        (entry.kind === "BANNER" &&
+          entry.campaignKey != null &&
+          overlappingCampaignKeys.has(entry.campaignKey)),
+    ),
+    incomeContributions: incomeContributions.filter(
+      (item) => item.expectedAt >= range.from && item.expectedAt <= range.to,
+    ),
+  };
 }
 
 export async function queryTimelineWindow(

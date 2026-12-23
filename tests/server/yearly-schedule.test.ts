@@ -56,6 +56,23 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
     [3, 0],
   ]);
   expect(events.mock.calls[0]?.[0]).not.toHaveProperty("select.rewardSources");
+  expect(events.mock.calls[0]?.[0]).toMatchObject({
+    select: {
+      curation: {
+        select: {
+          active: true,
+          hidden: true,
+        },
+      },
+    },
+  });
+  expect(
+    (
+      events.mock.calls[0]?.[0] as {
+        where?: { OR?: unknown[] };
+      }
+    )?.where?.OR,
+  ).not.toContainEqual({ curation: { is: { active: true } } });
   expect(banners.mock.calls[0]?.[0]).not.toHaveProperty("select.summonLineups");
   expect(banners.mock.calls[0]?.[0]).toMatchObject({
     select: {

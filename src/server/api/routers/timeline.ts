@@ -1,13 +1,21 @@
 import {
+  decodeCachePayload,
+  encodeCachePayload,
+  getCachedServantCatalogue,
   getCuratorRevision,
+  publicServantCatalogueSelect,
   publicTimelineCacheOptions,
 } from "~/server/services/public-schedule";
-export { getCuratorRevision, publicTimelineCacheOptions };
+export {
+  decodeCachePayload,
+  encodeCachePayload,
+  getCuratorRevision,
+  publicTimelineCacheOptions,
+};
 import { classifyEventCategory } from "~/shared/event-classification";
 import { plannerChangesLimits } from "~/shared/planner-changes";
 import { TRPCError } from "@trpc/server";
 import { unstable_cache } from "next/cache";
-import { gzipSync, gunzipSync } from "node:zlib";
 import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 import { campaignDeadlinesForEvent } from "~/shared/campaign-deadlines";
 import { publicBannerLabel } from "~/server/services/banner-campaign";
@@ -36,6 +44,7 @@ import {
   cacheInput,
   eventCategory,
   familyDetailSelect,
+  fullTimelineSnapshotRange,
   incomeContributionSelect,
   parseTimelineWindowInput,
   queryIncome,
@@ -51,6 +60,7 @@ import {
   rewardSourceSelect,
   scheduleStartDaySchema,
   shiftLineupRange,
+  sliceTimelineWindow,
   summonLineupSelect,
   timelineDetailSchema,
   timelineRangeSchema,
@@ -60,16 +70,6 @@ import {
   type TimelineWindowInput,
 } from "~/server/services/timeline-queries";
 export { parseTimelineWindowInput, queryTimelineWindow };
-
-export function encodeCachePayload(value: unknown): string {
-  return gzipSync(superjson.stringify(value), { level: 4 }).toString("base64");
-}
-
-export function decodeCachePayload<T>(encoded: string): T {
-  return superjson.parse<T>(
-    gunzipSync(Buffer.from(encoded, "base64")).toString("utf8"),
-  );
-}
 
 const cachedStoriesPayload = unstable_cache(
   async () => superjson.stringify(await queryStories(db)),
@@ -92,9 +92,17 @@ const cachedIncomePayload = unstable_cache(
 );
 
 const cachedTimelineWindowPayload = unstable_cache(
-  async (input: TimelineWindowInput, _curatorRevision: number) =>
-    encodeCachePayload(await queryTimelineWindow(db, input)),
-  ["timeline-window-v16-compressed"],
+  async (input: TimelineWindowInput, curatorRevision: number) => {
+    const fullRange = fullTimelineSnapshotRange(input.scheduleStartDay);
+    const [entries, incomeContributions] = await Promise.all([
+      getCachedTimelineList(fullRange, curatorRevision),
+      getCachedTimelineIncome(fullRange, curatorRevision),
+    ]);
+    return encodeCachePayload(
+      sliceTimelineWindow(input, entries, incomeContributions),
+    );
+  },
+  ["timeline-window-v17-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -279,6 +287,206 @@ const cachedSearchIndex = unstable_cache(
   publicTimelineCacheOptions,
 );
 
+type TimelineDetailInput = z.infer<typeof timelineDetailSchema>;
+
+async function queryRewardChoices(
+  database: Pick<typeof db, "rewardDefinition">,
+  ids: readonly string[],
+) {
+  const rewards = await database.rewardDefinition.findMany({
+    relationLoadStrategy: "join",
+    where: { id: { in: [...ids] } },
+    select: incomeContributionSelect,
+  });
+  return rewards.flatMap((reward) => {
+    const event = reward.rewardSource.event;
+    if (event && eventIsHidden(event)) return [];
+    const effective = publicReward(reward, reward.rewardSource, event);
+    const schedule = event ? effectiveEvent(event) : null;
+    return [
+      {
+        id: effective.id,
+        name: reward.rewardSource.name,
+        amount: effective.amount,
+        itemType: effective.itemType,
+        expectedAt: effective.expectedAt,
+        expectedAtPrecision: effective.expectedAtPrecision,
+        event: schedule
+          ? {
+              key: `event:${schedule.id}`,
+              name: schedule.name,
+              startsAt: schedule.startsAt,
+              startsAtPrecision: schedule.startsAtPrecision,
+            }
+          : null,
+      },
+    ];
+  });
+}
+
+async function queryTimelineDetails(
+  database: Pick<typeof db, "banner" | "event" | "storyChapter">,
+  input: TimelineDetailInput,
+) {
+  if (input.kind === "BANNER") {
+    const banner = await database.banner.findUnique({
+      where: { id: input.id },
+      select: {
+        ...relatedBannerSelect,
+        family: { select: familyDetailSelect },
+        featured: {
+          select: {
+            soloRateUp: true,
+            servant: {
+              select: publicServantCatalogueSelect,
+            },
+          },
+          orderBy: [{ servantId: "asc" }],
+        },
+        summonLineups: {
+          select: summonLineupSelect,
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        },
+      },
+    });
+
+    if (!banner || banner.hidden) return null;
+
+    const { family, ...schedule } = effectiveBanner(banner);
+    const offset = schedule.startsAt.getTime() - banner.startsAt.getTime();
+
+    return {
+      ...schedule,
+      name: publicBannerLabel(
+        schedule,
+        schedule.featured.map(({ servant }) => servant),
+      ),
+      featured: schedule.featured.map((item) => ({
+        ...item,
+        servant: withServantThumbnail(item.servant),
+      })),
+      summonLineups: schedule.summonLineups.map((lineup) => ({
+        ...lineup,
+        startsAt: new Date(lineup.startsAt.getTime() + offset),
+        endsAt: lineup.endsAt
+          ? new Date(lineup.endsAt.getTime() + offset)
+          : null,
+      })),
+      key: `banner:${banner.id}`,
+      kind: "BANNER" as const,
+      category: "SUMMONING_CAMPAIGN" as const,
+      confidence: null,
+      sourceLastCheckedAt: null,
+      family: family
+        ? {
+            id: family.id,
+            name: effectiveFamily(family).name,
+            artworkUrl: family.artworkUrl,
+            artworkSourceUrl: family.artworkSourceUrl,
+            artworkAlt: family.artworkAlt,
+            artworkReviewedAt: family.artworkReviewedAt,
+          }
+        : null,
+      relatedEntries: family ? relatedEntries(family) : [],
+    };
+  }
+
+  const [event, stories] = await Promise.all([
+    database.event.findUnique({
+      where: { id: input.id },
+      select: {
+        ...relatedEventSelect,
+        sourceKey: true,
+        family: { select: familyDetailSelect },
+        rewardSources: {
+          select: rewardSourceSelect,
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        },
+      },
+    }),
+    database === db ? getCachedTimelineStories() : queryStories(database),
+  ]);
+
+  if (!event || eventIsHidden(event)) return null;
+
+  const { family, rewardSources, sourceKey, ...schedule } =
+    effectiveEvent(event);
+  const displayName = projectedScheduleTitle(schedule.name, schedule);
+  const knownStoryWarIds = new Set(stories.map((chapter) => chapter.warId));
+  const classification = classifyEventCategory({
+    sourceKey,
+    sourceUrl: schedule.sourceUrl,
+    name: displayName,
+    hasLottery: schedule.hasLottery,
+    hasRaid: schedule.hasRaid,
+    rewardSources,
+    knownStoryWarIds,
+  });
+
+  const publicRewardSources = rewardSources.flatMap((source) => {
+    const rewards = source.rewards
+      .map((reward) => publicReward(reward, source, event))
+      .filter((reward) => reward.amount > 0);
+    if (rewards.length === 0) return [];
+    return [
+      {
+        ...source,
+        status: source.rewards.some((reward) => reward.curation?.active)
+          ? ("CURATED" as const)
+          : source.status,
+        rewards,
+      },
+    ];
+  });
+
+  return {
+    ...schedule,
+    name: displayName,
+    ...(classification.category !== "EVENT"
+      ? { eventCategory: classification.category }
+      : {}),
+    ...(classification.storyWarId !== null
+      ? { storyWarId: classification.storyWarId }
+      : {}),
+    key: `event:${event.id}`,
+    kind: "EVENT" as const,
+    category: eventCategory(event.type),
+    confidence: null,
+    sourceLastCheckedAt: event.lastSyncedAt,
+    deadlines: campaignDeadlinesForEvent(sourceKey),
+    rewardDataStatus:
+      publicRewardSources.length > 0
+        ? ("AVAILABLE" as const)
+        : ("UNKNOWN" as const),
+    rewardSources: publicRewardSources,
+    family: family
+      ? {
+          id: family.id,
+          name: effectiveFamily(family).name,
+          artworkUrl: family.artworkUrl,
+          artworkSourceUrl: family.artworkSourceUrl,
+          artworkAlt: family.artworkAlt,
+          artworkReviewedAt: family.artworkReviewedAt,
+        }
+      : null,
+    relatedEntries: family ? relatedEntries(family) : [],
+  };
+}
+
+const cachedRewardChoicesPayload = unstable_cache(
+  async (sortedIds: string[], _revision: number) =>
+    encodeCachePayload(await queryRewardChoices(db, sortedIds)),
+  ["timeline-reward-choices-v1-compressed"],
+  publicTimelineCacheOptions,
+);
+
+const cachedTimelineDetailsPayload = unstable_cache(
+  async (kind: "EVENT" | "BANNER", id: string, _revision: number) =>
+    encodeCachePayload(await queryTimelineDetails(db, { kind, id })),
+  ["timeline-details-v1-compressed"],
+  publicTimelineCacheOptions,
+);
+
 export const timelineRouter = createTRPCRouter({
   servants: publicProcedure
     .input(
@@ -299,18 +507,16 @@ export const timelineRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       try {
-        const servants = await ctx.db.servant.findMany({
-          where: { id: { in: [...new Set(input.ids)] } },
-          select: {
-            id: true,
-            name: true,
-            className: true,
-            rarity: true,
-            faceId: true,
-            thumbnailPath: true,
-            atlasNaAvailable: true,
-          },
-        });
+        const uniqueIds = new Set(input.ids);
+        const servants =
+          ctx.db === db
+            ? (await getCachedServantCatalogue()).filter((servant) =>
+                uniqueIds.has(servant.id),
+              )
+            : await ctx.db.servant.findMany({
+                where: { id: { in: [...uniqueIds] } },
+                select: publicServantCatalogueSelect,
+              });
         return servants.map(withServantThumbnail);
       } catch {
         throw new TRPCError({
@@ -333,35 +539,17 @@ export const timelineRouter = createTRPCRouter({
         .strict(),
     )
     .query(async ({ ctx, input }) => {
-      const rewards = await ctx.db.rewardDefinition.findMany({
-        relationLoadStrategy: "join",
-        where: { id: { in: [...new Set(input.ids)] } },
-        select: incomeContributionSelect,
-      });
-      return rewards.flatMap((reward) => {
-        const event = reward.rewardSource.event;
-        if (event && eventIsHidden(event)) return [];
-        const effective = publicReward(reward, reward.rewardSource, event);
-        const schedule = event ? effectiveEvent(event) : null;
-        return [
-          {
-            id: effective.id,
-            name: reward.rewardSource.name,
-            amount: effective.amount,
-            itemType: effective.itemType,
-            expectedAt: effective.expectedAt,
-            expectedAtPrecision: effective.expectedAtPrecision,
-            event: schedule
-              ? {
-                  key: `event:${schedule.id}`,
-                  name: schedule.name,
-                  startsAt: schedule.startsAt,
-                  startsAtPrecision: schedule.startsAtPrecision,
-                }
-              : null,
-          },
-        ];
-      });
+      const sortedIds = [...new Set(input.ids)].sort();
+      if (ctx.db !== db) {
+        return queryRewardChoices(ctx.db, sortedIds);
+      }
+      const encoded = await cachedRewardChoicesPayload(
+        sortedIds,
+        await getCuratorRevision(),
+      );
+      return decodeCachePayload<Awaited<ReturnType<typeof queryRewardChoices>>>(
+        encoded,
+      );
     }),
   search: publicProcedure
     .input(
@@ -415,166 +603,26 @@ export const timelineRouter = createTRPCRouter({
   details: publicProcedure
     .input(timelineDetailSchema)
     .query(async ({ ctx, input }) => {
-      if (input.kind === "BANNER") {
-        const banner = await ctx.db.banner.findUnique({
-          where: { id: input.id },
-          select: {
-            ...relatedBannerSelect,
-            family: { select: familyDetailSelect },
-            featured: {
-              select: {
-                soloRateUp: true,
-                servant: {
-                  select: {
-                    id: true,
-                    name: true,
-                    className: true,
-                    rarity: true,
-                    faceId: true,
-                    thumbnailPath: true,
-                    atlasNaAvailable: true,
-                  },
-                },
-              },
-              orderBy: [{ servantId: "asc" }],
-            },
-            summonLineups: {
-              select: summonLineupSelect,
-              orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-            },
-          },
-        });
+      const details =
+        ctx.db === db
+          ? decodeCachePayload<
+              Awaited<ReturnType<typeof queryTimelineDetails>>
+            >(
+              await cachedTimelineDetailsPayload(
+                input.kind,
+                input.id,
+                await getCuratorRevision(),
+              ),
+            )
+          : await queryTimelineDetails(ctx.db, input);
 
-        if (!banner || banner.hidden) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Timeline entry not found.",
-          });
-        }
-
-        const { family, ...schedule } = effectiveBanner(banner);
-        const offset = schedule.startsAt.getTime() - banner.startsAt.getTime();
-
-        return {
-          ...schedule,
-          name: publicBannerLabel(
-            schedule,
-            schedule.featured.map(({ servant }) => servant),
-          ),
-          featured: schedule.featured.map((item) => ({
-            ...item,
-            servant: withServantThumbnail(item.servant),
-          })),
-          summonLineups: schedule.summonLineups.map((lineup) => ({
-            ...lineup,
-            startsAt: new Date(lineup.startsAt.getTime() + offset),
-            endsAt: lineup.endsAt
-              ? new Date(lineup.endsAt.getTime() + offset)
-              : null,
-          })),
-          key: `banner:${banner.id}`,
-          kind: "BANNER" as const,
-          category: "SUMMONING_CAMPAIGN" as const,
-          confidence: null,
-          sourceLastCheckedAt: null,
-          family: family
-            ? {
-                id: family.id,
-                name: effectiveFamily(family).name,
-                artworkUrl: family.artworkUrl,
-                artworkSourceUrl: family.artworkSourceUrl,
-                artworkAlt: family.artworkAlt,
-                artworkReviewedAt: family.artworkReviewedAt,
-              }
-            : null,
-          relatedEntries: family ? relatedEntries(family) : [],
-        };
-      }
-
-      const [event, stories] = await Promise.all([
-        ctx.db.event.findUnique({
-          where: { id: input.id },
-          select: {
-            ...relatedEventSelect,
-            sourceKey: true,
-            family: { select: familyDetailSelect },
-            rewardSources: {
-              select: rewardSourceSelect,
-              orderBy: [{ name: "asc" }, { id: "asc" }],
-            },
-          },
-        }),
-        queryStories(ctx.db),
-      ]);
-
-      if (!event || eventIsHidden(event)) {
+      if (!details) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Timeline entry not found.",
         });
       }
 
-      const { family, rewardSources, sourceKey, ...schedule } =
-        effectiveEvent(event);
-      const displayName = projectedScheduleTitle(schedule.name, schedule);
-      const knownStoryWarIds = new Set(stories.map((chapter) => chapter.warId));
-      const classification = classifyEventCategory({
-        sourceKey,
-        sourceUrl: schedule.sourceUrl,
-        name: displayName,
-        hasLottery: schedule.hasLottery,
-        hasRaid: schedule.hasRaid,
-        rewardSources,
-        knownStoryWarIds,
-      });
-
-      const publicRewardSources = rewardSources.flatMap((source) => {
-        const rewards = source.rewards
-          .map((reward) => publicReward(reward, source, event))
-          .filter((reward) => reward.amount > 0);
-        if (rewards.length === 0) return [];
-        return [
-          {
-            ...source,
-            status: source.rewards.some((reward) => reward.curation?.active)
-              ? ("CURATED" as const)
-              : source.status,
-            rewards,
-          },
-        ];
-      });
-
-      return {
-        ...schedule,
-        name: displayName,
-        ...(classification.category !== "EVENT"
-          ? { eventCategory: classification.category }
-          : {}),
-        ...(classification.storyWarId !== null
-          ? { storyWarId: classification.storyWarId }
-          : {}),
-        key: `event:${event.id}`,
-        kind: "EVENT" as const,
-        category: eventCategory(event.type),
-        confidence: null,
-        sourceLastCheckedAt: event.lastSyncedAt,
-        deadlines: campaignDeadlinesForEvent(sourceKey),
-        rewardDataStatus:
-          publicRewardSources.length > 0
-            ? ("AVAILABLE" as const)
-            : ("UNKNOWN" as const),
-        rewardSources: publicRewardSources,
-        family: family
-          ? {
-              id: family.id,
-              name: effectiveFamily(family).name,
-              artworkUrl: family.artworkUrl,
-              artworkSourceUrl: family.artworkSourceUrl,
-              artworkAlt: family.artworkAlt,
-              artworkReviewedAt: family.artworkReviewedAt,
-            }
-          : null,
-        relatedEntries: family ? relatedEntries(family) : [],
-      };
+      return details;
     }),
 });

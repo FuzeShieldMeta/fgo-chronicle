@@ -10,7 +10,8 @@ const { database, cacheEntries } = vi.hoisted(() => ({
   cacheEntries: new Map<string, unknown>(),
 }));
 vi.mock("~/server/db", () => ({ db: database }));
-// Deliberately never expire or invalidate entries, reproducing a missed tag purge.
+// Keep data caches pinned across calls to simulate missed tag purges on long-lived
+// payloads; expireRevisionCache() simulates the 5-minute revision TTL or tag purge.
 vi.mock("next/cache", () => ({
   unstable_cache:
     (fn: (...args: unknown[]) => Promise<unknown>, keys: string[]) =>
@@ -26,6 +27,10 @@ import {
   getCachedTimelineList,
   getCachedTimelineWindow,
 } from "~/server/api/routers/timeline";
+
+function expireRevisionCache() {
+  cacheEntries.delete(JSON.stringify([["curator-revision-v1"], []]));
+}
 
 const from = new Date("2026-10-03T00:00:00Z");
 const to = new Date("2026-11-02T23:59:59Z");
@@ -65,11 +70,12 @@ beforeEach(() => {
 });
 
 describe("correction-aware public cache", () => {
-  it("refreshes an official date overlay after publication without a tag purge", async () => {
+  it("refreshes an official date overlay after publication without purging data caches", async () => {
     const input = { scheduleStartDay: "2026-10-03", index: 0 };
     expect((await getCachedTimelineWindow(input)).entries[0]?.status).toBe(
       "PROJECTED",
     );
+    expireRevisionCache();
     database.curatorChange.count.mockResolvedValue(1);
     database.event.findMany.mockResolvedValue([
       {
@@ -101,13 +107,40 @@ describe("correction-aware public cache", () => {
     expect(updated.entries[0]).not.toHaveProperty("dateOverlay");
     expect(database.event.findMany).toHaveBeenCalledTimes(2);
   });
-  it("refreshes an existing date window without tag invalidation", async () => {
+
+  it("caches curator revision on warm calls and slices all progressive windows from one 2-year snapshot", async () => {
+    const first = await getCachedTimelineWindow({
+      scheduleStartDay: "2026-10-03",
+      index: 0,
+    });
+    const second = await getCachedTimelineWindow({
+      scheduleStartDay: "2026-10-03",
+      index: 1,
+    });
+    const third = await getCachedTimelineWindow({
+      scheduleStartDay: "2026-10-03",
+      index: 2,
+    });
+
+    // Event ends 2026-11-01, which falls inside window 1's 2-day boundary padding.
+    expect(first.entries).toHaveLength(1);
+    expect(second.entries).toHaveLength(1);
+    expect(third.entries).toHaveLength(0);
+    expect(database.event.findMany).toHaveBeenCalledTimes(1);
+    expect(database.rewardDefinition.findMany).toHaveBeenCalledTimes(1);
+    expect(database.curatorChange.count).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes an existing date window when revision expires without data tag invalidation", async () => {
     const input = { scheduleStartDay: "2026-10-03", index: 0 };
     expect((await getCachedTimelineWindow(input)).entries[0]?.name).toBe(
       "Imported title",
     );
     await getCachedTimelineWindow(input);
     expect(database.event.findMany).toHaveBeenCalledTimes(1);
+    expect(database.curatorChange.count).toHaveBeenCalledTimes(1);
+
+    expireRevisionCache();
     database.event.findMany.mockResolvedValue([
       { ...event, curation: correction },
     ]);
@@ -119,9 +152,11 @@ describe("correction-aware public cache", () => {
       endsAt: correction.endsAt,
     });
     expect(database.event.findMany).toHaveBeenCalledTimes(2);
-    expect(database.curatorChange.count).toHaveBeenCalledTimes(3);
+    expect(database.curatorChange.count).toHaveBeenCalledTimes(2);
     expect(updated).not.toHaveProperty("curatorRevision");
+
     // A reset creates another audit entry, even though the override is inactive.
+    expireRevisionCache();
     database.curatorChange.count.mockResolvedValue(2);
     database.event.findMany.mockResolvedValue([event]);
     expect((await getCachedTimelineWindow(input)).entries[0]?.name).toBe(
@@ -133,6 +168,7 @@ describe("correction-aware public cache", () => {
     const input = { from, to };
     await getCachedTimelineList(input);
     await getCachedTimelineIncome(input);
+    expireRevisionCache();
     database.curatorChange.count.mockResolvedValue(1);
     database.event.findMany.mockResolvedValue([
       { ...event, curation: correction },
@@ -154,6 +190,7 @@ describe("correction-aware public cache", () => {
   it("does not silently serve stale data when the revision check fails", async () => {
     const input = { scheduleStartDay: "2026-10-03", index: 0 };
     await getCachedTimelineWindow(input);
+    expireRevisionCache();
     database.curatorChange.count.mockRejectedValue(
       new Error("Revision unavailable"),
     );
@@ -161,6 +198,7 @@ describe("correction-aware public cache", () => {
       "Revision unavailable",
     );
   });
+
   it("refreshes cached family labels after a family audit entry", async () => {
     const input = { scheduleStartDay: "2026-10-03", index: 0 };
     const family = {
@@ -176,6 +214,7 @@ describe("correction-aware public cache", () => {
     expect(
       (await getCachedTimelineWindow(input)).entries[0]?.family?.name,
     ).toBe("Imported family");
+    expireRevisionCache();
     database.curatorChange.count.mockResolvedValue(1);
     database.event.findMany.mockResolvedValue([
       {

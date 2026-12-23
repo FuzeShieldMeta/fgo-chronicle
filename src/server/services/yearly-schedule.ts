@@ -1,7 +1,9 @@
 import {
+  curatedEventIntervalOrWhere,
   getCuratorRevision,
   incomeSourceEventTypes,
   intervalWhere,
+  publicEventCurationSelect,
   publicTimelineCacheOptions,
 } from "./public-schedule";
 import type { Banner } from "../../../generated/prisma";
@@ -68,7 +70,7 @@ export async function queryYearlyScheduleEntries(year: number) {
           interval,
           { globalBaseline: { is: interval } },
           { dateOverlay: { is: interval } },
-          { curation: { is: { active: true } } },
+          ...curatedEventIntervalOrWhere(from, to),
         ],
       },
       select: {
@@ -77,7 +79,7 @@ export async function queryYearlyScheduleEntries(year: number) {
         type: true,
         sourceStartsAt: true,
         sourceEndsAt: true,
-        curation: true,
+        curation: publicEventCurationSelect,
         globalBaseline: publicEventGlobalBaselineSelect,
         dateOverlay: publicEventDateOverlaySelect,
         family: {
