@@ -10461,17 +10461,28 @@ a.timeline-pickup-servant-link:hover {
 
 @media (max-width: 640px) {
   .content-app-bar {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 8px 16px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 6px 12px;
+  }
+
+  .content-brand {
+    gap: 8px;
+    font-size: 1.0625rem;
+    white-space: nowrap;
+  }
+
+  .content-app-bar-actions {
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .content-app-bar .appearance-setting select,
   .content-back-link {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 0.875rem;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 0.8125rem;
   }
 }
 
