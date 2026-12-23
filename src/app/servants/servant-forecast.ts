@@ -8,7 +8,10 @@ import {
 import { createDefaultPlayerForecastProfile } from "~/app/timeline/_lib/player-forecast";
 import { createRewardPreferences } from "~/app/timeline/_lib/reward-preferences";
 import { calendarDays } from "~/app/timeline/_lib/schedule-layout";
-import { forecastPullBudget } from "~/app/timeline/_lib/summon-cost";
+import {
+  forecastPullBudget,
+  summonPityThreshold,
+} from "~/app/timeline/_lib/summon-cost";
 import {
   getCachedServantCatalogue,
   getCuratorRevision,
@@ -199,36 +202,84 @@ export const loadServantPageData = cache(async (servantId: number) => {
   let estimatedSq = 0;
   let estimatedTickets = 0;
   let savingsTargetDay: string | null = null;
-  if (nextFutureStandardBanner) {
-    const startDay = now.toISOString().slice(0, 10);
-    const targetDay = nextFutureStandardBanner.startsAt
-      .toISOString()
-      .slice(0, 10);
+  const cumulativePullsByBannerId: Record<string, number> = {};
 
-    savingsTargetDay = targetDay;
-    const { from, to } = servantForecastWindow(now);
-    const income = await getCachedTimelineIncome({ from, to }, revision);
-    const days = calendarDays(startDay, targetDay);
-    const profile = createDefaultPlayerForecastProfile(startDay);
-    const cells = buildIncomeLedger(
-      days,
-      income.filter(
-        (item) =>
-          item.expectedAt >= now &&
-          item.expectedAt <= nextFutureStandardBanner.startsAt,
-      ),
-      profile,
-      "UTC",
-      createRewardPreferences(),
-    );
-    const balances = forecastBalancesOnDay(cells, profile, startDay, targetDay);
-    estimatedSq = balances.SAINT_QUARTZ;
-    estimatedTickets = balances.SUMMON_TICKET;
+  if (forecast.pickups.length > 0) {
+    const startDay = now.toISOString().slice(0, 10);
+    const { from, end, to } = servantForecastWindow(now);
+    const endDay = end.toISOString().slice(0, 10);
+
+    const futurePickupDays = forecast.pickups
+      .filter((pickup) => pickup.startsAt > now && pickup.startsAt <= end)
+      .map((pickup) => ({
+        id: pickup.id,
+        day: pickup.startsAt.toISOString().slice(0, 10),
+      }));
+
+    if (futurePickupDays.length > 0) {
+      const furthestDay = futurePickupDays.reduce(
+        (max, item) => (item.day > max ? item.day : max),
+        startDay,
+      );
+      const boundedEndDay = furthestDay <= endDay ? furthestDay : endDay;
+      const income = await getCachedTimelineIncome({ from, to }, revision);
+      const days = calendarDays(startDay, boundedEndDay);
+      const profile = createDefaultPlayerForecastProfile(startDay);
+      const cells = buildIncomeLedger(
+        days,
+        income.filter(
+          (item) =>
+            item.expectedAt >= now &&
+            item.expectedAt <= new Date(`${boundedEndDay}T23:59:59.999Z`),
+        ),
+        profile,
+        "UTC",
+        createRewardPreferences(),
+      );
+
+      for (const pickup of forecast.pickups) {
+        if (pickup.startsAt <= now) {
+          cumulativePullsByBannerId[pickup.id] = 0;
+        } else if (pickup.startsAt <= end) {
+          const day = pickup.startsAt.toISOString().slice(0, 10);
+          const balances = forecastBalancesOnDay(cells, profile, startDay, day);
+          cumulativePullsByBannerId[pickup.id] = forecastPullBudget(
+            balances.SAINT_QUARTZ,
+            balances.SUMMON_TICKET,
+            0,
+          ).total;
+          if (nextFutureStandardBanner?.id === pickup.id) {
+            savingsTargetDay = day;
+            estimatedSq = balances.SAINT_QUARTZ;
+            estimatedTickets = balances.SUMMON_TICKET;
+          }
+        }
+      }
+    } else {
+      for (const pickup of forecast.pickups) {
+        if (pickup.startsAt <= now) {
+          cumulativePullsByBannerId[pickup.id] = 0;
+        }
+      }
+    }
   }
 
   const sqPulls = forecastPullBudget(estimatedSq, 0, 0).total;
   const ticketPulls = forecastPullBudget(0, estimatedTickets, 0).total;
   const pulls = forecastPullBudget(estimatedSq, estimatedTickets, 0).total;
+
+  let pityReachedBannerDate: string | null = null;
+  if (nextFutureStandardBanner && pulls < summonPityThreshold) {
+    const pityBanner = forecast.standardBanners.find(
+      (b) =>
+        b.startsAt > nextFutureStandardBanner.startsAt &&
+        (cumulativePullsByBannerId[b.id] ?? 0) >= summonPityThreshold,
+    );
+    if (pityBanner) {
+      pityReachedBannerDate = pityBanner.startsAt.toISOString().slice(0, 10);
+    }
+  }
+
   return {
     asOf: now,
     servant: forecast,
@@ -240,6 +291,8 @@ export const loadServantPageData = cache(async (servantId: number) => {
     sqPulls,
     ticketPulls,
     pulls,
+    pityReachedBannerDate,
+    cumulativePullsByBannerId,
   };
 });
 

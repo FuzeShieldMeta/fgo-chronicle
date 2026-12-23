@@ -68,11 +68,13 @@ export function LocalBannerCountdown({
   startsAtPrecision,
   asOfIso,
   liveOnly = false,
+  compact = false,
 }: {
   startsAtIso: string;
   startsAtPrecision: ScheduleTimePrecision;
   asOfIso: string;
   liveOnly?: boolean;
+  compact?: boolean;
 }) {
   const timeZone = useBrowserTimeZone();
   if (liveOnly) return <>Live now</>;
@@ -84,6 +86,7 @@ export function LocalBannerCountdown({
   );
   const days = calendarDayDistance(today, startDay);
   if (days <= 0) return <>Starts today</>;
+  if (compact) return <>In {days.toLocaleString("en-NZ")}d</>;
   return (
     <>
       In {days.toLocaleString("en-NZ")} {days === 1 ? "day" : "days"}
