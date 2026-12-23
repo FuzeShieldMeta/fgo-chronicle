@@ -1602,7 +1602,7 @@ export function TimelineDayDetails({
                           deleteTriggerRefs.current.set(session.id, el);
                         }}
                         type="button"
-                        className="summon-delete-trigger"
+                        className="summon-delete-trigger summon-danger-button"
                         onClick={() => setPendingDeleteId(session.id)}
                       >
                         Delete

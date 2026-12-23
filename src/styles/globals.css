@@ -7692,11 +7692,15 @@ button[aria-busy="true"],
   flex: 0 0 auto;
 }
 
-.timeline-pickup-atlas-link {
+.timeline-pickup-atlas-link,
+.timeline-pickup-servant-actions .servant-share-button,
+.timeline-pickup-servant-actions .servant-share-button[data-variant="pill"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   min-height: 28px;
+  height: 28px;
   padding: 0 8px;
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-control-radius);
@@ -7704,18 +7708,28 @@ button[aria-busy="true"],
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-micro);
   font-weight: 600;
+  line-height: 1;
   text-decoration: none;
   white-space: nowrap;
+  box-sizing: border-box;
   transition:
     background-color 120ms ease,
     color 120ms ease,
     border-color 120ms ease;
 }
 
-.timeline-pickup-atlas-link:hover {
+.timeline-pickup-atlas-link:hover,
+.timeline-pickup-servant-actions
+  .servant-share-button:not([data-copied="true"]):hover {
   background: var(--md-surface-high);
   color: var(--md-on-surface);
   border-color: var(--md-border-strong);
+}
+
+.timeline-pickup-servant-actions .servant-share-button[data-copied="true"] {
+  background: var(--md-pity-1-surface);
+  border-color: var(--md-pity-1);
+  color: var(--md-pity-1-ink);
 }
 
 .timeline-pickup-atlas-link:focus-visible {
@@ -11422,11 +11436,16 @@ a.timeline-pickup-servant-link:hover {
   display: flex;
   align-items: center;
   gap: var(--search-primary-avatar-gap, 12px);
+  width: calc(100% + 12px);
   min-width: 0;
   padding: 5px 6px;
   margin: -5px -6px;
+  border: 0;
   border-radius: var(--md-control-radius);
+  background: transparent;
   color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
@@ -12416,7 +12435,8 @@ a.timeline-pickup-servant-link:hover {
   gap: 6px 8px;
 }
 
-.timeline-plans-card-title {
+.timeline-plans-card-title,
+.timeline-plans-card-title-btn {
   color: var(--md-on-surface);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -12424,6 +12444,26 @@ a.timeline-pickup-servant-link:hover {
   min-width: 0;
   flex: 1 1 10rem;
   overflow-wrap: anywhere;
+}
+
+.timeline-plans-card-title-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.timeline-plans-card-title-btn:hover:not(:disabled) {
+  color: var(--plans-link);
+  text-decoration: underline;
+}
+
+.timeline-plans-card-title-btn:focus-visible {
+  outline: 2px solid var(--plans-link);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .timeline-plans-health-badge,
@@ -12517,6 +12557,37 @@ a.timeline-pickup-servant-link:hover {
   justify-content: space-between;
   gap: 8px 10px;
   margin-top: 10px;
+}
+
+.timeline-plans-wishlist-servant-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: 0;
+  border-radius: var(--md-control-radius);
+  background: transparent;
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.timeline-plans-wishlist-servant-btn:hover:not(:disabled) {
+  background: var(--plans-chip-bg);
+}
+
+.timeline-plans-wishlist-servant-btn:hover:not(:disabled)
+  .timeline-plans-wishlist-servant-name {
+  text-decoration: underline;
+}
+
+.timeline-plans-wishlist-servant-btn:focus-visible {
+  outline: 2px solid var(--plans-link);
+  outline-offset: 2px;
 }
 
 .timeline-plans-servant-trigger {
