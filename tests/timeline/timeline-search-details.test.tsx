@@ -843,5 +843,10 @@ describe("search servant previews", () => {
     );
     // Title-matched lead preview servants render at primary scale (no data-other="true")
     expect(html).not.toContain('data-other="true"');
+    // Banner result row servant tiles are in-app jump buttons, not target="_blank" links
+    expect(html).toContain(
+      'aria-label="Jump to Evocation Festival Part 9: Voyager (Voyager)"',
+    );
+    expect(html).not.toContain('href="/servants/301-voyager" target="_blank"');
   });
 });

@@ -266,10 +266,16 @@ function formatDisambiguatedServantName(servant: {
 
 function SearchServants({
   servants,
+  entryName,
+  onSelect,
+  disabled = false,
   primary = false,
   matching = false,
 }: {
   servants: TimelineSearchEntry["servants"];
+  entryName: string;
+  onSelect: () => void;
+  disabled?: boolean;
   primary?: boolean;
   matching?: boolean;
 }) {
@@ -284,12 +290,13 @@ function SearchServants({
             className="timeline-search-servant"
             data-matching={matching ? "true" : undefined}
           >
-            <Link
-              href={servantPath(servant.id, servant.name)}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
               className="timeline-search-servant-link"
               data-other={primary ? undefined : "true"}
+              disabled={disabled}
+              aria-label={`Jump to ${entryName} (${servant.name})`}
+              onClick={onSelect}
             >
               <ServantThumbnail
                 url={servant.thumbnailUrl}
@@ -315,7 +322,7 @@ function SearchServants({
                   </span>
                 ) : null}
               </span>
-            </Link>
+            </button>
           </span>
         );
       })}
@@ -1304,6 +1311,9 @@ export function TimelineSearchResult({
           <div className="timeline-search-servants-block">
             <SearchServants
               servants={preview}
+              entryName={entry.name}
+              onSelect={onSelect}
+              disabled={disabled}
               primary
               matching={matching.length > 0}
             />
@@ -1380,7 +1390,12 @@ export function TimelineSearchResult({
         ) : null}
         {remaining.length > 0 && expanded ? (
           <div id={otherServantsId} className="timeline-search-other-servants">
-            <SearchServants servants={remaining} />
+            <SearchServants
+              servants={remaining}
+              entryName={entry.name}
+              onSelect={onSelect}
+              disabled={disabled}
+            />
           </div>
         ) : null}
       </div>
