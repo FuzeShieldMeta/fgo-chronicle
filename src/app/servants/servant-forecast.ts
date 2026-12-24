@@ -88,9 +88,33 @@ function pickupWindows(banner: CampaignPickup) {
   ];
 }
 
+function extractCoFeaturedServants(
+  pickup: Pickup,
+  servantId: number,
+): { names: string[]; extraCount: number } | null {
+  if (pickup.paid) return null;
+  const activeIds = new Set(pickup.servantIds);
+  const seen = new Set<number>();
+  const coFeatured = pickup.featuredServants.filter((candidate) => {
+    if (candidate.id === servantId || !activeIds.has(candidate.id)) {
+      return false;
+    }
+    if (seen.has(candidate.id)) return false;
+    seen.add(candidate.id);
+    return true;
+  });
+  if (coFeatured.length === 0) return null;
+  const names = coFeatured.slice(0, 3).map((s) => s.name);
+  return {
+    names,
+    extraCount: coFeatured.length - names.length,
+  };
+}
+
 function buildBannerDetailNote(
   pickup: Pickup,
   servantId: number,
+  coFeatured?: { names: string[]; extraCount: number } | null,
 ): string | null {
   if (pickup.paid) {
     const matchingPools = pickup.paidPools.filter((pool) =>
@@ -117,21 +141,13 @@ function buildBannerDetailNote(
     return "Excluded from SQ forecast.";
   }
 
-  const activeIds = new Set(pickup.servantIds);
-  const seen = new Set<number>();
-  const coFeatured = pickup.featuredServants.filter((candidate) => {
-    if (candidate.id === servantId || !activeIds.has(candidate.id)) {
-      return false;
-    }
-    if (seen.has(candidate.id)) return false;
-    seen.add(candidate.id);
-    return true;
-  });
-  if (coFeatured.length === 0) return null;
-  const shown = coFeatured.slice(0, 3).map((s) => s.name);
-  const extra = coFeatured.length - shown.length;
-  const suffix = extra > 0 ? ` +${extra} more` : "";
-  return `Also featured: ${shown.join(", ")}${suffix}`;
+  const resolved =
+    coFeatured === undefined
+      ? extractCoFeaturedServants(pickup, servantId)
+      : coFeatured;
+  if (!resolved) return null;
+  const suffix = resolved.extraCount > 0 ? ` +${resolved.extraCount} more` : "";
+  return `Also featured: ${resolved.names.join(", ")}${suffix}`;
 }
 
 type Pickup = ReturnType<typeof pickupWindows>[number];
@@ -229,10 +245,14 @@ export async function servantForecasts(
           a.startsAt.getTime() - b.startsAt.getTime() ||
           Number(a.paid) - Number(b.paid),
       ),
-    ).map((pickup) => ({
-      ...pickup,
-      detailNote: buildBannerDetailNote(pickup, servant.id),
-    }));
+    ).map((pickup) => {
+      const coFeatured = extractCoFeaturedServants(pickup, servant.id);
+      return {
+        ...pickup,
+        coFeatured,
+        detailNote: buildBannerDetailNote(pickup, servant.id, coFeatured),
+      };
+    });
     const standardBanners = pickups.filter((p) => !p.paid);
     const paidBanners = pickups.filter((p) => p.paid);
     const nextStandardBanner = standardBanners[0] ?? null;

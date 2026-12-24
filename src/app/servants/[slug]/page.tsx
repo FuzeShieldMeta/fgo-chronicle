@@ -199,6 +199,8 @@ export default async function ServantBannerPage({
     endsAtPrecision: banner.endsAtPrecision,
     formatLabel: banner.paid ? formatPaidBannerBadge(banner.format) : null,
     detailNote: banner.detailNote,
+    coFeaturedNames: banner.coFeatured?.names,
+    coFeaturedExtraCount: banner.coFeatured?.extraCount,
     paid: banner.paid,
     live: banner.startsAt <= data.asOf,
     cumulativePulls: data.cumulativePullsByBannerId[banner.id] ?? null,

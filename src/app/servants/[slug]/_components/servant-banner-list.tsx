@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 
 import {
   formatCalendarDurationLabel,
@@ -29,6 +30,8 @@ export type ServantBannerRow = {
   endsAtPrecision: ScheduleTimePrecision | null;
   formatLabel: string | null;
   detailNote?: string | null;
+  coFeaturedNames?: readonly string[];
+  coFeaturedExtraCount?: number;
   paid: boolean;
   live?: boolean;
   cumulativePulls?: number | null;
@@ -87,6 +90,7 @@ export function ServantBannerList({
   banners: readonly ServantBannerRow[];
   initialTodayUtc?: string;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const [filter, setFilter] = useState<BannerCurrencyFilter>("ALL");
   const [hasMounted, setHasMounted] = useState(false);
   const timeZone = useBrowserTimeZone();
@@ -306,7 +310,18 @@ export function ServantBannerList({
 
                     <p className="schedule-row-submeta">{durationLine}</p>
 
-                    {banner.detailNote ? (
+                    {!banner.paid && banner.coFeaturedNames?.length ? (
+                      <p className="schedule-row-submeta">
+                        Also featured:{" "}
+                        {banner.coFeaturedNames
+                          .map((name) => formatServantName(name))
+                          .join(", ")}
+                        {banner.coFeaturedExtraCount &&
+                        banner.coFeaturedExtraCount > 0
+                          ? ` +${banner.coFeaturedExtraCount} more`
+                          : ""}
+                      </p>
+                    ) : banner.detailNote ? (
                       <p className="schedule-row-submeta">
                         {banner.detailNote}
                       </p>
