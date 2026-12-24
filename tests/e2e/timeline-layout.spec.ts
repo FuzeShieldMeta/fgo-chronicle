@@ -140,10 +140,15 @@ test("mobile portrait initial load shows Starting balances for newcomers and scr
     )
     .toBe(0);
 
-  const today = new Date().toISOString().slice(0, 10);
-  await page.evaluate((effectiveDate) => {
+  await page.evaluate(() => {
+    const now = new Date();
+    const effectiveDate = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
     window.localStorage.setItem(
-      "fgo-chronicle:player-forecast:v2",
+      "fgo-chronicle:forecast-profile:v2",
       JSON.stringify({
         version: 2,
         snapshot: {
@@ -162,7 +167,7 @@ test("mobile portrait initial load shows Starting balances for newcomers and scr
         includeWeeklyMasterMissions: true,
       }),
     );
-  }, today);
+  });
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect

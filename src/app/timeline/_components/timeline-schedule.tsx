@@ -1354,10 +1354,10 @@ function TimelineScheduleContent({
   const didAutoScrollMobileRef = useRef(false);
   useLayoutEffect(() => {
     if (didAutoScrollMobileRef.current) return;
-    didAutoScrollMobileRef.current = true;
     const scroll = scrollRef.current;
     if (!scroll) return;
-    if (!isMobileDetailsViewport) {
+    didAutoScrollMobileRef.current = true;
+    if (!window.matchMedia(mobileAutoScrollMediaQuery).matches) {
       return;
     }
     const localProfile = loadPlayerForecastProfile(window.localStorage);
@@ -1373,7 +1373,7 @@ function TimelineScheduleContent({
     scroll.scrollLeft =
       ledgerRef.current?.offsetLeft ?? timelineLayout.mobileStartColumnWidth;
     updateDayViewport();
-  }, [isMobileDetailsViewport, updateDayViewport]);
+  }, [updateDayViewport]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
