@@ -63,10 +63,103 @@ const familyAliases = servantSearchAliases.families.map(
   ({ name, aliases }) => ({
     name: normaliseSearchText(name),
     aliases: aliases.map(normaliseSearchText),
+    rawAliases: aliases,
   }),
 );
 
+const familyAliasesByExactName = new Map<
+  string,
+  (typeof familyAliases)[number][]
+>();
+for (const family of familyAliases) {
+  const list = familyAliasesByExactName.get(family.name) ?? [];
+  list.push(family);
+  familyAliasesByExactName.set(family.name, list);
+}
+
+const variantAliases = servantSearchAliases.variants.map(
+  ({ name, className, rarity, aliases }) => ({
+    name: normaliseSearchText(name),
+    className: normaliseSearchText(servantClassLabel(className)),
+    rarity,
+    aliases: aliases.map(normaliseSearchText),
+    rawAliases: aliases,
+  }),
+);
+
+const variantAliasesByName = new Map<
+  string,
+  (typeof variantAliases)[number][]
+>();
+for (const variant of variantAliases) {
+  const list = variantAliasesByName.get(variant.name) ?? [];
+  list.push(variant);
+  variantAliasesByName.set(variant.name, list);
+}
+
 type SearchServant = TimelineSearchEntry["servants"][number];
+
+type DisplayAliasServant = {
+  id: number;
+  name: string;
+  className?: string | null;
+  rarity?: number | null;
+};
+
+function matchesVariantAlias(
+  variant: (typeof variantAliases)[number],
+  normalisedClassName: string,
+  rarity: number | null | undefined,
+) {
+  if (variant.className !== normalisedClassName) return false;
+  if (variant.rarity !== undefined && rarity !== variant.rarity) return false;
+  return true;
+}
+
+/**
+ * Curated display aliases for a Servant (e.g. "Also known as" metadata and JSON-LD).
+ * Prioritises per-Servant and variant-specific aliases ahead of exact-name family aliases,
+ * excluding partial-word family replacements such as Altria -> Artoria.
+ */
+export function getServantDisplayAliases(
+  servant: DisplayAliasServant,
+  maxAliases?: number,
+): string[] {
+  const normalisedName = normaliseSearchText(servant.name);
+  const normalisedClassName = servant.className
+    ? normaliseSearchText(servantClassLabel(servant.className))
+    : "";
+  const raw: string[] = [];
+
+  raw.push(...(servantSearchAliases.servants[servant.id] ?? []));
+
+  const matchingVariants = variantAliasesByName.get(normalisedName);
+  if (matchingVariants) {
+    for (const variant of matchingVariants) {
+      if (matchesVariantAlias(variant, normalisedClassName, servant.rarity)) {
+        raw.push(...variant.rawAliases);
+      }
+    }
+  }
+
+  const exactFamilies = familyAliasesByExactName.get(normalisedName);
+  if (exactFamilies) {
+    for (const family of exactFamilies) {
+      raw.push(...family.rawAliases);
+    }
+  }
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const alias of raw) {
+    const key = normaliseSearchText(alias);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(alias);
+    if (maxAliases !== undefined && unique.length >= maxAliases) break;
+  }
+  return unique;
+}
 
 /** One matcher for both result inclusion and matching-name emphasis. */
 export function servantMatchesSearch(servant: SearchServant, query: string) {
@@ -75,6 +168,7 @@ export function servantMatchesSearch(servant: SearchServant, query: string) {
     return false;
   const tokens = normalised.split(/\s+/u);
   const name = normaliseSearchText(servant.name);
+  const className = normaliseSearchText(servantClassLabel(servant.className));
   const candidates = [name];
   // Padding enforces whole name-phrase boundaries without dynamic regexes.
   for (const family of familyAliases) {
@@ -85,12 +179,19 @@ export function servantMatchesSearch(servant: SearchServant, query: string) {
       candidates.push(padded.replace(phrase, ` ${alias} `).trim());
     }
   }
+  const matchingVariants = variantAliasesByName.get(name);
+  if (matchingVariants) {
+    for (const variant of matchingVariants) {
+      if (matchesVariantAlias(variant, className, servant.rarity)) {
+        candidates.push(...variant.aliases);
+      }
+    }
+  }
   candidates.push(
     ...(servantSearchAliases.servants[servant.id] ?? []).map(
       normaliseSearchText,
     ),
   );
-  const className = normaliseSearchText(servantClassLabel(servant.className));
   return candidates.some((candidate) =>
     tokens.every((token) => `${candidate} ${className}`.includes(token)),
   );
