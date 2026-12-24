@@ -8,7 +8,6 @@ import { buildPageMetadata } from "~/app/_lib/site";
 import { siteUrl } from "~/app/_lib/site-url";
 import {
   activeScheduleYears,
-  scheduleRangeOverlapsYear,
   serialiseScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
 import { getCachedYearlySchedule } from "~/server/services/yearly-schedule";
@@ -76,22 +75,6 @@ function buildScheduleRows(
   return { portraits, rows };
 }
 
-function buildYearlyScheduleDescription(
-  year: number,
-  counts: { eventCount: number; bannerCount: number; paidCount: number },
-) {
-  const { eventCount, bannerCount, paidCount } = counts;
-  if (eventCount + bannerCount === 0) {
-    return `FGO NA ${year} events and summoning banners, including New Year, GSSR Lucky Bag, and Destiny Order campaigns, with local-timezone dates.`;
-  }
-  const eventLabel = `${eventCount} ${eventCount === 1 ? "event" : "events"}`;
-  const bannerLabel = `${bannerCount} ${bannerCount === 1 ? "banner" : "banners"}`;
-  if (paidCount > 0) {
-    return `FGO NA ${year} schedule: ${eventLabel} & ${bannerLabel}, including ${paidCount} Paid SQ (GSSR Lucky Bag & Destiny Order) and New Year campaigns. Local-timezone dates.`;
-  }
-  return `FGO NA ${year} schedule: ${eventLabel} & ${bannerLabel}, including New Year campaigns, with official and projected local-timezone dates.`;
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -99,22 +82,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const year = parseScheduleYear((await params).year);
   if (!year) return { title: "Schedule Not Found" };
-  const schedule = await loadYearlySchedule(year);
-  const { rows } = buildScheduleRows(schedule);
-  const yearRows = rows.filter(
-    (row) =>
-      scheduleRangeOverlapsYear(row.start, row.end, year, "UTC") !== null,
-  );
-  const eventCount = yearRows.filter((row) => row.kind === "Event").length;
-  const bannerCount = yearRows.length - eventCount;
-  const paidCount = yearRows.filter((row) => row.kind === "Paid").length;
   return buildPageMetadata({
-    title: `FGO NA ${year} Banner Schedule & Events`,
-    description: buildYearlyScheduleDescription(year, {
-      eventCount,
-      bannerCount,
-      paidCount,
-    }),
+    title: `FGO NA ${year} Banners, Events & New Year`,
+    description: `Complete FGO NA ${year} banner schedule from New Year to December. Official and JP-projected dates for rate-ups, events, GSSR, and Destiny Order.`,
     path: `/schedule/${year}`,
   });
 }

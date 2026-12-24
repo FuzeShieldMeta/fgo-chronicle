@@ -15,6 +15,7 @@ import {
   calendarDayDistance,
   calendarDayKey,
 } from "~/app/timeline/_lib/schedule-layout";
+import { buildFocusHref } from "~/app/timeline/_lib/focus-link";
 import {
   formatPaidBannerBadge,
   type BannerFormat,
@@ -640,17 +641,24 @@ export function ScheduleLedgerClient({
               role="group"
               aria-label="Schedule type"
             >
-              {filterOptions.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className="schedule-chip-btn"
-                  aria-pressed={filter === option}
-                  onClick={() => updateFilter(option)}
-                >
-                  {option} ({counts[option]})
-                </button>
-              ))}
+              {filterOptions
+                .filter(
+                  (option) =>
+                    option !== "Paid SQ" ||
+                    counts["Paid SQ"] > 0 ||
+                    filter === "Paid SQ",
+                )
+                .map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="schedule-chip-btn"
+                    aria-pressed={filter === option}
+                    onClick={() => updateFilter(option)}
+                  >
+                    {option} ({counts[option]})
+                  </button>
+                ))}
             </div>
 
             {filter !== "Events" && filter !== "Paid SQ" && (
@@ -750,7 +758,7 @@ export function ScheduleLedgerClient({
               <Link
                 prefetch={false}
                 className="schedule-handoff-link"
-                href={`/?focus=${encodeURIComponent(searchHandoffTarget.key)}`}
+                href={buildFocusHref(searchHandoffTarget.key)}
               >
                 Open in planner
               </Link>
@@ -961,7 +969,7 @@ export function ScheduleLedgerClient({
                               prefetch={false}
                               className="schedule-row-link"
                               data-action={kind.toLowerCase()}
-                              href={`/?focus=${encodeURIComponent(row.key)}`}
+                              href={buildFocusHref(row.key)}
                               aria-label={action.ariaLabel}
                             >
                               {action.label}

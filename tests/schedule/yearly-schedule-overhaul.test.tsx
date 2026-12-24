@@ -111,82 +111,20 @@ const sampleRows: ScheduleRow[] = [
 ];
 
 describe("generateMetadata", () => {
-  it("includes live counts and Paid SQ seasonal keywords when Paid SQ exists", async () => {
+  it("returns targeted SERP title and description for active years without querying DB", async () => {
+    getCachedYearlySchedule.mockClear();
     const year = new Date().getUTCFullYear() + 1;
-    getCachedYearlySchedule.mockResolvedValue([
-      {
-        kind: "EVENT",
-        key: "event:1",
-        name: "New Year Campaign",
-        startsAt: new Date(Date.UTC(year, 0, 1)),
-        endsAt: new Date(Date.UTC(year, 0, 10)),
-        startsAtPrecision: "DATE_ONLY",
-        endsAtPrecision: "DATE_ONLY",
-        status: "OFFICIAL",
-        hasLottery: false,
-      },
-      {
-        kind: "BANNER",
-        key: "banner:1",
-        name: "Lucky Bag",
-        format: "LUCKY_BAG",
-        startsAt: new Date(Date.UTC(year, 0, 1)),
-        endsAt: new Date(Date.UTC(year, 0, 10)),
-        startsAtPrecision: "DATE_ONLY",
-        endsAtPrecision: "DATE_ONLY",
-        status: "PROJECTED",
-        featuredFiveStarCount: 40,
-        featuredFiveStars: [],
-      },
-      {
-        kind: "BANNER",
-        key: "banner:2",
-        name: "Richard I Pickup",
-        format: "STANDARD",
-        startsAt: new Date(Date.UTC(year, 0, 1)),
-        endsAt: new Date(Date.UTC(year, 0, 15)),
-        startsAtPrecision: "DATE_ONLY",
-        endsAtPrecision: "DATE_ONLY",
-        status: "PROJECTED",
-        featuredFiveStarCount: 1,
-        featuredFiveStars: [],
-      },
-    ]);
     const meta = await generateMetadata({
       params: Promise.resolve({ year: String(year) }),
     });
+    expect(meta.title).toBe(`FGO NA ${year} Banners, Events & New Year`);
     const desc = String(meta.description ?? "");
-    expect(desc).toContain("1 event");
-    expect(desc).toContain("2 banners");
-    expect(desc).toContain("1 Paid SQ");
-    expect(desc).toContain("GSSR Lucky Bag");
-    expect(desc).toContain("Destiny Order");
+    expect(desc).toContain(`FGO NA ${year} banner schedule`);
     expect(desc).toContain("New Year");
-    expect(desc.length).toBeLessThanOrEqual(160);
-  });
-
-  it("omits Paid SQ count cleanly when paidCount is 0", async () => {
-    const year = new Date().getUTCFullYear() + 2;
-    getCachedYearlySchedule.mockResolvedValue([
-      {
-        kind: "EVENT",
-        key: "event:1",
-        name: "Spring Event",
-        startsAt: new Date(Date.UTC(year, 3, 1)),
-        endsAt: new Date(Date.UTC(year, 3, 10)),
-        startsAtPrecision: "DATE_ONLY",
-        endsAtPrecision: "DATE_ONLY",
-        status: "PROJECTED",
-        hasLottery: false,
-      },
-    ]);
-    const meta = await generateMetadata({
-      params: Promise.resolve({ year: String(year) }),
-    });
-    const desc = String(meta.description ?? "");
-    expect(desc).not.toContain("0 Paid SQ");
-    expect(desc).toContain("1 event");
-    expect(desc).toContain("0 banners");
+    expect(desc).toContain("GSSR");
+    expect(desc).toContain("Destiny Order");
+    expect(desc.length).toBeLessThanOrEqual(155);
+    expect(getCachedYearlySchedule).not.toHaveBeenCalled();
   });
 
   it("returns Schedule Not Found for out-of-range years without querying DB", async () => {
@@ -242,24 +180,24 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
     // Timezone label appears once, right-aligned on the first section header only
     expect(container.querySelectorAll(".schedule-month-tz")).toHaveLength(1);
 
-    // Intent-driven action labels (Open / View pool / Plan) pointing to /?focus=<key>
+    // Intent-driven action labels (Open / View pool / Plan) pointing to /#focus=<key>
     expect(
       screen
         .getByRole("link", { name: "Open New Year Campaign 2027 in planner" })
         .getAttribute("href"),
-    ).toBe("/?focus=event%3Any-2027");
+    ).toBe("/#focus=event%3Any-2027");
     expect(
       screen
         .getByRole("link", {
           name: "View pool for Lucky Bag Summoning Campaign 2027",
         })
         .getAttribute("href"),
-    ).toBe("/?focus=banner%3Agssr-2027");
+    ).toBe("/#focus=banner%3Agssr-2027");
     expect(
       screen
         .getByRole("link", { name: "Plan New Year Pickup: Richard I" })
         .getAttribute("href"),
-    ).toBe("/?focus=banner%3Arichard-2027");
+    ).toBe("/#focus=banner%3Arichard-2027");
 
     // Single Paid SQ link (no duplicate View pool in planner link) + format & cost badges
     const gssrRow = within(
@@ -415,7 +353,7 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
       within(handoff)
         .getByRole("link", { name: "Open in planner" })
         .getAttribute("href"),
-    ).toBe("/?focus=banner%3Amorgan-2027");
+    ).toBe("/#focus=banner%3Amorgan-2027");
 
     // Sticky month nav disables empty months under active search
     const monthNav = screen.getByRole("navigation", { name: "Jump to month" });
