@@ -392,4 +392,108 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
 
     expect(screen.queryByRole("region", { name: "2028 key dates" })).toBeNull();
   });
+
+  it("matches servant aliases on /schedule/[year], highlights matched tiles first, and never applies aliases to event titles", () => {
+    const aliasPortraits: SchedulePortraits = {
+      229: ["Qin Shi Huang", null, "ruler", 5],
+      316: ["Oberon", null, "pretender", 5],
+      386: ["Altria Caster", null, "berserker", 5],
+      284: ["Altria Caster", null, "caster", 5],
+      419: ["Mysterious Executor C.I.E.L", null, "moonCancer", 5],
+      450: ["Jade Rabbit", null, "moonCancer", 5],
+    };
+    const aliasRows: ScheduleRow[] = [
+      {
+        key: "event:altria-festival",
+        name: "Altria Celebration Event",
+        start: "2027-02-01",
+        end: "2027-02-10",
+        kind: "Event",
+        official: false,
+        status: "PROJECTED",
+        ids: [],
+      },
+      {
+        key: "banner:oberon-qsh",
+        name: "Spring Duo Pickup",
+        start: "2027-03-01",
+        end: "2027-03-10",
+        kind: "Banner",
+        official: false,
+        status: "PROJECTED",
+        ids: [229, 316],
+      },
+      {
+        key: "banner:bakatoria",
+        name: "Summer Berserker Pickup",
+        start: "2027-07-10",
+        end: "2027-07-24",
+        kind: "Banner",
+        official: false,
+        status: "PROJECTED",
+        ids: [386],
+      },
+      {
+        key: "banner:castoria",
+        name: "Avalon Caster Pickup",
+        start: "2027-04-01",
+        end: "2027-04-10",
+        kind: "Banner",
+        official: false,
+        status: "PROJECTED",
+        ids: [284],
+      },
+      {
+        key: "banner:ciel-summer",
+        name: "Summer 2027 Moon Pickup",
+        start: "2027-08-15",
+        end: "2027-08-29",
+        kind: "Banner",
+        official: false,
+        status: "PROJECTED",
+        ids: [419, 450],
+      },
+    ];
+
+    render(
+      <ScheduleLedgerClient
+        year={2027}
+        years={[2026, 2027, 2028]}
+        rows={aliasRows}
+        portraits={aliasPortraits}
+        initialTodayUtc="2027-01-01"
+      />,
+    );
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Filter by servant, event, or banner",
+    });
+
+    // Mothman matches Oberon, surfaces Oberon tile first and highlights it, without matching QSH
+    fireEvent.change(searchInput, { target: { value: "mothman" } });
+    expect(screen.getByText("Spring Duo Pickup")).toBeTruthy();
+    expect(screen.queryByText("Summer Berserker Pickup")).toBeNull();
+    const duoRow = screen.getByText("Spring Duo Pickup").closest("li")!;
+    const tiles = duoRow.querySelectorAll(".schedule-servant-tile");
+    expect(tiles[0]?.textContent).toContain("Oberon");
+    expect(tiles[0]?.getAttribute("data-matched")).toBe("true");
+    expect(tiles[1]?.textContent).toContain("Qin Shi Huang");
+    expect(tiles[1]?.getAttribute("data-matched")).toBeNull();
+
+    // Variant alias bakatoria matches only Berserker Altria Caster, not Caster
+    fireEvent.change(searchInput, { target: { value: "bakatoria" } });
+    expect(screen.getByText("Summer Berserker Pickup")).toBeTruthy();
+    expect(screen.queryByText("Avalon Caster Pickup")).toBeNull();
+
+    // Punctuation-heavy alias ciel and Jade Rabbit alias summer shiki both match
+    fireEvent.change(searchInput, { target: { value: "ciel" } });
+    expect(screen.getByText("Summer 2027 Moon Pickup")).toBeTruthy();
+    fireEvent.change(searchInput, { target: { value: "summer shiki" } });
+    expect(screen.getByText("Summer 2027 Moon Pickup")).toBeTruthy();
+
+    // Event title containing "Altria" does NOT match Servant alias "artoria"
+    fireEvent.change(searchInput, { target: { value: "artoria" } });
+    expect(screen.queryByText("Altria Celebration Event")).toBeNull();
+    expect(screen.getByText("Avalon Caster Pickup")).toBeTruthy();
+  });
 });

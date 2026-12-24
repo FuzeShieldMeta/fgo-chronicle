@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
@@ -22,7 +23,11 @@ import {
 } from "~/shared/banner-format";
 import { normaliseServantClassName } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
-import { normaliseSearchText } from "~/shared/timeline-search";
+import {
+  normaliseSearchText,
+  servantMatchesSearch,
+  timelineSearchLimits,
+} from "~/shared/timeline-search";
 
 export type ScheduleRow = {
   key: string;
@@ -160,6 +165,27 @@ function rowActionCopy(kind: ScheduleRow["kind"], name: string) {
   return { label: "Open", ariaLabel: `Open ${name} in planner` };
 }
 
+function matchesScheduleServant(
+  id: number,
+  portrait: SchedulePortraits[number] | undefined,
+  rawQuery: string,
+  normalisedQuery: string,
+) {
+  if (!portrait || !normalisedQuery) return false;
+  if (normalisedQuery.length < timelineSearchLimits.minimumQueryCharacters) {
+    return normaliseSearchText(portrait[0]).includes(normalisedQuery);
+  }
+  return servantMatchesSearch(
+    {
+      id,
+      name: portrait[0],
+      className: portrait[2] ?? "",
+      rarity: portrait[3] ?? null,
+    },
+    rawQuery,
+  );
+}
+
 type KeyDateItem = {
   id: string;
   prefix: string;
@@ -185,6 +211,7 @@ export function ScheduleLedgerClient({
   const [query, setQuery] = useState("");
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   const [hasMounted, setHasMounted] = useState(false);
+  const { formatServantName } = useCommunitySpellings();
   const timeZone = useBrowserTimeZone();
   const [today, setToday] = useState(initialTodayUtc);
   const monthNavRef = useRef<HTMLElement | null>(null);
@@ -244,31 +271,35 @@ export function ScheduleLedgerClient({
 
   const searchableEntries = useMemo(
     () =>
-      entries.map((entry) => {
-        const servantNames = entry.row.ids
-          .map((id) => portraits[id]?.[0] ?? "")
-          .join(" ");
-        return {
-          entry,
-          haystack: normaliseSearchText(`${entry.row.name} ${servantNames}`),
-        };
-      }),
-    [entries, portraits],
+      entries.map((entry) => ({
+        entry,
+        titleHaystack: normaliseSearchText(entry.row.name),
+      })),
+    [entries],
   );
 
+  const trimmedQuery = query.trim();
   const normalisedQuery = useMemo(
-    () => normaliseSearchText(query.trim()),
-    [query],
+    () => normaliseSearchText(trimmedQuery),
+    [trimmedQuery],
   );
 
   const visible = useMemo(() => {
     return searchableEntries
-      .filter(({ entry, haystack }) => {
+      .filter(({ entry, titleHaystack }) => {
         if (filter === "Events" && entry.row.kind !== "Event") return false;
         if (filter === "Banners" && entry.row.kind === "Event") return false;
         if (filter === "Paid SQ" && entry.row.kind !== "Paid") return false;
         if (normalisedQuery) {
-          return haystack.includes(normalisedQuery);
+          if (titleHaystack.includes(normalisedQuery)) return true;
+          return entry.row.ids.some((id) =>
+            matchesScheduleServant(
+              id,
+              portraits[id],
+              trimmedQuery,
+              normalisedQuery,
+            ),
+          );
         }
         if (
           rarityFilter === "5" &&
@@ -284,7 +315,14 @@ export function ScheduleLedgerClient({
         return true;
       })
       .map(({ entry }) => entry);
-  }, [searchableEntries, filter, normalisedQuery, rarityFilter, portraits]);
+  }, [
+    searchableEntries,
+    filter,
+    normalisedQuery,
+    trimmedQuery,
+    rarityFilter,
+    portraits,
+  ]);
 
   const groups = useMemo(() => {
     const map = new Map<string, LocalScheduleEntry[]>();
@@ -337,11 +375,16 @@ export function ScheduleLedgerClient({
       );
       const featuredName =
         featuredId !== undefined ? portraits[featuredId]?.[0] : undefined;
+      const featuredDisplayName = featuredName
+        ? formatServantName(featuredName)
+        : undefined;
       const startLabel = formatShortCalendarDay(newYearEntry.start);
       items.push({
         id: "new-year",
         prefix: "New Year",
-        value: featuredName ? `${startLabel} (${featuredName})` : startLabel,
+        value: featuredDisplayName
+          ? `${startLabel} (${featuredDisplayName})`
+          : startLabel,
         onActivate: () => {
           if (query) setQuery("");
           if (
@@ -426,6 +469,7 @@ export function ScheduleLedgerClient({
   }, [
     entries,
     filter,
+    formatServantName,
     groups,
     jumpToMonth,
     portraits,
@@ -865,22 +909,37 @@ export function ScheduleLedgerClient({
                       end,
                     );
 
+                    const matchedIdSet = normalisedQuery
+                      ? new Set(
+                          ids.filter((id) =>
+                            matchesScheduleServant(
+                              id,
+                              portraits[id],
+                              trimmedQuery,
+                              normalisedQuery,
+                            ),
+                          ),
+                        )
+                      : null;
+
                     const visibleIds = ids.filter((id) => {
                       const portrait = portraits[id];
                       if (!portrait) return false;
                       if (matchesRarityFilter(portrait[3], rarityFilter)) {
                         return true;
                       }
-                      if (
-                        normalisedQuery &&
-                        normaliseSearchText(portrait[0]).includes(
-                          normalisedQuery,
-                        )
-                      ) {
+                      if (matchedIdSet?.has(id)) {
                         return true;
                       }
                       return false;
                     });
+                    if (matchedIdSet && matchedIdSet.size > 0) {
+                      visibleIds.sort(
+                        (a, b) =>
+                          Number(matchedIdSet.has(b)) -
+                          Number(matchedIdSet.has(a)),
+                      );
+                    }
                     const visibleFiveStarCount = visibleIds.filter(
                       (id) => (portraits[id]?.[3] ?? 5) === 5,
                     ).length;
@@ -986,25 +1045,31 @@ export function ScheduleLedgerClient({
                               {visibleIds.map((id) => {
                                 const [label, url, rawClass, rawRarity] =
                                   portraits[id]!;
+                                const displayLabel = formatServantName(label);
                                 const classLabel =
                                   normaliseServantClassName(rawClass);
                                 const rarity = rawRarity ?? 5;
+                                const isMatched =
+                                  matchedIdSet?.has(id) ?? false;
                                 return (
                                   <Link
                                     key={id}
                                     prefetch={false}
                                     className="schedule-servant-tile"
+                                    data-matched={
+                                      isMatched ? "true" : undefined
+                                    }
                                     href={servantPath(id, label)}
                                   >
                                     <ServantThumbnail
                                       url={url}
-                                      name={label}
+                                      name={displayLabel}
                                       size={thumbnailSize}
                                       responsive
                                     />
                                     <span className="schedule-servant-info">
                                       <span className="schedule-servant-name">
-                                        {label}
+                                        {displayLabel}
                                       </span>
                                       <span className="schedule-servant-meta">
                                         <span

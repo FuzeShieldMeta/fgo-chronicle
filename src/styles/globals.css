@@ -14603,6 +14603,11 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   background: var(--md-state-hover);
 }
 
+.schedule-servant-tile[data-matched="true"] {
+  background: var(--md-primary-container);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
 .schedule-servant-tile:hover .schedule-servant-name {
   text-decoration: underline;
   text-underline-offset: 2px;
