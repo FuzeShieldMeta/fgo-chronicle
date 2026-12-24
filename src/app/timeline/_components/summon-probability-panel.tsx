@@ -272,22 +272,18 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                           (currentPlan.summonResults + startingGuaranteedCount),
                       );
                       return (
-                        <span className="sheet-kpi-value">
-                          <span
-                            className="sheet-pill"
-                            data-tone={remaining === 0 ? "positive" : undefined}
-                          >
-                            {remaining === 0
-                              ? "Pity reached"
-                              : `${remaining.toLocaleString("en-NZ")} short`}
-                          </span>
+                        <span
+                          className="sheet-kpi-value"
+                          data-tone={remaining === 0 ? "positive" : undefined}
+                        >
+                          {remaining === 0
+                            ? "Pity reached"
+                            : `${remaining.toLocaleString("en-NZ")} short`}
                         </span>
                       );
                     })()
                   ) : (
-                    <span className="sheet-kpi-value">
-                      <span className="sheet-pill">No pity</span>
-                    </span>
+                    <span className="sheet-kpi-value">No pity</span>
                   )}
                 </div>
               </div>
@@ -344,6 +340,11 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             ref={matrixDialog}
             className="summon-matrix-dialog"
             aria-labelledby="summon-matrix-heading"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                matrixDialog.current?.close();
+              }
+            }}
             onKeyDown={(event) => event.stopPropagation()}
           >
             <div className="summon-matrix-header">
@@ -407,7 +408,10 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                       <td>
                         <button
                           type="button"
-                          onClick={() => onUsePlan({ multis, singles })}
+                          onClick={() => {
+                            onUsePlan({ multis, singles });
+                            matrixDialog.current?.close();
+                          }}
                         >
                           Use
                         </button>
@@ -418,10 +422,6 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
               </table>
             </div>
           </dialog>
-          <p className="summon-helper-text">
-            NP6 means the sixth obtained copy. Noble Phantasm level remains
-            capped at NP5.
-          </p>
         </>
       ) : (
         <div className="summon-inverse-form">
@@ -485,12 +485,13 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
                   {inverse.summonResults === 1 ? "summon" : "summons"}
                 </strong>
                 <span>
-                  {inverse.paidSummons} paid ·{" "}
-                  {inverse.paidSummons * quartzPerSingle} SQ ·{" "}
-                  {formatSummonProbability(inverse.probability)} chance
+                  {(inverse.paidSummons * quartzPerSingle).toLocaleString(
+                    "en-NZ",
+                  )}{" "}
+                  SQ · {formatSummonProbability(inverse.probability)} chance
                 </span>
                 <small>
-                  One fewer paid summon gives{" "}
+                  One fewer roll gives{" "}
                   {formatSummonProbability(inverse.previousProbability)}.
                 </small>
                 <button
@@ -508,11 +509,15 @@ export const SummonProbabilityPanel = memo(function SummonProbabilityPanel({
             )
           ) : (
             <p className="timeline-form-error" role="alert">
-              No result was found within 1,800 paid summons.
+              Needs more than 5,400 SQ (1,980 pulls).
             </p>
           )}
         </div>
       )}
+      <p className="summon-helper-text">
+        NP6 means the sixth obtained copy. Noble Phantasm level remains capped
+        at NP5.
+      </p>
     </section>
   );
 });

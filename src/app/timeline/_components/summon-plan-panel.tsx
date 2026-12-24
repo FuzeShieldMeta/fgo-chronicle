@@ -514,7 +514,7 @@ export function SummonPlanPanel({
     event.preventDefault();
     if (availabilityError || loadingDetails) return;
     if (!banner || !target) {
-      setError("Select a summoning campaign and target Servant.");
+      setError("Select a banner and target Servant.");
       return;
     }
 
@@ -649,7 +649,7 @@ export function SummonPlanPanel({
                     className="summon-odds-link-btn"
                     onClick={onShowOdds}
                   >
-                    Probability <span aria-hidden="true">→</span>
+                    Probability
                   </button>
                 ) : null}
               </div>

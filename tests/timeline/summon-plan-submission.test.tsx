@@ -175,7 +175,7 @@ describe("mounted summon planning workflow", () => {
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe(
-      "Select a summoning campaign and target Servant.",
+      "Select a banner and target Servant.",
     );
   });
 

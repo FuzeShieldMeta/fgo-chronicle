@@ -1103,8 +1103,8 @@ export function TimelineDayDetails({
                 ) : null}
               </label>
             ) : (
-              <p className="timeline-details-message">
-                No summoning campaign is active on this date.
+              <p className="timeline-details-note">
+                No banner is active on this date.
               </p>
             )
           ) : null}
@@ -1152,11 +1152,11 @@ export function TimelineDayDetails({
           ) : null}
           {waitingForBanner ? (
             <p
-              className="timeline-details-message"
+              className="timeline-details-note"
               data-state="loading"
               role="status"
             >
-              Loading featured servants…
+              Loading featured Servants…
             </p>
           ) : null}
           {selectedBannerId && details.isError ? (
@@ -1171,20 +1171,20 @@ export function TimelineDayDetails({
                   : "Featured servants could not load. You can enter a target manually."}
               </p>
               <button type="button" onClick={() => details.refetch()}>
-                Retry campaign details
+                Retry banner details
               </button>
             </div>
           ) : data && details.isFetching ? (
             <p
-              className="timeline-details-message"
+              className="timeline-details-note"
               data-state="refreshing"
               role="status"
             >
-              Updating campaign details…
+              Updating banner details…
             </p>
           ) : null}
           {data && featured.length === 0 ? (
-            <p>No featured servants are listed for this campaign.</p>
+            <p>No featured Servants listed.</p>
           ) : null}
 
           {showServantSelector ? (
@@ -1243,7 +1243,7 @@ export function TimelineDayDetails({
                     setSelectedServantId(manualTargetValue);
                     setRateChanged(true);
                   }}
-                  placeholder="Enter a target name"
+                  placeholder="e.g. Artoria Caster"
                 />
               </label>
             ) : null
@@ -1439,9 +1439,9 @@ export function TimelineDayDetails({
                         }).totalResults,
                       0,
                     );
-                    return `Sessions on this day (${sortedSessions.length} · ${dayTotalPulls.toLocaleString("en-NZ")} ${dayTotalPulls === 1 ? "pull" : "pulls"} total)`;
+                    return `Plans on this day (${sortedSessions.length} · ${dayTotalPulls.toLocaleString("en-NZ")} ${dayTotalPulls === 1 ? "pull" : "pulls"} total)`;
                   })()
-                : `Sessions on this day (${sortedSessions.length})`}
+                : `Plans on this day (${sortedSessions.length})`}
             </h3>
             <button
               type="button"
@@ -1710,143 +1710,140 @@ export function TimelineDayDetails({
         {srAnnouncement}
       </span>
 
-      <div className="summon-sticky-footer">
-        {pendingGuard ? (
-          <div className="summon-unsaved-guard" role="alert">
-            <span>Discard unsaved changes to {pendingGuard.label}?</span>
-            <div className="summon-unsaved-guard-actions">
-              <button
-                type="button"
-                className="summon-danger-button"
-                onClick={() => {
-                  const run = pendingGuard.run;
-                  setPendingGuard(null);
-                  run();
-                }}
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                className="summon-secondary-btn"
-                onClick={() => setPendingGuard(null)}
-              >
-                Keep editing
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {statusToast ? (
-          <div
-            className="summon-status-banner"
-            data-tone={statusToast.tone}
-            role={statusToast.tone === "error" ? "alert" : "status"}
-            aria-live={statusToast.tone === "error" ? undefined : "polite"}
-          >
-            <span>{statusToast.message}</span>
-            <div className="summon-status-banner-actions">
-              {statusToast.viewDay && onOpenDay ? (
+      {tab === "PLAN" || pendingGuard || statusToast ? (
+        <div className="summon-sticky-footer">
+          {pendingGuard ? (
+            <div className="summon-unsaved-guard" role="alert">
+              <span>Discard unsaved changes to {pendingGuard.label}?</span>
+              <div className="summon-unsaved-guard-actions">
                 <button
                   type="button"
-                  className="summon-status-action"
+                  className="summon-danger-button"
                   onClick={() => {
-                    const target = statusToast.viewDay!;
-                    setStatusToast(null);
-                    onOpenDay(target.day, target.sessionId);
+                    const run = pendingGuard.run;
+                    setPendingGuard(null);
+                    run();
                   }}
-                >
-                  {statusToast.viewDay.label}
-                </button>
-              ) : null}
-              {statusToast.undo ? (
-                <button
-                  type="button"
-                  className="summon-status-action"
-                  onClick={() => {
-                    const undo = statusToast.undo!;
-                    setStatusToast(null);
-                    undo();
-                  }}
-                >
-                  Undo
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {tab === "PLAN" ? (
-          <>
-            {editingSession && isDirty ? (
-              <div className="summon-footer-dirty-bar">
-                <span className="summon-footer-unsaved-cue">
-                  <span aria-hidden="true">●</span> Unsaved
-                  {dirtyDeltaLabel ? ` · ${dirtyDeltaLabel}` : ""}
-                </span>
-                <button
-                  type="button"
-                  className="summon-footer-discard-btn"
-                  onClick={() => resetDraftTo(editingSession)}
                 >
                   Discard
                 </button>
+                <button
+                  type="button"
+                  className="summon-secondary-btn"
+                  onClick={() => setPendingGuard(null)}
+                >
+                  Keep editing
+                </button>
               </div>
-            ) : summaryOutOfView && draftCost && footerRemaining ? (
-              <div
-                className="summon-footer-readout"
-                data-over-budget={footerOverBudget ? "true" : undefined}
-              >
-                <span className="summon-footer-pulls">
-                  <strong
-                    key={draftCost.totalResults}
-                    className="summon-value-tick"
-                  >
-                    {draftCost.totalResults.toLocaleString("en-NZ")}{" "}
-                    {draftCost.totalResults === 1 ? "pull" : "pulls"}
-                  </strong>
-                  {footerOddsLabel ? ` · ${footerOddsLabel}` : ""}
-                </span>
-                <span className="summon-footer-balances">
-                  {footerOverBudget ? (
-                    <span className="summon-footer-over-badge">
-                      Over budget
-                    </span>
-                  ) : null}
-                  <span>
-                    SQ {footerRemaining.quartz.toLocaleString("en-NZ")} ·
-                    Tickets {footerRemaining.tickets.toLocaleString("en-NZ")}
-                    {spending.fragmentsConverted > 0
-                      ? ` · Fragments ${footerRemaining.fragments.toLocaleString("en-NZ")}`
-                      : ""}
-                  </span>
-                </span>
-              </div>
-            ) : null}
-
-            <div className="timeline-form-actions summon-footer-actions">
-              <button
-                type="submit"
-                form={planFormId}
-                className={
-                  isCleanSaved || justSaved
-                    ? "summon-save-confirmed-btn"
-                    : "timeline-primary-button summon-save-primary-btn"
-                }
-                disabled={!canSaveDraft}
-              >
-                {justSaved
-                  ? "✓ Saved"
-                  : editingSession
-                    ? isDirty
-                      ? "Save changes"
-                      : "✓ Saved"
-                    : "Save plan"}
-              </button>
             </div>
-          </>
-        ) : null}
-      </div>
+          ) : null}
+
+          {statusToast ? (
+            <div
+              className="summon-status-banner"
+              data-tone={statusToast.tone}
+              role={statusToast.tone === "error" ? "alert" : "status"}
+              aria-live={statusToast.tone === "error" ? undefined : "polite"}
+            >
+              <span>{statusToast.message}</span>
+              <div className="summon-status-banner-actions">
+                {statusToast.viewDay && onOpenDay ? (
+                  <button
+                    type="button"
+                    className="summon-status-action"
+                    onClick={() => {
+                      const target = statusToast.viewDay!;
+                      setStatusToast(null);
+                      onOpenDay(target.day, target.sessionId);
+                    }}
+                  >
+                    {statusToast.viewDay.label}
+                  </button>
+                ) : null}
+                {statusToast.undo ? (
+                  <button
+                    type="button"
+                    className="summon-status-action"
+                    onClick={() => {
+                      const undo = statusToast.undo!;
+                      setStatusToast(null);
+                      undo();
+                    }}
+                  >
+                    Undo
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {tab === "PLAN" ? (
+            <>
+              {editingSession && isDirty ? (
+                <div className="summon-footer-dirty-bar">
+                  <span className="summon-footer-unsaved-cue">
+                    <span aria-hidden="true">●</span> Unsaved
+                    {dirtyDeltaLabel ? ` · ${dirtyDeltaLabel}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="summon-footer-discard-btn"
+                    onClick={() => resetDraftTo(editingSession)}
+                  >
+                    Discard
+                  </button>
+                </div>
+              ) : summaryOutOfView && draftCost && footerRemaining ? (
+                <div
+                  className="summon-footer-readout"
+                  data-over-budget={footerOverBudget ? "true" : undefined}
+                >
+                  <span className="summon-footer-pulls">
+                    <strong
+                      key={draftCost.totalResults}
+                      className="summon-value-tick"
+                    >
+                      {draftCost.totalResults.toLocaleString("en-NZ")}{" "}
+                      {draftCost.totalResults === 1 ? "pull" : "pulls"}
+                    </strong>
+                    {footerOddsLabel ? ` · ${footerOddsLabel}` : ""}
+                  </span>
+                  <span className="summon-footer-balances">
+                    <span>
+                      SQ {footerRemaining.quartz.toLocaleString("en-NZ")} ·
+                      Tickets {footerRemaining.tickets.toLocaleString("en-NZ")}
+                      {spending.fragmentsConverted > 0
+                        ? ` · Fragments ${footerRemaining.fragments.toLocaleString("en-NZ")}`
+                        : ""}
+                    </span>
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="timeline-form-actions summon-footer-actions">
+                <button
+                  type="submit"
+                  form={planFormId}
+                  className={
+                    isCleanSaved || justSaved
+                      ? "summon-save-confirmed-btn"
+                      : "timeline-primary-button summon-save-primary-btn"
+                  }
+                  disabled={!canSaveDraft}
+                >
+                  {justSaved
+                    ? "✓ Saved"
+                    : editingSession
+                      ? isDirty
+                        ? "Save changes"
+                        : "✓ Saved"
+                      : "Save plan"}
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </TimelinePanel>
   );
 }

@@ -115,9 +115,7 @@ it("keeps planning and sign-in available when the event schedule is empty", () =
 
   expect(html).not.toContain('id="timeline-account-button"');
   expect(html).not.toContain("Sign in with Google");
-  expect(html).toContain("Plan summons");
+  expect(html).toContain("Set starting balances");
   expect(html).toContain('id="timeline-day-2026-09-10"');
-  expect(html).toContain(
-    "No events or summoning campaigns are available for this period.",
-  );
+  expect(html).toContain("No events or banners are available for this period.");
 });

@@ -386,7 +386,7 @@ it("shows stepper cost hints without repeating balances, flags over-budget prese
     />,
   );
 
-  expect(html).toContain("Probability ");
+  expect(html).toContain(">Probability</button>");
   expect(html).not.toContain(">Odds ");
   expect(html).toContain(">30 SQ</span>");
   expect(html).toContain(">3 SQ</span>");

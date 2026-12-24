@@ -81,9 +81,9 @@ it("offers retry and manual entry after a banner request fails", () => {
   queryState.missing = true;
   queryState.isError = true;
   const html = dayView();
-  expect(html).toContain("Retry campaign details");
+  expect(html).toContain("Retry banner details");
   expect(html).toContain("Featured servants could not load");
-  expect(html).toContain('placeholder="Enter a target name"');
+  expect(html).toContain('placeholder="e.g. Artoria Caster"');
   expect(html).toContain("Save plan");
 });
 it("shows loading rather than an empty roster or manual fallback during the first request", () => {
@@ -92,13 +92,13 @@ it("shows loading rather than an empty roster or manual fallback during the firs
   queryState.isFetching = true;
   const html = dayView();
   expect(html).toContain('data-state="loading" role="status"');
-  expect(html).toContain("Loading featured servants…");
-  expect(html).not.toContain("No featured servants are listed");
-  expect(html).not.toContain('placeholder="Enter a target name"');
+  expect(html).toContain("Loading featured Servants…");
+  expect(html).not.toContain("No featured Servants listed");
+  expect(html).not.toContain('placeholder="e.g. Artoria Caster"');
 });
 it("preserves valid servant data while refreshing or showing a refresh error", () => {
   queryState.isFetching = true;
-  expect(dayView()).toContain("Updating campaign details…");
+  expect(dayView()).toContain("Updating banner details…");
   expect(dayView()).toContain("Target Servant");
   queryState.isError = true;
   queryState.isFetching = false;
@@ -108,16 +108,16 @@ it("preserves valid servant data while refreshing or showing a refresh error", (
 it("does not display a stale campaign's servant or automatic rarity rate", () => {
   queryState.id = "other-banner";
   const html = dayView();
-  expect(html).toContain("Loading featured servants…");
-  expect(html).not.toContain("Solo SSR · 0.8%");
-  expect(html).not.toContain('placeholder="Enter a target name"');
+  expect(html).toContain("Loading featured Servants…");
+  expect(html).not.toContain("SSR · 0.8%");
+  expect(html).not.toContain('placeholder="e.g. Artoria Caster"');
 });
 it("distinguishes an empty roster from a failed request", () => {
   queryState.empty = true;
-  expect(dayView()).toContain("No featured servants are listed");
-  expect(dayView()).not.toContain("Retry campaign details");
+  expect(dayView()).toContain("No featured Servants listed");
+  expect(dayView()).not.toContain("Retry banner details");
   expect(dayView()).toContain("No summons planned for this date");
-  expect(dayView([])).not.toContain("Retry campaign details");
+  expect(dayView([])).not.toContain("Retry banner details");
 });
 
 it("shows shared summon settings and accessible Plan and Probability tabs", () => {

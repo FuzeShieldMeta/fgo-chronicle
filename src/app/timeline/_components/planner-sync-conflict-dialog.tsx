@@ -7,6 +7,7 @@ import type {
   PlannerCloudSnapshot,
   PlannerStatePayload,
 } from "~/app/timeline/_lib/planner-state";
+import { formatCalendarDay } from "~/app/timeline/_lib/schedule-date";
 
 function payloadSummary(payload: PlannerStatePayload) {
   const balances = payload.profile?.snapshot.balances ?? null;
@@ -42,7 +43,7 @@ function CopySummary({
       {updatedAt ? (
         <p>
           Updated{" "}
-          {new Intl.DateTimeFormat(undefined, {
+          {new Intl.DateTimeFormat("en-US", {
             dateStyle: "medium",
             timeStyle: "short",
           }).format(updatedAt)}
@@ -51,7 +52,7 @@ function CopySummary({
       <ul>
         <li>
           {summary.balances
-            ? `${summary.balances.SAINT_QUARTZ.toLocaleString("en-NZ")} SQ · ${summary.balances.SUMMON_TICKET.toLocaleString("en-NZ")} tickets · ${summary.balances.SAINT_QUARTZ_FRAGMENT.toLocaleString("en-NZ")} fragments${summary.effectiveDate ? ` (as of ${summary.effectiveDate})` : ""}`
+            ? `${summary.balances.SAINT_QUARTZ.toLocaleString("en-NZ")} SQ · ${summary.balances.SUMMON_TICKET.toLocaleString("en-NZ")} tickets · ${summary.balances.SAINT_QUARTZ_FRAGMENT.toLocaleString("en-NZ")} fragments${summary.effectiveDate ? ` (as of ${formatCalendarDay(summary.effectiveDate)})` : ""}`
             : "No balances"}
         </li>
         <li>{summary.rewardChoices} reward overrides</li>
@@ -134,7 +135,12 @@ export function PlannerSyncConflictDialog({
   }
 
   return createPortal(
-    <div className="planner-conflict-backdrop">
+    <div
+      className="planner-conflict-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
         ref={dialogRef}
         className="planner-conflict-dialog"
