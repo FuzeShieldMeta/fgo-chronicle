@@ -323,7 +323,7 @@ export async function exportDestinyOrderPng(
       // Column 3: Servant Name (15px bold, up to 2 lines)
       const nameX = portraitX + portraitSize + 14;
       const nameMaxW = cellX + colW - nameX - 4;
-      const nameText = slot.servantName ?? "Unselected";
+      const nameText = slot.servantName ?? "TBD";
 
       ctx.save();
       ctx.textAlign = "left";

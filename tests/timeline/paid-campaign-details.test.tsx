@@ -194,7 +194,9 @@ describe("PaidCampaignDetails", () => {
     );
     fireEvent.click(screen.getByRole("tab", { name: "Evaluate" }));
     fireEvent.click(screen.getByRole("button", { name: /Beta One: unrated/ }));
-    expect(screen.getByText(/Want 50\.0% \(1\/2\)/)).toBeTruthy();
+    expect(
+      screen.getByText(/Want 50\.0% \(1\/2\) · Want \+ Okay 50\.0%.*1 unrated/),
+    ).toBeTruthy();
     expect(
       container.querySelector('.paid-rating-tag[data-rating="want"]')
         ?.textContent,
@@ -266,11 +268,11 @@ describe("PaidCampaignDetails", () => {
     expect(slots).toHaveLength(7);
     expect(slots[6]?.getAttribute("data-full-span")).toBe("true");
 
-    // Export PNG is disabled until all 7 slots are selected
+    // Export PNG is disabled at 0 slots and enabled once at least 1 slot is selected
     const exportBtn = screen.getByRole("button", { name: "Export PNG" });
     expect((exportBtn as HTMLButtonElement).disabled).toBe(true);
     expect(exportBtn.getAttribute("title")).toBe(
-      "Select all 7 slots to export",
+      "Select at least 1 slot to export",
     );
 
     fireEvent.click(
@@ -283,6 +285,7 @@ describe("PaidCampaignDetails", () => {
     fireEvent.click(screen.getByRole("button", { name: /Class 1/ }));
     fireEvent.click(screen.getByRole("button", { name: "Servant 1" }));
     expect(screen.getByText("1 / 7")).toBeTruthy();
+    expect((exportBtn as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows graceful fallback when a future Paid campaign has no curated pools yet", () => {

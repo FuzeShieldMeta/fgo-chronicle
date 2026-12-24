@@ -108,7 +108,7 @@ describe("exportDestinyOrderPng", () => {
     );
     expect(fillTextCalls).not.toContain("★5");
     expect(fillTextCalls).toContain("Artoria Pendragon");
-    expect(fillTextCalls).toContain("Unselected");
+    expect(fillTextCalls).toContain("TBD");
     vi.unstubAllGlobals();
   });
 });

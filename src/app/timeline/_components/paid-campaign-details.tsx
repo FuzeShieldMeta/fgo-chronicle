@@ -463,7 +463,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const selectedSlotCount = pools.filter((p) =>
     Boolean(destinyPicks[p.sourceKey]),
   ).length;
-  const isDestinyComplete = slotCount > 0 && selectedSlotCount === slotCount;
+  const canExportDestiny = slotCount > 0 && selectedSlotCount > 0;
   const destinyOdds = formatPoolOddsPercent(slotCount);
 
   useEffect(() => {
@@ -479,7 +479,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   }, [ratedInCampaignCount]);
 
   async function handleExportDestinyOrder() {
-    if (exporting || !isDestinyComplete) return;
+    if (exporting || !canExportDestiny) return;
     setExporting(true);
     setExportError(null);
     try {
@@ -730,10 +730,10 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   <button
                     type="button"
                     className="timeline-primary-button timeline-pickup-action-btn"
-                    disabled={exporting || !isDestinyComplete}
+                    disabled={exporting || !canExportDestiny}
                     title={
-                      !isDestinyComplete
-                        ? `Select all ${slotCount} slots to export`
+                      !canExportDestiny
+                        ? "Select at least 1 slot to export"
                         : undefined
                     }
                     onClick={() => void handleExportDestinyOrder()}
@@ -1172,9 +1172,12 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       </div>
                       <p className="paid-eval-readout">
                         Want {evaluation.wantPct.toFixed(1)}% (
-                        {evaluation.wantCount}/{evaluation.total}) · Okay{" "}
-                        {evaluation.okayPct.toFixed(1)}% · Skip{" "}
+                        {evaluation.wantCount}/{evaluation.total}) · Want + Okay{" "}
+                        {evaluation.acceptablePct.toFixed(1)}% · Skip{" "}
                         {evaluation.skipPct.toFixed(1)}%
+                        {evaluation.unratedCount > 0
+                          ? ` · ${evaluation.unratedCount} unrated`
+                          : ""}
                       </p>
                     </article>
                   );
