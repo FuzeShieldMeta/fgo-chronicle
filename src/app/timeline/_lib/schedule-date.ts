@@ -8,13 +8,36 @@ export const scheduleStatusNames = {
   PROJECTED: "Projected",
 } as const;
 
+export const scheduleConfidenceItems = [
+  {
+    status: "OFFICIAL",
+    label: "Official",
+    description: "Confirmed by FGO NA announcements.",
+  },
+  {
+    status: "CURATED",
+    label: "Curated",
+    description:
+      "Adjusted by maintainers to match NA pacing (not officially confirmed).",
+  },
+  {
+    status: "JP_PROJECTED",
+    label: "Projected",
+    description: "Estimated from the Japanese schedule (+2 years).",
+  },
+] as const;
+
+const defaultDateLocale = "en-US";
 const dateOnlyFormatOptions = {
   day: "numeric",
   month: "short",
   year: "numeric",
   timeZone: "UTC",
 } as const;
-const calendarDayFormat = new Intl.DateTimeFormat("en", dateOnlyFormatOptions);
+const calendarDayFormat = new Intl.DateTimeFormat(
+  defaultDateLocale,
+  dateOnlyFormatOptions,
+);
 const calendarDayLabelCache = new Map<string, string>();
 const shortMonthDayFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -157,7 +180,10 @@ export function scheduleRangeOverlapsYear(
   return { start: startDay, end: endDay };
 }
 
-export function createMonthYearFormatter(timeZone = "UTC", locale = "en-NZ") {
+export function createMonthYearFormatter(
+  timeZone = "UTC",
+  locale = defaultDateLocale,
+) {
   return new Intl.DateTimeFormat(locale, {
     month: "short",
     year: "numeric",
@@ -165,7 +191,7 @@ export function createMonthYearFormatter(timeZone = "UTC", locale = "en-NZ") {
   });
 }
 
-const monthYearUtcFormat = createMonthYearFormatter("UTC", "en-NZ");
+const monthYearUtcFormat = createMonthYearFormatter("UTC", defaultDateLocale);
 
 export function formatMonthYearUtc(date: Date | number | string) {
   return monthYearUtcFormat.format(
@@ -173,8 +199,8 @@ export function formatMonthYearUtc(date: Date | number | string) {
   );
 }
 
-export function formatCalendarDay(day: string, locale = "en") {
-  if (locale === "en") {
+export function formatCalendarDay(day: string, locale = defaultDateLocale) {
+  if (locale === defaultDateLocale) {
     const cached = calendarDayLabelCache.get(day);
     if (cached !== undefined) return cached;
     const formatted = calendarDayFormat.format(new Date(`${day}T00:00:00Z`));
@@ -198,7 +224,7 @@ export function formatScheduleDayRange(
     "startsAt" | "endsAt" | "startsAtPrecision" | "endsAtPrecision"
   >,
   timeZone: string,
-  locale = "en",
+  locale = defaultDateLocale,
 ) {
   const start = calendarDayKey(
     entry.startsAt,
@@ -214,7 +240,7 @@ export function formatScheduleDayRange(
 export function formatCalendarRange(
   start: string,
   end: string | null,
-  locale = "en",
+  locale = defaultDateLocale,
 ) {
   if (!end) return `${formatCalendarDay(start, locale)} – End date unknown`;
   if (end < start)
@@ -398,20 +424,20 @@ export function formatScheduleDate(
   precision: ScheduleTimePrecision | null,
   timeZone: string,
   missingLabel = "End date unknown",
-  locale?: string,
+  locale = defaultDateLocale,
 ) {
   if (!value) return missingLabel;
 
   if (precision === "DATE_ONLY") {
     const formatter = getCachedDateTimeFormat(
-      `dateOnly:${locale ?? "default"}`,
+      `dateOnly:${locale}`,
       () => new Intl.DateTimeFormat(locale, dateOnlyFormatOptions),
     );
     return formatter.format(value);
   }
 
   const formatter = getCachedDateTimeFormat(
-    `exact:${locale ?? "default"}:${timeZone}`,
+    `exact:${locale}:${timeZone}`,
     () =>
       new Intl.DateTimeFormat(locale, {
         day: "numeric",

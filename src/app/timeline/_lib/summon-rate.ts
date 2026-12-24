@@ -3,13 +3,13 @@ export const standardSoloSsrRate = 0.008;
 export const standardSummonRates = [
   {
     id: "SOLO_SSR",
-    label: "Solo SSR · 0.8%",
+    label: "SSR · 0.8%",
     rate: standardSoloSsrRate,
     guaranteedEligible: true,
   },
   {
     id: "SOLO_SR",
-    label: "Solo SR · 2.1%",
+    label: "SR · 2.1%",
     rate: 0.021,
     guaranteedEligible: false,
   },
@@ -27,7 +27,7 @@ export const standardSummonRates = [
   },
   {
     id: "SOLO_R",
-    label: "Solo R · 4%",
+    label: "R · 4%",
     rate: 0.04,
     guaranteedEligible: false,
   },
@@ -80,7 +80,7 @@ export function resolveAutomaticSummonRate({
   if (rarity === 5) {
     const rate = standardSoloSsrRate / count;
     return {
-      label: rateLabel(count === 1 ? "Solo SSR" : "Shared SSR", rate),
+      label: rateLabel(count === 1 ? "SSR" : "Shared SSR", rate),
       rate,
       guaranteedEligible: count === 1,
     };
@@ -96,7 +96,7 @@ export function resolveAutomaticSummonRate({
   if (rarity === 3) {
     const rate = 0.04 / count;
     return {
-      label: rateLabel(count === 1 ? "Solo R" : "Shared R", rate),
+      label: rateLabel(count === 1 ? "R" : "Shared R", rate),
       rate,
       guaranteedEligible: false,
     };
