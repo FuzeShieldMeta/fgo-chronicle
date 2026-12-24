@@ -28,6 +28,7 @@ export type ServantBannerRow = {
   startsAtPrecision: ScheduleTimePrecision;
   endsAtPrecision: ScheduleTimePrecision | null;
   formatLabel: string | null;
+  detailNote?: string | null;
   paid: boolean;
   live?: boolean;
   cumulativePulls?: number | null;
@@ -304,6 +305,12 @@ export function ServantBannerList({
                     </div>
 
                     <p className="schedule-row-submeta">{durationLine}</p>
+
+                    {banner.detailNote ? (
+                      <p className="schedule-row-submeta">
+                        {banner.detailNote}
+                      </p>
+                    ) : null}
 
                     {banner.rotations ? (
                       <details className="servant-rotations">

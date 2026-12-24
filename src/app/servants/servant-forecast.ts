@@ -22,7 +22,10 @@ import {
 } from "~/server/api/routers/timeline";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import { servantClassLabels } from "~/shared/servant-class.mjs";
-import { isPaidBannerFormat } from "~/shared/banner-format";
+import {
+  formatPoolOddsPercent,
+  isPaidBannerFormat,
+} from "~/shared/banner-format";
 import { composeBannerTitle } from "~/shared/schedule-display-title";
 import type { CampaignPickup } from "~/app/timeline/_lib/banner-campaign";
 
@@ -38,6 +41,16 @@ function servantForecastWindow(now: Date) {
 
 function pickupWindows(banner: CampaignPickup) {
   const paid = isPaidBannerFormat(banner.format);
+  const featuredList = (banner.featuredServants ?? []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    rarity: s.rarity ?? null,
+  }));
+  const paidPools = (banner.paidPools ?? []).map((pool) => ({
+    label: pool.label,
+    size: pool.servants.length,
+    servantIds: pool.servants.map((s) => s.id),
+  }));
   const common = {
     name: banner.name,
     campaignName: banner.campaignName ?? null,
@@ -45,6 +58,8 @@ function pickupWindows(banner: CampaignPickup) {
     status: banner.status,
     format: banner.format,
     paid,
+    featuredServants: featuredList,
+    paidPools,
   };
   if (!paid && banner.planLineups?.length) {
     return banner.planLineups.map((lineup) => ({
@@ -71,6 +86,52 @@ function pickupWindows(banner: CampaignPickup) {
       servantIds: [...members],
     },
   ];
+}
+
+function buildBannerDetailNote(
+  pickup: Pickup,
+  servantId: number,
+): string | null {
+  if (pickup.paid) {
+    const matchingPools = pickup.paidPools.filter((pool) =>
+      pool.servantIds.includes(servantId),
+    );
+    if (pickup.format === "DESTINY_ORDER") {
+      const slotCount = pickup.paidPools.length;
+      if (slotCount > 0) {
+        const slotPrefix =
+          matchingPools.length === 1
+            ? `${matchingPools[0]!.label} slot`
+            : `Custom ${slotCount}-slot pool`;
+        return `${slotPrefix} (${formatPoolOddsPercent(slotCount)} odds) · Excluded from SQ forecast.`;
+      }
+      return "Excluded from SQ forecast.";
+    }
+    if (matchingPools.length === 1) {
+      const pool = matchingPools[0]!;
+      return `${pool.label} (${pool.size} SSRs, ${formatPoolOddsPercent(pool.size)} odds) · Excluded from SQ forecast.`;
+    }
+    if (matchingPools.length > 1) {
+      return `${matchingPools.length} Lucky Bag pools · Excluded from SQ forecast.`;
+    }
+    return "Excluded from SQ forecast.";
+  }
+
+  const activeIds = new Set(pickup.servantIds);
+  const seen = new Set<number>();
+  const coFeatured = pickup.featuredServants.filter((candidate) => {
+    if (candidate.id === servantId || !activeIds.has(candidate.id)) {
+      return false;
+    }
+    if (seen.has(candidate.id)) return false;
+    seen.add(candidate.id);
+    return true;
+  });
+  if (coFeatured.length === 0) return null;
+  const shown = coFeatured.slice(0, 3).map((s) => s.name);
+  const extra = coFeatured.length - shown.length;
+  const suffix = extra > 0 ? ` +${extra} more` : "";
+  return `Also featured: ${shown.join(", ")}${suffix}`;
 }
 
 type Pickup = ReturnType<typeof pickupWindows>[number];
@@ -168,7 +229,10 @@ export async function servantForecasts(
           a.startsAt.getTime() - b.startsAt.getTime() ||
           Number(a.paid) - Number(b.paid),
       ),
-    );
+    ).map((pickup) => ({
+      ...pickup,
+      detailNote: buildBannerDetailNote(pickup, servant.id),
+    }));
     const standardBanners = pickups.filter((p) => !p.paid);
     const paidBanners = pickups.filter((p) => p.paid);
     const nextStandardBanner = standardBanners[0] ?? null;

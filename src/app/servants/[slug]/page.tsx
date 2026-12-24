@@ -4,13 +4,11 @@ import {
   loadServantPageData,
   formatMonthYearUtc,
   fullBannerTitle,
-  pullCount,
 } from "../servant-forecast";
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { buildPageMetadata } from "~/app/_lib/site";
 
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 
@@ -22,6 +20,7 @@ import {
   ServantBannerList,
   type ServantBannerRow,
 } from "./_components/servant-banner-list";
+import { ServantForecastStrip } from "./_components/servant-forecast-strip";
 import { ServantShareButton } from "~/app/timeline/_components/servant-share-button";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
@@ -31,10 +30,7 @@ import {
   formatShortCalendarDay,
 } from "~/app/timeline/_lib/schedule-date";
 import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
-import {
-  standardSsrOdds,
-  summonPityThreshold,
-} from "~/app/timeline/_lib/summon-cost";
+import { buildFocusHref } from "~/app/timeline/_lib/focus-link";
 import { formatPaidBannerBadge } from "~/shared/banner-format";
 import { atlasAcademyServantUrl } from "~/shared/featured-servants";
 import {
@@ -50,7 +46,7 @@ function bannerFocusHref(bannerId: string): string {
     ? bannerId.slice("banner:".length)
     : bannerId;
   const baseId = withoutPrefix.split(":")[0] ?? withoutPrefix;
-  return `/?focus=${encodeURIComponent(`banner:${baseId}`)}`;
+  return buildFocusHref(`banner:${baseId}`);
 }
 
 function formatBannerRowStatus(
@@ -89,15 +85,42 @@ export async function generateMetadata({
   if (!data) return { title: "Servant Not Found" };
 
   const { servant } = data;
-  const { nextStandardBanner, isLiveNow } = servant;
+  const { nextStandardBanner, nextAnyBanner, isLiveNow } = servant;
   const canonical = servantPath(servant.id, servant.name);
-  const title = `${servant.name} - FGO NA Banners & SQ Forecast`;
+  const nameLength = servant.name.length;
 
-  let description = `Upcoming FGO Global (NA) banners for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}), with dates and estimated Saint Quartz you can save beforehand.`;
+  let title: string;
+  let description: string;
+
   if (nextStandardBanner && isLiveNow) {
-    description = `${servant.name} is live on FGO NA now (${formatScheduleDayRange(nextStandardBanner, "UTC")}).`;
+    title =
+      nameLength <= 21
+        ? `${servant.name} FGO NA Banner (Live)`
+        : `${servant.name} Banner (Live)`;
+    description = `${servant.name} is live on FGO NA now (${formatScheduleDayRange(nextStandardBanner, "UTC")}). Check banner end dates, pickup schedule, and NP1-NP6 summon odds before rate-up closes.`;
   } else if (nextStandardBanner) {
-    description = `Next NA banner: ${formatMonthYearUtc(nextStandardBanner.startsAt)} · Est. ${data.estimatedSq.toLocaleString("en-NZ")} SQ and ${data.estimatedTickets.toLocaleString("en-NZ")} tickets saved before launch.`;
+    title =
+      nameLength <= 21
+        ? `${servant.name} FGO NA Banners & Dates`
+        : `${servant.name} Banners & Dates`;
+    const monthYear = formatMonthYearUtc(nextStandardBanner.startsAt);
+    description = data.savingsTargetDay
+      ? `${servant.name}'s next FGO NA banner arrives in ${monthYear}. Est. ${data.estimatedSq.toLocaleString("en-NZ")} SQ and ${data.estimatedTickets.toLocaleString("en-NZ")} tickets saved by launch, plus pickup history and NP1-NP6 odds.`
+      : `${servant.name}'s next FGO NA banner arrives in ${monthYear}. Check projected dates, pickup history, and NP1-NP6 summon odds.`;
+  } else if (nextAnyBanner) {
+    title =
+      nameLength <= 10
+        ? `${servant.name} FGO NA Banners & GSSR Dates`
+        : nameLength <= 21
+          ? `${servant.name} FGO NA GSSR Dates`
+          : `${servant.name} GSSR Dates`;
+    description = `Upcoming FGO NA banners for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}): paid SQ Lucky Bag and Destiny Order pools plus projected dates, excluded from SQ forecast.`;
+  } else {
+    title =
+      nameLength <= 21
+        ? `${servant.name} FGO NA Banners & Dates`
+        : `${servant.name} Banners & Dates`;
+    description = `FGO NA banner schedule for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}). No upcoming banners in the next 2 years; view NP1-NP6 summon odds and future updates.`;
   }
 
   return buildPageMetadata({
@@ -140,7 +163,6 @@ export default async function ServantBannerPage({
   const primaryFocusHref = primaryBanner
     ? bannerFocusHref(primaryBanner.id)
     : "/";
-  const remaining = Math.max(0, summonPityThreshold - data.pulls);
   const initialTodayUtc = data.asOf.toISOString().slice(0, 10);
 
   const bannerRows: ServantBannerRow[] = data.servant.pickups.map((banner) => ({
@@ -170,6 +192,7 @@ export default async function ServantBannerPage({
     startsAtPrecision: banner.startsAtPrecision,
     endsAtPrecision: banner.endsAtPrecision,
     formatLabel: banner.paid ? formatPaidBannerBadge(banner.format) : null,
+    detailNote: banner.detailNote,
     paid: banner.paid,
     live: banner.startsAt <= data.asOf,
     cumulativePulls: data.cumulativePullsByBannerId[banner.id] ?? null,
@@ -193,7 +216,6 @@ export default async function ServantBannerPage({
   const conciseNextDate = nextStartDay
     ? formatConciseBannerDate(nextStartDay, initialTodayUtc)
     : null;
-  const pityCalcHref = `/pity-calculator?sq=${data.estimatedSq}&tickets=${data.estimatedTickets}`;
 
   return (
     <main className="content-page">
@@ -335,98 +357,15 @@ export default async function ServantBannerPage({
           ) : null}
 
           {nextFutureStandardBanner && conciseNextDate ? (
-            <section
-              className="servant-forecast-strip"
-              aria-label="Pull forecast before next standard banner"
-            >
-              <p className="servant-forecast-line">
-                <span>You can earn </span>
-                <strong className="servant-forecast-pulls">
-                  {pullCount(data.pulls)}
-                </strong>
-                <span> (</span>
-                <span className="servant-forecast-resource">
-                  <Image
-                    src="/icons/saint-quartz.png"
-                    alt=""
-                    width={14}
-                    height={14}
-                    className="sheet-resource-icon"
-                  />
-                  {data.estimatedSq.toLocaleString("en-NZ")} SQ
-                </span>
-                <span> · </span>
-                <span className="servant-forecast-resource">
-                  <Image
-                    src="/icons/summon-ticket.png"
-                    alt=""
-                    width={14}
-                    height={14}
-                    className="sheet-resource-icon"
-                  />
-                  {data.estimatedTickets.toLocaleString("en-NZ")}{" "}
-                  {data.estimatedTickets === 1 ? "ticket" : "tickets"}
-                </span>
-                <span>) before {conciseNextDate}</span>
-                {rarity === 5 && data.pulls > 0 ? (
-                  <span className="servant-forecast-odds">
-                    {" · "}
-                    {remaining === 0
-                      ? "Guaranteed NP1"
-                      : `~${(standardSsrOdds(data.pulls) * 100).toFixed(1)}% for NP1`}
-                  </span>
-                ) : null}
-                {rarity === 5 ? (
-                  <>
-                    {" "}
-                    <span
-                      className="servant-pity-badge"
-                      data-tone={remaining === 0 ? "positive" : "shortfall"}
-                    >
-                      {remaining === 0
-                        ? "Pity reached"
-                        : `${remaining.toLocaleString("en-NZ")} short of pity`}
-                    </span>
-                  </>
-                ) : null}
-              </p>
-
-              <p className="servant-forecast-sub">
-                {rarity === 5 && remaining === 0 ? (
-                  <>Starting from 0, you&apos;re already on track for pity. </>
-                ) : rarity === 5 && data.pityReachedBannerDate ? (
-                  <>
-                    Starting from 0, you&apos;ll hit pity by{" "}
-                    <strong className="servant-pity-milestone">
-                      {formatCalendarDay(data.pityReachedBannerDate)}
-                    </strong>
-                    . Already have SQ saved?{" "}
-                  </>
-                ) : (
-                  <>Starting from 0. Already have SQ saved? </>
-                )}
-                Track your balance in the{" "}
-                <Link
-                  className="schedule-planner-nudge-link"
-                  href={primaryFocusHref}
-                >
-                  interactive planner
-                </Link>
-                {rarity === 5 ? (
-                  <>
-                    {" "}
-                    or{" "}
-                    <Link
-                      className="schedule-planner-nudge-link"
-                      href={pityCalcHref}
-                    >
-                      check NP1–NP6 odds
-                    </Link>
-                  </>
-                ) : null}
-                .
-              </p>
-            </section>
+            <ServantForecastStrip
+              estimatedSq={data.estimatedSq}
+              estimatedTickets={data.estimatedTickets}
+              pulls={data.pulls}
+              conciseNextDate={conciseNextDate}
+              rarity={rarity}
+              pityReachedBannerDate={data.pityReachedBannerDate}
+              primaryFocusHref={primaryFocusHref}
+            />
           ) : !liveStandardBanner && data.servant.pickups.length > 0 ? (
             <div className="servant-inline-note">
               <p>
