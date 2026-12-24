@@ -13,9 +13,9 @@ import { servantForecasts } from "./servant-forecast";
 
 export const revalidate = 86400;
 export const metadata = buildPageMetadata({
-  title: "FGO NA Upcoming Servant Banners",
+  title: "FGO NA Upcoming Servant Banners & Dates",
   description:
-    "Find a Servant’s next FGO Global banner. Search by name, class or rarity and check which pickups require paid Saint Quartz.",
+    "Look up any Servant's next FGO NA banner by name, class, or rarity. Filter live pickups, standard rate-ups, and paid SQ campaigns in one table.",
   path: "/servants",
 });
 

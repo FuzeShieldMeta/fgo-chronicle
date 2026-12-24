@@ -2,9 +2,9 @@ import { ContentAppBar } from "~/app/_components/content-app-bar";
 import { buildPageMetadata } from "~/app/_lib/site";
 
 export const metadata = buildPageMetadata({
-  title: "Privacy policy",
+  title: "Privacy Policy, Local Storage & Sync",
   description:
-    "How FGO Chronicle handles local browser storage, optional Google sign-in, cloud sync, and privacy-friendly analytics.",
+    "How FGO Chronicle handles local browser storage, optional Google sign-in for cloud sync, and privacy-friendly Vercel Analytics without ad tracking.",
   path: "/privacy",
 });
 

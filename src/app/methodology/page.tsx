@@ -7,9 +7,9 @@ import {
 } from "./_components/methodology-content";
 
 export const metadata = buildPageMetadata({
-  title: "How the forecast works",
+  title: "FGO Forecast Methodology & Data Sources",
   description:
-    "Where FGO Chronicle gets its dates and rewards, and how it calculates your resource balance.",
+    "How FGO Chronicle projects NA banner dates two years from JP and calculates Saint Quartz, ticket income, event rewards, and pity forecasts.",
   path: "/methodology",
 });
 
