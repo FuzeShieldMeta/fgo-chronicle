@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import {
   fitServantThumbnails,
   fitStackedServantGrid,
@@ -117,6 +118,7 @@ export function RailServantThumbnails({
   onStackedGridModeChange?: (mode: StackedGridMode) => void;
   onStackedGridRowCountChange?: (rows: number) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const sorted = useMemo(() => sortFeaturedServants(servants), [servants]);
   const onStackedGridChangeRef = useRef(onStackedGridChange);
   onStackedGridChangeRef.current = onStackedGridChange;
@@ -359,7 +361,7 @@ export function RailServantThumbnails({
         >
           <ServantThumbnail
             url={servant.thumbnailUrl}
-            name={servant.name}
+            name={formatServantName(servant.name)}
             size={space.size}
             eager
           />
