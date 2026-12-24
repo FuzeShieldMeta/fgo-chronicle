@@ -16,6 +16,7 @@ import {
 import { siteUrl } from "~/app/_lib/site-url";
 import { appearanceBootstrap } from "~/app/_lib/appearance";
 import { AppearanceProvider } from "~/app/_components/appearance-control";
+import { CommunitySpellingsProvider } from "~/app/_components/community-spellings-provider";
 import { TRPCReactProvider } from "~/trpc/react";
 
 export const viewport: Viewport = {
@@ -111,7 +112,9 @@ export default function RootLayout({
       </head>
       <body>
         <AppearanceProvider>
-          <TRPCReactProvider>{children}</TRPCReactProvider>
+          <CommunitySpellingsProvider>
+            <TRPCReactProvider>{children}</TRPCReactProvider>
+          </CommunitySpellingsProvider>
         </AppearanceProvider>
         <Analytics />
       </body>

@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { CommunitySpellingsToggle } from "~/app/_components/community-spellings-provider";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import type { TimelineEntry } from "../_lib/timeline-types";
@@ -460,6 +461,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   ))}
                 </div>
               </div>
+              <CommunitySpellingsToggle />
               <div className="timeline-settings-subsection">
                 <h4>Timeline stacking</h4>
                 <div className="timeline-settings-checkbox-list">
