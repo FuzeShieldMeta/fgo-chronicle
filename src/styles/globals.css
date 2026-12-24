@@ -12436,7 +12436,7 @@ a.timeline-pickup-servant-link:hover {
 @media (max-width: 640px) {
   .content-sheet-wrap {
     width: min(100% - 20px, 920px);
-    padding: 16px 0 48px;
+    padding: 16px 0 calc(48px + env(safe-area-inset-bottom, 0px));
   }
 
   .sheet-header {
@@ -12473,9 +12473,18 @@ a.timeline-pickup-servant-link:hover {
     font-size: 1rem;
   }
 
+  .sheet-tabs-bar .sheet-filter-tab,
   .sheet-filter-tab {
     min-height: 44px;
     padding-inline: 10px;
+  }
+
+  .sheet-header-link,
+  .sheet-tab-link,
+  .sheet-btn-primary,
+  .sheet-btn-secondary,
+  .directory-upcoming {
+    min-height: 44px;
   }
 
   .sheet-row {
@@ -14795,9 +14804,15 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   }
 }
 
+@media (max-width: 640px) {
+  .schedule-chip-btn {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 639px) {
   .schedule-sheet-wrap {
-    padding: 0 0 40px;
+    padding: 0 0 calc(40px + env(safe-area-inset-bottom, 0px));
     background: var(--md-surface);
   }
 
@@ -15394,7 +15409,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 
 @media (max-width: 639px) {
   .pity-sheet-wrap {
-    padding: 0 0 40px;
+    padding: 0 0 calc(40px + env(safe-area-inset-bottom, 0px));
     background: var(--md-surface);
   }
 
@@ -15411,9 +15426,15 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   }
 }
 
+@media (max-width: 640px) {
+  .servant-rotations-summary {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 639px) {
   .servant-sheet-wrap {
-    padding: 0 0 40px;
+    padding: 0 0 calc(40px + env(safe-area-inset-bottom, 0px));
     background: var(--md-surface);
   }
 
