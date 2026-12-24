@@ -7,6 +7,7 @@ import {
   servantSearchQuery,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
+import { communityServantSpellings } from "~/shared/community-spellings";
 import { servantSearchAliases } from "~/shared/servant-search-aliases";
 import servantNames from "~/data/atlas-servant-names.json";
 
@@ -602,8 +603,13 @@ describe("timeline-search edge cases", () => {
       ["Oberon", "mothman"],
       ["U-Olga Marie", "olga"],
       ["Jade Rabbit", "summer shiki"],
+      ["Attila the San(ta)", "altera the san(ta)"],
       ["Attila the San(ta)", "santa altera"],
       ["Attila the San(ta)", "altera santa"],
+      ["Brynhild", "brynhildr"],
+      ["Brynhild", "bryn"],
+      ["Brynhild (Berserker)", "brynhildr"],
+      ["Brynhild (Berserker)", "bryn"],
       ["Hai Bà Trưng", "trung sisters"],
       ["Urðr", "urdr"],
       ["Urðr", "urd"],
@@ -693,5 +699,22 @@ describe("timeline-search edge cases", () => {
         rarity: 5,
       }),
     ).toEqual(["Summer BB"]);
+  });
+
+  it("guarantees every visual community spelling in communityServantSpellings is searchable", () => {
+    for (const { official, community } of communityServantSpellings) {
+      expect(
+        servantMatchesSearch(
+          { id: 0, name: official, className: "Saber" },
+          community,
+        ),
+      ).toBe(true);
+      expect(
+        servantMatchesSearch(
+          { id: 0, name: official, className: "Saber" },
+          official,
+        ),
+      ).toBe(true);
+    }
   });
 });

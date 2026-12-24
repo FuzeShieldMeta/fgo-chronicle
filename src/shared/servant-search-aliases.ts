@@ -55,7 +55,11 @@ export const servantSearchAliases: {
     { name: "Aŋra Mainiiu", aliases: ["Angra Mainyu", "Angry Mango"] },
     { name: "Sessyoin Kiara", aliases: ["Sesshouin Kiara"] },
     { name: "Takeda Harunobu", aliases: ["Takeda Shingen", "Shingen"] },
-    { name: "Attila the San(ta)", aliases: ["Santa Altera", "Altera Santa"] },
+    {
+      name: "Attila the San(ta)",
+      aliases: ["Altera the San(ta)", "Santa Altera", "Altera Santa"],
+    },
+    { name: "Brynhild", aliases: ["Brynhildr", "Bryn"] },
     { name: "Hai Bà Trưng", aliases: ["Trung Sisters"] },
     { name: "Urðr", aliases: ["Urdr", "Urd"] },
 
