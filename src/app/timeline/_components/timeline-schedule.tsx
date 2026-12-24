@@ -162,6 +162,11 @@ import {
   timelineDisplayStorageKeys,
 } from "~/app/timeline/_lib/timeline-display-defaults";
 import {
+  matchFocusEntry,
+  readFocusTargetFromLocation,
+  stripFocusFromUrl,
+} from "~/app/timeline/_lib/focus-link";
+import {
   mergeContiguousTimelineWindows,
   prioritiseTimelineWindowIndexes,
   timelineWindows,
@@ -523,18 +528,18 @@ function TimelineScheduleContent({
     controller: AbortController;
   } | null>(null);
   const initialFocus = useRef<string | null>(null);
+  const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
   const clearInitialFocus = useCallback(() => {
     if (initialFocus.current === null) return;
     initialFocus.current = null;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("focus")) {
-        url.searchParams.delete("focus");
-        const nextPath = `${url.pathname}${url.search}${url.hash}`;
+    setPendingFocusKey(null);
+    const nextPath = stripFocusFromUrl(window.location.href);
+    if (nextPath !== null) {
+      try {
         window.history.replaceState(window.history.state, "", nextPath);
+      } catch {
+        // Ignore history API errors in restricted environments.
       }
-    } catch {
-      // Ignore history API errors in restricted environments.
     }
   }, []);
   const planButtonRef = useRef<HTMLButtonElement>(null);
@@ -2289,34 +2294,89 @@ function TimelineScheduleContent({
   }, []);
 
   useEffect(() => {
-    initialFocus.current = new URLSearchParams(window.location.search).get(
-      "focus",
-    );
+    const syncFocusFromLocation = () => {
+      const target = readFocusTargetFromLocation(window.location);
+      if (!target) return;
+      initialFocus.current = target;
+      setPendingFocusKey(target);
+      setSelectedKey(null);
+      setSelectedDay(null);
+      setSelectedIncomeKey(null);
+    };
+    const initialTarget = readFocusTargetFromLocation(window.location);
+    if (initialTarget) {
+      initialFocus.current = initialTarget;
+      setPendingFocusKey(initialTarget);
+    }
+    window.addEventListener("hashchange", syncFocusFromLocation);
+    return () => {
+      window.removeEventListener("hashchange", syncFocusFromLocation);
+    };
   }, []);
+
+  const focusTargetFound = useMemo(() => {
+    if (!pendingFocusKey) return false;
+    return Boolean(
+      matchFocusEntry(entries, pendingFocusKey) ??
+      matchFocusEntry(displayEntries, pendingFocusKey),
+    );
+  }, [displayEntries, entries, pendingFocusKey]);
+
+  const locatingFocusBanner = Boolean(
+    pendingFocusKey &&
+    !focusTargetFound &&
+    !timelineLoadError &&
+    nextWindowIndex !== null,
+  );
+
+  useEffect(() => {
+    if (
+      !localPlannerReady ||
+      !pendingFocusKey ||
+      focusTargetFound ||
+      pendingWindowIndexes.length === 0 ||
+      timelineLoadError
+    ) {
+      return;
+    }
+    const signal = unmountControllerRef.current?.signal;
+    for (const index of pendingWindowIndexes) {
+      if (inFlightWindowFetchesRef.current.has(index)) continue;
+      void fetchWindowDeduplicated(index)
+        .then((windowData) => {
+          if (signal?.aborted) return;
+          startTransition(() => {
+            setLoadedWindows((current) => {
+              if (current.has(windowData.index)) return current;
+              const next = new Map(current);
+              next.set(windowData.index, windowData);
+              return next;
+            });
+          });
+        })
+        .catch(() => {
+          // Sequential background loader surfaces persistent load errors.
+        });
+    }
+  }, [
+    fetchWindowDeduplicated,
+    focusTargetFound,
+    localPlannerReady,
+    pendingFocusKey,
+    pendingWindowIndexes,
+    timelineLoadError,
+  ]);
+
   useEffect(() => {
     if (!localPlannerReady || !initialFocus.current) return;
-    if (
-      selectedKey ||
-      selectedDay ||
-      selectedIncomeKey ||
-      activeSidebar !== "details"
-    ) {
+    if (selectedKey || selectedDay || selectedIncomeKey) {
       clearInitialFocus();
       return;
     }
     const rawFocus = initialFocus.current;
-    // Normalise legacy double-prefixed banner keys and optional lineup suffixes.
-    const normalizedFocus = rawFocus.startsWith("banner:banner:")
-      ? rawFocus.slice("banner:".length)
-      : rawFocus;
-    const baseBannerKey = normalizedFocus.startsWith("banner:")
-      ? `banner:${normalizedFocus.slice("banner:".length).split(":")[0]}`
-      : null;
-    const entry = entries.find(
-      (candidate) =>
-        candidate.key === normalizedFocus ||
-        (baseBannerKey !== null && candidate.key === baseBannerKey),
-    );
+    const entry =
+      matchFocusEntry(entries, rawFocus) ??
+      matchFocusEntry(displayEntries, rawFocus);
     if (!entry) {
       if (nextWindowIndex === null) {
         clearInitialFocus();
@@ -2324,6 +2384,9 @@ function TimelineScheduleContent({
       return;
     }
     clearInitialFocus();
+    setSettingsPanel(null);
+    setSearchPanelOpen(false);
+    setChangesPanelOpen(false);
     selectScheduleEntry(entry);
     const start = calendarDayKey(
       entry.startsAt,
@@ -2335,14 +2398,15 @@ function TimelineScheduleContent({
     localPlannerReady,
     nextWindowIndex,
     entries,
+    displayEntries,
     selectedKey,
     selectedDay,
     selectedIncomeKey,
-    activeSidebar,
     calendar,
     clearInitialFocus,
     selectScheduleEntry,
     scrollToDay,
+    setSettingsPanel,
   ]);
 
   const returnToSearchFromEntry = useCallback(() => {
@@ -3093,6 +3157,16 @@ function TimelineScheduleContent({
           >
             Retry
           </button>
+        </div>
+      ) : null}
+      {locatingFocusBanner ? (
+        <div
+          className="timeline-preference-notice timeline-focus-status"
+          role="status"
+          aria-live="polite"
+          data-nosnippet=""
+        >
+          <span>Locating banner…</span>
         </div>
       ) : null}
       {loadingWindowIndex !== null ? (

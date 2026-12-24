@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 type TimelineSearchParams = Record<string, string | string[] | undefined>;
 
@@ -22,5 +22,5 @@ export default async function TimelineRedirectPage({
 }: {
   searchParams: Promise<TimelineSearchParams>;
 }) {
-  redirect(buildRedirectTarget(await searchParams));
+  permanentRedirect(buildRedirectTarget(await searchParams));
 }

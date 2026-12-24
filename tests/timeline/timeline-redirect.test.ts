@@ -1,24 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { redirectMock } = vi.hoisted(() => ({
-  redirectMock: vi.fn(),
+const { permanentRedirectMock } = vi.hoisted(() => ({
+  permanentRedirectMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  redirect: redirectMock,
+  permanentRedirect: permanentRedirectMock,
 }));
 
 import TimelineRedirectPage from "~/app/timeline/page";
 
 describe("TimelineRedirectPage", () => {
   beforeEach(() => {
-    redirectMock.mockReset();
+    permanentRedirectMock.mockReset();
   });
 
-  it("redirects /timeline to / when there are no query parameters", async () => {
+  it("permanently redirects /timeline to / when there are no query parameters", async () => {
     await TimelineRedirectPage({ searchParams: Promise.resolve({}) });
 
-    expect(redirectMock).toHaveBeenCalledWith("/");
+    expect(permanentRedirectMock).toHaveBeenCalledWith("/");
   });
 
   it("preserves single and repeated query parameters when redirecting to /", async () => {
@@ -30,7 +30,7 @@ describe("TimelineRedirectPage", () => {
       }),
     });
 
-    expect(redirectMock).toHaveBeenCalledWith(
+    expect(permanentRedirectMock).toHaveBeenCalledWith(
       "/?error=OAuthAccountNotLinked&tag=a&tag=b",
     );
   });
