@@ -53,6 +53,7 @@ import {
   type PullDisplay,
 } from "./timeline-pull-forecast";
 import { forecastPullBudget, summonPityThreshold } from "../_lib/summon-cost";
+import { formatCalendarDay } from "../_lib/schedule-date";
 import type { TimelineSearchState } from "./timeline-search-details";
 import { useRewardChoiceDetails } from "./use-reward-choice-details";
 import { buildPlannerChangeMarkers } from "../_lib/planner-change-markers";
@@ -81,6 +82,7 @@ import {
   useHistoricalPickupAvailability,
 } from "./use-forecast-history";
 import { useServantDetails } from "./use-servant-details";
+import { useMediaQuery } from "./use-media-query";
 import {
   buildIncomeLedger,
   cellKey,
@@ -178,7 +180,7 @@ const pullResources = [
   "SUMMON_TICKET",
 ] as const;
 
-const mobileFlatMediaQuery = `(max-width: ${timelineLayout.mobileViewportWidthThreshold - 1}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (pointer: coarse)`;
+const mobileAutoScrollMediaQuery = `(max-width: ${timelineLayout.mobileDetailsBreakpointWidth}px), (max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (max-width: ${timelineLayout.mobileLandscapeMaxWidth}px)`;
 const compactLandscapeMediaQuery = `(max-height: ${timelineLayout.mobileLandscapeHeightThreshold}px) and (max-width: ${timelineLayout.mobileLandscapeMaxWidth}px)`;
 
 const monthShortFormat = new Intl.DateTimeFormat("en-NZ", {
@@ -393,6 +395,13 @@ function TimelineScheduleContent({
     string | null
   >(null);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
+  const [mobileOverviewOpen, setMobileOverviewOpen] = useState(false);
+  const isMobileDetailsViewport = useMediaQuery(mobileAutoScrollMediaQuery);
+  useEffect(() => {
+    if (!isMobileDetailsViewport) {
+      setMobileOverviewOpen(false);
+    }
+  }, [isMobileDetailsViewport]);
   const [searchState, setSearchState] = useState<TimelineSearchState>({
     query: "",
     expanded: [],
@@ -1348,16 +1357,23 @@ function TimelineScheduleContent({
     didAutoScrollMobileRef.current = true;
     const scroll = scrollRef.current;
     if (!scroll) return;
-    if (
-      !window.matchMedia(mobileFlatMediaQuery).matches &&
-      !window.matchMedia(compactLandscapeMediaQuery).matches
-    ) {
+    if (!isMobileDetailsViewport) {
+      return;
+    }
+    const localProfile = loadPlayerForecastProfile(window.localStorage);
+    const localToday = readLocalCalendar().today;
+    const shouldScrollPastStart = Boolean(
+      localProfile && localProfile.snapshot.effectiveDate >= localToday,
+    );
+    if (!shouldScrollPastStart) {
+      scroll.scrollLeft = 0;
+      updateDayViewport();
       return;
     }
     scroll.scrollLeft =
       ledgerRef.current?.offsetLeft ?? timelineLayout.mobileStartColumnWidth;
     updateDayViewport();
-  }, [updateDayViewport]);
+  }, [isMobileDetailsViewport, updateDayViewport]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -2009,7 +2025,7 @@ function TimelineScheduleContent({
         ? (scroll.clientWidth - timelineLayout.dayWidth) / 2
         : 0;
       const isMobileViewport =
-        window.matchMedia(mobileFlatMediaQuery).matches ||
+        window.matchMedia(mobileAutoScrollMediaQuery).matches ||
         window.matchMedia(compactLandscapeMediaQuery).matches;
       const left =
         index <= 0
@@ -2028,6 +2044,11 @@ function TimelineScheduleContent({
       if (instant) updateDayViewport();
     },
     [calendar.today, updateDayViewport],
+  );
+
+  const jumpToDay = useCallback(
+    (day: string) => scrollToDay(day, true),
+    [scrollToDay],
   );
 
   function returnToToday(options?: { includeStartingColumn?: boolean }) {
@@ -2232,24 +2253,6 @@ function TimelineScheduleContent({
         });
       }),
     );
-  }
-
-  function toggleSummonDateSelection() {
-    if (isChoosingSummonDate) {
-      setIsChoosingSummonDate(false);
-      return;
-    }
-
-    setSelectedKey(null);
-    setSelectedIncomeKey(null);
-    setSelectedDayBannerId(null);
-    setSelectedDaySessionId(null);
-    setSelectedDayServantId(null);
-    setSelectedDay(null);
-    setSettingsPanel(null);
-    setSearchPanelOpen(false);
-    setChangesPanelOpen(false);
-    setIsChoosingSummonDate(true);
   }
 
   const selectDayCell = useCallback(
@@ -2564,6 +2567,7 @@ function TimelineScheduleContent({
     [summonSessions, unavailableSessionIds],
   );
   const hasDetailsSelection = Boolean(
+    mobileOverviewOpen ||
     selectedEntry !== null ||
     selectedIncomeCell !== null ||
     selectedDay !== null ||
@@ -2583,13 +2587,15 @@ function TimelineScheduleContent({
           ? "methodology"
           : selectedDay
             ? `day:${selectedDay}`
-            : accountPanelOpen
-              ? "account"
-              : selectedIncomeCell
-                ? `income:${selectedIncomeCell.key}`
-                : selectedEntry
-                  ? `entry:${selectedEntry.key}`
-                  : "placeholder";
+            : mobileOverviewOpen
+              ? "overview"
+              : accountPanelOpen
+                ? "account"
+                : selectedIncomeCell
+                  ? `income:${selectedIncomeCell.key}`
+                  : selectedEntry
+                    ? `entry:${selectedEntry.key}`
+                    : "placeholder";
   const detailsHeadingId = settingsPanelOpen
     ? "timeline-settings-heading"
     : changesPanelOpen
@@ -2656,6 +2662,7 @@ function TimelineScheduleContent({
       return;
     }
     setSelectedIncomeKey(null);
+    setMobileOverviewOpen(false);
     setSelectedKey(null);
   }, [
     changesPanelOpen,
@@ -2673,12 +2680,39 @@ function TimelineScheduleContent({
   }
 
   function activateSidebar(tab: SidebarTab) {
+    const isTogglingActiveMobileTab =
+      isMobileDetailsViewport &&
+      ((tab === "details" &&
+        hasDetailsSelection &&
+        activeSidebar === "details") ||
+        (tab === "search" && searchPanelOpen) ||
+        (tab === "plans" && changesPanelOpen) ||
+        (tab === "settings" && settingsPanelOpen));
+
     setHelpFromStart(false);
     setIsChoosingSummonDate(false);
     setSearchBackTarget(null);
     setSelectedDay(null);
     setSelectedIncomeKey(null);
     setSelectedKey(null);
+
+    if (isTogglingActiveMobileTab) {
+      setMobileOverviewOpen(false);
+      setSearchPanelOpen(false);
+      setChangesPanelOpen(false);
+      setSettingsPanel(null);
+      return;
+    }
+
+    if (tab === "details" && isMobileDetailsViewport) {
+      setSearchPanelOpen(false);
+      setChangesPanelOpen(false);
+      setSettingsPanel(null);
+      setMobileOverviewOpen(true);
+      return;
+    }
+
+    setMobileOverviewOpen(false);
     setSearchPanelOpen(tab === "search");
     setChangesPanelOpen(tab === "plans");
     setSettingsPanel(tab === "settings" ? "settings" : null);
@@ -2737,7 +2771,13 @@ function TimelineScheduleContent({
       setSettingsPanel("settings");
       return;
     }
-    activateSidebar("details");
+    setMobileOverviewOpen(false);
+    setSearchPanelOpen(false);
+    setChangesPanelOpen(false);
+    setSettingsPanel(null);
+    setSelectedDay(null);
+    setSelectedIncomeKey(null);
+    setSelectedKey(null);
     setResourceDetails(true);
     saveTimelinePreference(timelineDisplayStorageKeys.resourceDetails, true);
     try {
@@ -3019,8 +3059,8 @@ function TimelineScheduleContent({
           role="status"
           data-nosnippet=""
         >
-          No events or summoning campaigns are available for this period.
-          Balances and summon planning are still available.
+          No events or banners are available for this period. Balances and
+          summon planning are still available.
         </p>
       ) : null}
       {summonStorageWarning ? (
@@ -3041,7 +3081,7 @@ function TimelineScheduleContent({
           <span>
             The timeline is available through{" "}
             <time dateTime={loadedTimeline.throughDay}>
-              {loadedTimeline.throughDay}
+              {formatCalendarDay(loadedTimeline.throughDay)}
             </time>
             . Later dates could not load.
           </span>
@@ -3073,7 +3113,7 @@ function TimelineScheduleContent({
               aria-label={accessibleLabel}
               aria-current={
                 activeSidebar === value &&
-                (value !== "details" || hasDetailsSelection)
+                (!isMobileDetailsViewport || hasDetailsSelection)
                   ? "page"
                   : undefined
               }
@@ -3114,6 +3154,16 @@ function TimelineScheduleContent({
             setSettingsPanel("settings");
           }}
           onOpenHelp={() => {
+            if (isMobileDetailsViewport) {
+              setSearchPanelOpen(false);
+              setChangesPanelOpen(false);
+              setSettingsPanel(null);
+              setSelectedDay(null);
+              setSelectedIncomeKey(null);
+              setSelectedKey(null);
+              setMobileOverviewOpen(true);
+              return;
+            }
             setHelpFromStart(true);
             setSettingsPanel("help");
           }}
@@ -3186,6 +3236,7 @@ function TimelineScheduleContent({
 
         <TimelineSidebar
           active={hasDetailsSelection}
+          mobileOverviewOpen={mobileOverviewOpen}
           labelledBy={detailsHeadingId}
           selectionKey={detailsSelectionKey}
           returnFocusId={
@@ -3442,9 +3493,9 @@ function TimelineScheduleContent({
           onPlanPickup={openPickupPlan}
           selectedEntry={selectedEntry}
           onOpenStartingBalances={openStartingBalances}
-          onToggleSummonDateSelection={toggleSummonDateSelection}
-          planButtonRef={planButtonRef}
+          onJumpToDay={jumpToDay}
           nextPity={nextPity}
+          startPullBudget={startPullBudget}
         />
       </div>
 

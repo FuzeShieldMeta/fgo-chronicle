@@ -1,8 +1,6 @@
 "use client";
 
 import { memo } from "react";
-import { useAppearance } from "~/app/_components/appearance-control";
-import { parseAppearance } from "~/app/_lib/appearance";
 import { MainStoryOptions } from "./player-forecast-panel";
 import { ForecastCountInput } from "./timeline-pull-forecast";
 
@@ -37,12 +35,10 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
   onOpenSettings: () => void;
   onOpenHelp: () => void;
 }) {
-  const { preference, setAppearance } = useAppearance();
-
   return (
     <section
       className="timeline-start-cell timeline-start-story"
-      aria-label="Quick forecast setup"
+      aria-label="Quick setup"
     >
       <div className="timeline-start-inline-setup">
         <p className="timeline-start-eyebrow">Quick setup</p>
@@ -73,19 +69,6 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
             />
           </label>
         </div>
-        <label className="timeline-start-field">
-          <span>Appearance</span>
-          <select
-            value={preference}
-            onChange={(event) =>
-              setAppearance(parseAppearance(event.target.value))
-            }
-          >
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
         <div className="timeline-start-checks">
           <label
             className="timeline-start-check"
@@ -128,31 +111,12 @@ export const TimelineQuickSetup = memo(function TimelineQuickSetup({
           <button
             id="timeline-start-help"
             type="button"
-            className="timeline-tonal-button"
+            className="timeline-start-help-link"
             onClick={onOpenHelp}
           >
             How it works
           </button>
         </div>
-      </div>
-
-      <div className="timeline-start-mobile-setup">
-        <button
-          id="timeline-start-setup"
-          type="button"
-          className="timeline-tonal-button timeline-start-mobile-trigger"
-          onClick={onOpenSettings}
-        >
-          Balances &amp; setup
-        </button>
-        <button
-          id="timeline-start-mobile-help"
-          type="button"
-          className="timeline-tonal-button timeline-start-mobile-trigger"
-          onClick={onOpenHelp}
-        >
-          How it works
-        </button>
       </div>
     </section>
   );

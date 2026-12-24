@@ -10,8 +10,6 @@ import {
   hasJapaneseRewardText,
 } from "~/app/timeline/_lib/reward-labels";
 import { useEffect, useState } from "react";
-
-import type { RefObject } from "react";
 import {
   incomeResourceLabels,
   type IncomeLedgerCell,
@@ -26,6 +24,14 @@ import {
   formatCalendarDay,
   formatScheduleDate,
 } from "~/app/timeline/_lib/schedule-date";
+import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
+import { standardSsrOdds } from "~/app/timeline/_lib/summon-cost";
+import { ScheduleConfidenceKey } from "~/app/_components/schedule-confidence-key";
+import {
+  SpineList,
+  SpineStepRow,
+  type SpineStep,
+} from "~/app/_components/spine";
 import {
   timelineLayout,
   timelineSchedule,
@@ -54,27 +60,66 @@ export type NextPityInfo =
   | { status: "upcoming"; day: string }
   | { status: "none" };
 
+export type IdleForecastSnapshot = {
+  today: string;
+  pullBudget: { total: number; multis: number; singles: number };
+};
+
+function compactCountdown(day: string, today: string): string {
+  const diff = calendarDayDistance(today, day);
+  if (diff <= 0) return "Today";
+  return `${diff}d`;
+}
+
+const gettingStartedSteps: readonly SpineStep[] = [
+  {
+    step: 1,
+    tone: "primary",
+    title: "Enter your balances",
+    description: "Add your Saint Quartz, fragments, and tickets on the left.",
+  },
+  {
+    step: 2,
+    tone: "neutral",
+    title: "Check events and banners",
+    description: "Click any bar for dates, rewards, and rate-up Servants.",
+  },
+  {
+    step: 3,
+    tone: "neutral",
+    title: "Plan your rolls",
+    description:
+      "Click any date or banner to budget pulls, check NP1–NP6 odds, and see when you'll reach pity.",
+  },
+];
+
 export const detailsSyncPromptDismissedKey =
   "fgo-chronicle:details-sync-prompt-dismissed:v1";
 
 export function TimelineDetailsPlaceholder({
   profile,
   signedIn = false,
+  mobileSheet = false,
+  onClose,
   onOpenProfile,
   onOpenAccount,
-  onChooseDate,
-  planButtonRef,
+  onExportBackup,
+  onJumpToDay,
   nextPity,
+  forecastSnapshot,
   scheduleYear,
   includeNextScheduleYear,
 }: {
   profile: PlayerForecastProfile | null;
   signedIn?: boolean;
+  mobileSheet?: boolean;
+  onClose?: () => void;
   onOpenProfile: () => void;
   onOpenAccount?: () => void;
-  onChooseDate?: () => void;
-  planButtonRef?: RefObject<HTMLButtonElement | null>;
+  onExportBackup?: () => void;
+  onJumpToDay?: (day: string) => void;
   nextPity?: NextPityInfo;
+  forecastSnapshot?: IdleForecastSnapshot;
   scheduleYear?: number;
   includeNextScheduleYear?: boolean;
 }) {
@@ -101,90 +146,159 @@ export function TimelineDetailsPlaceholder({
       // Ignore storage access errors in restricted browsing modes.
     }
   }
+
+  const today =
+    forecastSnapshot?.today ?? new Date().toISOString().slice(0, 10);
+  const budget = forecastSnapshot?.pullBudget;
+  const approxOdds =
+    budget !== undefined
+      ? Math.round(standardSsrOdds(budget.total) * 100)
+      : null;
+
   return (
     <TimelinePanel
       className="timeline-details-empty"
-      empty
+      empty={!mobileSheet}
       aria-labelledby="timeline-about-heading"
     >
-      <section className="timeline-overview-section">
-        <h2 id="timeline-about-heading">Global schedule planner</h2>
-        <p>
-          Track upcoming FGO Global events, banners, and your future Saint
-          Quartz and ticket budget across the next two years.
-        </p>
-        <div className="timeline-overview-actions">
-          {onChooseDate ? (
+      <section className="timeline-idle-header-band">
+        <div className="timeline-idle-title-row">
+          <h2 id="timeline-about-heading" className="timeline-idle-title">
+            FGO NA Summon Planner
+          </h2>
+          {mobileSheet && onClose ? (
             <button
               type="button"
-              ref={planButtonRef}
-              className="timeline-tonal-button"
-              onClick={onChooseDate}
+              className="timeline-close-button timeline-idle-mobile-close"
+              aria-label="Close details"
+              title="Close details"
+              onClick={onClose}
             >
-              Plan summons
+              <span aria-hidden="true">×</span>
             </button>
           ) : null}
-          <button
-            id="timeline-overview-balances-button"
-            type="button"
-            className="timeline-tonal-button"
-            onClick={onOpenProfile}
-          >
-            {profile ? "View balances" : "Add balances"}
-          </button>
         </div>
+        {profile ? (
+          <>
+            <div className="timeline-idle-budget-row">
+              <div className="timeline-idle-budget-main">
+                {budget ? (
+                  <p className="timeline-snapshot-pulls">
+                    <strong>
+                      {budget.total.toLocaleString("en-NZ")}{" "}
+                      {budget.total === 1 ? "pull" : "pulls"}
+                    </strong>{" "}
+                    <span>
+                      · {budget.multis}m+{budget.singles}s
+                      {approxOdds !== null ? ` · ~${approxOdds}% NP1 SSR` : ""}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+              <button
+                id="timeline-overview-balances-button"
+                type="button"
+                className="timeline-tonal-button timeline-idle-edit-btn"
+                onClick={onOpenProfile}
+              >
+                Edit balances
+              </button>
+            </div>
+            <div className="timeline-idle-meta-lines">
+              {nextPity?.status === "reached" ? (
+                <p className="timeline-overview-pity">Pity ready now</p>
+              ) : nextPity?.status === "upcoming" ? (
+                <p className="timeline-overview-pity">
+                  {onJumpToDay ? (
+                    <button
+                      type="button"
+                      className="timeline-idle-pity-jump"
+                      onClick={() => onJumpToDay(nextPity.day)}
+                    >
+                      Next pity on{" "}
+                      <time dateTime={nextPity.day}>
+                        {formatCalendarDay(nextPity.day)}
+                      </time>{" "}
+                      · in {compactCountdown(nextPity.day, today)}
+                    </button>
+                  ) : (
+                    <>
+                      Next pity on{" "}
+                      <time dateTime={nextPity.day}>
+                        {formatCalendarDay(nextPity.day)}
+                      </time>{" "}
+                      · in {compactCountdown(nextPity.day, today)}
+                    </>
+                  )}
+                </p>
+              ) : null}
+              <p className="timeline-idle-snapshot-meta">
+                Snapshot{" "}
+                <time dateTime={profile.snapshot.effectiveDate}>
+                  {formatCalendarDay(profile.snapshot.effectiveDate)}
+                </time>
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="timeline-idle-explainer">
+              See upcoming banners, events, and how much Saint Quartz
+              you&apos;ll save before they arrive.
+            </p>
+            <div className="timeline-overview-actions timeline-idle-cta-row">
+              <button
+                id="timeline-overview-balances-button"
+                type="button"
+                className="timeline-primary-button"
+                onClick={onOpenProfile}
+              >
+                Set starting balances
+              </button>
+            </div>
+          </>
+        )}
       </section>
 
       {!profile ? (
-        <section className="timeline-overview-section timeline-detail-section">
-          <h3>Getting started</h3>
-          <ol className="timeline-overview-steps">
-            <li>
-              <span className="timeline-step-badge" aria-hidden="true">
-                1
-              </span>
-              <div>
-                <strong>Enter your starting balances</strong>
-                <p>
-                  Add your current SQ, tickets, story progress, and login count
-                  in <em>Starting balances</em>.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span className="timeline-step-badge" aria-hidden="true">
-                2
-              </span>
-              <div>
-                <strong>Check events and banners</strong>
-                <p>
-                  Select any bar to view dates, rewards, and rate-up Servants.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span className="timeline-step-badge" aria-hidden="true">
-                3
-              </span>
-              <div>
-                <strong>Budget your rolls</strong>
-                <p>
-                  Select any date column or <em>Plan summons</em> to budget your
-                  rolls and check pity odds.
-                </p>
-              </div>
-            </li>
-          </ol>
+        <section
+          className="timeline-idle-spine-section"
+          aria-labelledby="timeline-idle-spine-heading"
+        >
+          <div className="timeline-idle-spine-head">
+            <h3 id="timeline-idle-spine-heading">Getting started</h3>
+          </div>
+          <SpineList>
+            {gettingStartedSteps.map((step) => (
+              <SpineStepRow key={step.step} {...step} />
+            ))}
+          </SpineList>
         </section>
-      ) : !signedIn && !syncPromptDismissed && onOpenAccount ? (
-        <section className="timeline-overview-section timeline-detail-section timeline-sync-prompt">
-          <h3>Back up your planner</h3>
-          <p>
-            Your balances and plans are currently saved only in this browser.
-            Sign in with Google to back them up and sync across devices. Only an
-            account ID is saved, with no access to your email or Google Drive.
+      ) : null}
+
+      {profile && !signedIn && !syncPromptDismissed && onOpenAccount ? (
+        <section
+          className="timeline-idle-backup-card"
+          aria-labelledby="timeline-idle-backup-heading"
+        >
+          <div className="timeline-idle-backup-head">
+            <h3 id="timeline-idle-backup-heading">Back up your planner</h3>
+            <button
+              type="button"
+              className="timeline-idle-backup-dismiss"
+              aria-label="Dismiss backup prompt"
+              title="Dismiss backup prompt"
+              onClick={dismissSyncPrompt}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+          <p className="timeline-idle-backup-copy">
+            Your balances and plans are stored only in this browser. Sign in
+            with Google to sync across devices (only your Google account ID is
+            saved), or download a JSON backup.
           </p>
-          <div className="timeline-overview-actions">
+          <div className="timeline-idle-backup-actions">
             <button
               type="button"
               className="timeline-primary-button"
@@ -192,121 +306,80 @@ export function TimelineDetailsPlaceholder({
             >
               Sign in with Google
             </button>
-            <button
-              type="button"
-              className="timeline-sync-prompt-dismiss"
-              aria-label="Dismiss cloud backup prompt"
-              onClick={dismissSyncPrompt}
-            >
-              Dismiss
-            </button>
+            {onExportBackup ? (
+              <button
+                type="button"
+                className="timeline-idle-backup-export"
+                onClick={onExportBackup}
+              >
+                Export JSON
+              </button>
+            ) : null}
           </div>
         </section>
       ) : null}
 
-      <section className="timeline-overview-section timeline-detail-section">
-        <h3>Pull bar colours</h3>
-        <div className="timeline-pity-legend">
-          <span>
-            <i data-swatch="tier-1" aria-hidden="true" />
-            1× Pity
-          </span>
-          <span>
-            <i data-swatch="tier-2" aria-hidden="true" />
-            2×
-          </span>
-          <span>
-            <i data-swatch="tier-3" aria-hidden="true" />
-            3×
-          </span>
-          <span>
-            <i data-swatch="tier-4" aria-hidden="true" />
-            4×
-          </span>
-          <span>
-            <i data-swatch="tier-5" aria-hidden="true" />
-            5×+
-          </span>
-          <span>
-            <i data-swatch="reserve" aria-hidden="true" />
-            Below reserve
-          </span>
+      <section className="timeline-reference-key" aria-label="Reference key">
+        <div className="timeline-reference-key-body">
+          <div className="timeline-reference-block">
+            <h3>Pull bar colours</h3>
+            <div className="timeline-pity-legend">
+              <span>
+                <i data-swatch="tier-1" aria-hidden="true" />
+                1× Pity
+              </span>
+              <span>
+                <i data-swatch="tier-2" aria-hidden="true" />
+                2×
+              </span>
+              <span>
+                <i data-swatch="tier-3" aria-hidden="true" />
+                3×
+              </span>
+              <span>
+                <i data-swatch="tier-4" aria-hidden="true" />
+                4×
+              </span>
+              <span>
+                <i data-swatch="tier-5" aria-hidden="true" />
+                5×+
+              </span>
+              <span>
+                <i data-swatch="reserve" aria-hidden="true" />
+                Below reserve
+              </span>
+            </div>
+          </div>
+
+          <div className="timeline-reference-block">
+            <h3>Schedule confidence</h3>
+            <ScheduleConfidenceKey />
+          </div>
+
+          <div className="timeline-reference-block timeline-shortcuts-block">
+            <h3>Keyboard shortcuts</h3>
+            <dl className="timeline-shortcut-list">
+              <div>
+                <dt>
+                  <kbd>T</kbd>
+                </dt>
+                <dd>Jump to today</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>←</kbd> <kbd>→</kbd>
+                </dt>
+                <dd>Scroll week (Shift for day)</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>/</kbd>
+                </dt>
+                <dd>Search servants &amp; events</dd>
+              </div>
+            </dl>
+          </div>
         </div>
-      </section>
-
-      <section className="timeline-overview-section timeline-detail-section">
-        <h3>Status & shortcuts</h3>
-        {profile ? (
-          <p className="timeline-overview-status">
-            Forecast starts on{" "}
-            <time dateTime={profile.snapshot.effectiveDate}>
-              {formatCalendarDay(profile.snapshot.effectiveDate)}
-            </time>
-            .
-          </p>
-        ) : null}
-        {nextPity?.status === "reached" ? (
-          <p className="timeline-overview-pity">
-            {nextPity.count >= 2
-              ? `Pity ×${nextPity.count} ready today.`
-              : "First pity ready today."}
-          </p>
-        ) : nextPity?.status === "upcoming" ? (
-          <p className="timeline-overview-pity">
-            First pity reached on{" "}
-            <time dateTime={nextPity.day}>
-              {formatCalendarDay(nextPity.day)}
-            </time>
-            .
-          </p>
-        ) : null}
-        <dl className="timeline-shortcut-list">
-          <div>
-            <dt>
-              <kbd>T</kbd>
-            </dt>
-            <dd>Jump to today</dd>
-          </div>
-          <div>
-            <dt>
-              <kbd>←</kbd> <kbd>→</kbd>
-            </dt>
-            <dd>Scroll week (Shift for day)</dd>
-          </div>
-          <div>
-            <dt>
-              <kbd>/</kbd>
-            </dt>
-            <dd>Search servants & events</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="timeline-overview-section timeline-detail-section">
-        <h3>Schedule confidence</h3>
-        <ul
-          className="timeline-confidence-key"
-          aria-label="Schedule confidence key"
-        >
-          <li data-status="OFFICIAL">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Official</strong> - Confirmed by FGO Global announcements
-            </span>
-          </li>
-          <li data-status="CURATED">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Curated</strong> - Verified or refined by maintainers
-            </span>
-          </li>
-          <li data-status="JP_PROJECTED">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Projected</strong> - Estimated from JP (+2 years)
-            </span>
-          </li>
-        </ul>
       </section>
 
       <footer className="timeline-support-footer">
@@ -336,7 +409,8 @@ export function TimelineDetailsPlaceholder({
           <span>Free, ad-free fan project</span>
           <span aria-hidden="true">·</span>
           <a href={kofiSupportUrl} target="_blank" rel="noopener noreferrer">
-            Support hosting on Ko-fi
+            Support hosting on Ko-fi <span aria-hidden="true">↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
           <span aria-hidden="true">·</span>
           <Link href="/privacy">Privacy policy</Link>
@@ -466,7 +540,7 @@ export function TimelineIncomeDetails({
         <p>
           {excludedCount === 0
             ? pendingCount === 0
-              ? "No rewards are excluded."
+              ? "All rewards counted."
               : ""
             : excludedCount === 1
               ? "1 excluded reward is not counted."
@@ -526,13 +600,29 @@ export function TimelineIncomeDetails({
                 </small>
                 {needsDecision ? (
                   <small className="timeline-reward-decision-status">
-                    Needs your choice. This reward is currently{" "}
-                    {contribution.included ? "included" : "excluded"} in your
-                    forecast.
+                    Needs your choice (currently{" "}
+                    {contribution.included ? "included" : "excluded"}).
                   </small>
                 ) : null}
-                {contribution.inclusionReason ? (
-                  <small>{contribution.inclusionReason}</small>
+                {contribution.inclusionReason ||
+                contribution.eligibility ||
+                contribution.assumption ? (
+                  <small>
+                    {[
+                      contribution.inclusionReason,
+                      contribution.eligibility
+                        ? englishRewardLabel(
+                            contribution.eligibility,
+                            rewardLabelContext,
+                          )
+                        : null,
+                      contribution.assumption
+                        ? `Assumption: ${contribution.assumption}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
                 ) : null}
                 {hasJapaneseRewardText(contribution.rewardSource.name) &&
                 sourceLabel !== contribution.rewardSource.name ? (
@@ -541,23 +631,13 @@ export function TimelineIncomeDetails({
                     {contribution.rewardSource.name}
                   </details>
                 ) : null}
-                {contribution.eligibility ? (
-                  <small>
-                    {englishRewardLabel(
-                      contribution.eligibility,
-                      rewardLabelContext,
-                    )}
-                  </small>
-                ) : null}
-                {contribution.assumption ? (
-                  <small>Assumption: {contribution.assumption}</small>
-                ) : null}
                 <a
                   href={contribution.rewardSource.evidenceUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 >
-                  View source
+                  View source <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
                 </a>
                 {contribution.nature === "CONDITIONAL" ? (
                   <RewardInclusionControls
@@ -590,9 +670,12 @@ export function TimelineIncomeDetails({
       </section>
 
       {profile ? (
-        <p className="timeline-details-message">
-          This balance is calculated from your snapshot dated{" "}
-          {profile.snapshot.effectiveDate}.
+        <p className="timeline-details-note">
+          Calculated from your{" "}
+          <time dateTime={profile.snapshot.effectiveDate}>
+            {formatCalendarDay(profile.snapshot.effectiveDate)}
+          </time>{" "}
+          snapshot.
         </p>
       ) : (
         <div className="timeline-details-message">
@@ -752,11 +835,7 @@ export function TimelineEntryDetails({
       ) : null}
 
       {waitingForDetails ? (
-        <p
-          className="timeline-details-message"
-          data-state="loading"
-          role="status"
-        >
+        <p className="timeline-details-note" data-state="loading" role="status">
           Loading details…
         </p>
       ) : null}
@@ -770,7 +849,7 @@ export function TimelineEntryDetails({
           <p>
             {data
               ? "Showing the last loaded details. The update failed."
-              : "The details could not load."}
+              : "Couldn't load details."}
           </p>
           <button type="button" onClick={() => details.refetch()}>
             Retry details
@@ -778,7 +857,7 @@ export function TimelineEntryDetails({
         </div>
       ) : data && details.isFetching ? (
         <p
-          className="timeline-details-message"
+          className="timeline-details-note"
           data-state="refreshing"
           role="status"
         >
@@ -814,7 +893,8 @@ export function TimelineEntryDetails({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Official notice
+                    Official notice <span aria-hidden="true">↗</span>
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 ) : null}
               </li>
@@ -889,26 +969,29 @@ export function TimelineEntryDetails({
                                   : reward.reviewedAt
                                     ? ""
                                     : " · Unreviewed"}
+                                {!reward.expectedAt
+                                  ? " · No forecast date"
+                                  : ""}
                               </small>
                               {!inclusion.inclusionResolved ? (
                                 <small className="timeline-reward-decision-status">
                                   Needs your choice. Excluded by default.
                                 </small>
                               ) : null}
-                              {inclusion.inclusionReason ? (
-                                <small>{inclusion.inclusionReason}</small>
-                              ) : null}
-                              {reward.eligibility ? (
+                              {inclusion.inclusionReason ||
+                              reward.eligibility ? (
                                 <small>
-                                  {englishRewardLabel(
-                                    reward.eligibility,
-                                    sourceContext,
-                                  )}
-                                </small>
-                              ) : null}
-                              {!reward.expectedAt ? (
-                                <small>
-                                  No forecast date is available yet.
+                                  {[
+                                    inclusion.inclusionReason,
+                                    reward.eligibility
+                                      ? englishRewardLabel(
+                                          reward.eligibility,
+                                          sourceContext,
+                                        )
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </small>
                               ) : null}
                               {reward.nature === "CONDITIONAL" ? (
@@ -933,7 +1016,7 @@ export function TimelineEntryDetails({
               })}
             </ul>
           ) : (
-            <p>Reward data is not available for this event.</p>
+            <p className="timeline-details-note">No reward data yet.</p>
           )}
         </section>
       ) : null}
@@ -1000,7 +1083,8 @@ export function TimelineEntryDetails({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Global source
+              Global source <span aria-hidden="true">↗</span>
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
           {data?.sourceUrl ? (
@@ -1010,7 +1094,8 @@ export function TimelineEntryDetails({
               target="_blank"
               rel="noopener noreferrer"
             >
-              View source
+              View source <span aria-hidden="true">↗</span>
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
         </div>

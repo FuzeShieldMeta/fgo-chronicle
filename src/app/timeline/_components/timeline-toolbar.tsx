@@ -21,6 +21,7 @@ export const TimelineToolbar = memo(function TimelineToolbar({
   onJumpToMonth: (day: string) => void;
 }) {
   const monthJumpRef = useRef<HTMLElement | null>(null);
+  const [fadeLeft, setFadeLeft] = useState(false);
   const [fadeRight, setFadeRight] = useState(false);
 
   const yearGroups = useMemo(() => {
@@ -40,9 +41,13 @@ export const TimelineToolbar = memo(function TimelineToolbar({
   const updateFade = useCallback(() => {
     const nav = monthJumpRef.current;
     if (!nav) return;
+    const hasOverflowLeft = nav.scrollLeft > 2;
     const hasOverflowRight =
       nav.scrollWidth > nav.clientWidth + 2 &&
       nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+    setFadeLeft((current) =>
+      current === hasOverflowLeft ? current : hasOverflowLeft,
+    );
     setFadeRight((current) =>
       current === hasOverflowRight ? current : hasOverflowRight,
     );
@@ -91,6 +96,7 @@ export const TimelineToolbar = memo(function TimelineToolbar({
       <nav
         ref={monthJumpRef}
         className="timeline-month-jump"
+        data-fade-left={fadeLeft ? "true" : "false"}
         data-fade-right={fadeRight ? "true" : "false"}
         aria-label="Jump to month"
       >

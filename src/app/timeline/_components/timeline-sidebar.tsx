@@ -7,7 +7,6 @@ import {
   type Dispatch,
   type MutableRefObject,
   type ReactNode,
-  type RefObject,
   type SetStateAction,
 } from "react";
 import type { FeaturedServant } from "~/shared/featured-servants";
@@ -42,7 +41,10 @@ import {
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import { BannerCampaignDetails } from "./banner-campaign-details";
 import { PaidCampaignDetails } from "./paid-campaign-details";
-import { PlannerBackupControls } from "./planner-backup-controls";
+import {
+  downloadPlannerBackupJson,
+  PlannerBackupControls,
+} from "./planner-backup-controls";
 import { PlannerChangesDetails } from "./planner-changes-details";
 import { PlayerForecastPanel } from "./player-forecast-panel";
 import type { SummonPlanSpending } from "./summon-plan-panel";
@@ -95,6 +97,7 @@ const pullDisplayOptions = [
 
 export interface TimelineSidebarProps {
   active: boolean;
+  mobileOverviewOpen?: boolean;
   labelledBy: string;
   selectionKey: string;
   returnFocusId?: string;
@@ -261,13 +264,14 @@ export interface TimelineSidebarProps {
   ) => Promise<boolean>;
   selectedEntry: TimelineEntry | null;
   onOpenStartingBalances: () => void;
-  onToggleSummonDateSelection: () => void;
-  planButtonRef: RefObject<HTMLButtonElement | null>;
+  onJumpToDay?: (day: string) => void;
   nextPity?: PlaceholderProps["nextPity"];
+  startPullBudget?: { total: number; multis: number; singles: number };
 }
 
 export const TimelineSidebar = memo(function TimelineSidebar({
   active,
+  mobileOverviewOpen = false,
   labelledBy,
   selectionKey,
   returnFocusId,
@@ -386,9 +390,9 @@ export const TimelineSidebar = memo(function TimelineSidebar({
   onPlanPickup,
   selectedEntry,
   onOpenStartingBalances,
-  onToggleSummonDateSelection,
-  planButtonRef,
+  onJumpToDay,
   nextPity,
+  startPullBudget,
 }: TimelineSidebarProps) {
   const { setPanel: setSettingsPanel } = useTimelineSettings();
   const plannedBannerKeys = useMemo(
@@ -400,6 +404,15 @@ export const TimelineSidebar = memo(function TimelineSidebar({
       ),
     [summonSessions],
   );
+  const idleForecastSnapshot = useMemo<
+    PlaceholderProps["forecastSnapshot"]
+  >(() => {
+    if (!startPullBudget) return undefined;
+    return {
+      today,
+      pullBudget: startPullBudget,
+    };
+  }, [startPullBudget, today]);
 
   return (
     <TimelineDetailsLayer
@@ -851,11 +864,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
         <TimelineDetailsPlaceholder
           profile={playerProfile}
           signedIn={signedIn}
+          mobileSheet={mobileOverviewOpen}
+          onClose={mobileOverviewOpen ? onClose : undefined}
           onOpenProfile={onOpenStartingBalances}
           onOpenAccount={() => setSettingsPanel("account")}
-          onChooseDate={onToggleSummonDateSelection}
-          planButtonRef={planButtonRef}
+          onExportBackup={() => downloadPlannerBackupJson(plannerPayload)}
+          onJumpToDay={onJumpToDay}
           nextPity={nextPity}
+          forecastSnapshot={idleForecastSnapshot}
           scheduleYear={Number(scheduleStartDay.slice(0, 4))}
           includeNextScheduleYear={scheduleStartDay.slice(5, 7) === "12"}
         />

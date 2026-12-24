@@ -125,12 +125,46 @@ test("no Plan button / servant portrait collision inside desktop rails", async (
   expect(collisions).toEqual([]);
 });
 
-test("mobile portrait initial load scrolls past Starting balances to Today", async ({
+test("mobile portrait initial load shows Starting balances for newcomers and scrolls to Today for fresh profiles", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector(".timeline-scroll");
+        return scroller ? scroller.scrollLeft : -1;
+      }),
+    )
+    .toBe(0);
+
+  const today = new Date().toISOString().slice(0, 10);
+  await page.evaluate((effectiveDate) => {
+    window.localStorage.setItem(
+      "fgo-chronicle:player-forecast:v2",
+      JSON.stringify({
+        version: 2,
+        snapshot: {
+          effectiveDate,
+          balances: {
+            SAINT_QUARTZ: 300,
+            SAINT_QUARTZ_FRAGMENT: 0,
+            SUMMON_TICKET: 10,
+            HOLY_GRAIL: 0,
+            CRYSTALLIZED_LORE: 0,
+          },
+        },
+        cumulativeLoginCount: 100,
+        consecutiveLoginDay: null,
+        includeMonthlyManaPrismTickets: true,
+        includeWeeklyMasterMissions: true,
+      }),
+    );
+  }, today);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect
     .poll(async () =>
       page.evaluate(() => {

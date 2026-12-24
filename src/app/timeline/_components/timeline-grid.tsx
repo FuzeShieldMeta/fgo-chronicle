@@ -1118,7 +1118,7 @@ const DateAxisTrack = memo(function DateAxisTrack({
             title={`Balances counted from ${formatCalendarDay(staleSnapshotDate)}. Click to update balances to today.`}
             aria-label={`Balances as of ${formatCalendarDay(staleSnapshotDate)}. Update balances to today.`}
           >
-            As of {formatShortCalendarDay(staleSnapshotDate, today)} · Update
+            {formatShortCalendarDay(staleSnapshotDate, today)} · Update
           </button>
         ) : null}
       </div>
