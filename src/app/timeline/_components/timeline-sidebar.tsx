@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { CommunitySpellingsToggle } from "~/app/_components/community-spellings-provider";
+import { CommunitySpellingsCheckbox } from "~/app/_components/community-spellings-provider";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import type { TimelineEntry } from "../_lib/timeline-types";
@@ -61,6 +61,7 @@ import { TimelineMethodologyDetails } from "./timeline-methodology";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import {
+  ForecastCountInput,
   StartingBalanceInput,
   type PullDisplay,
 } from "./timeline-pull-forecast";
@@ -461,10 +462,10 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   ))}
                 </div>
               </div>
-              <CommunitySpellingsToggle />
               <div className="timeline-settings-subsection">
-                <h4>Timeline stacking</h4>
+                <h4>Display options</h4>
                 <div className="timeline-settings-checkbox-list">
+                  <CommunitySpellingsCheckbox />
                   <label className="summon-checkbox-field">
                     <input
                       type="checkbox"
@@ -561,7 +562,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   </details>
                 )}
               </section>
-              <div className="timeline-settings-toggle-group">
+              <div className="timeline-settings-forecast-options">
+                <h4>Forecast options</h4>
                 <label className="summon-checkbox-field">
                   <input
                     type="checkbox"
@@ -571,6 +573,14 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                     }
                   />
                   Count SQ fragments in pull forecast (7 fragments = 1 SQ)
+                </label>
+                <label className="timeline-reserve-pulls-field">
+                  Reserve pulls (0 = off)
+                  <ForecastCountInput
+                    name="reservePulls"
+                    amount={playerProfile?.reservePulls ?? 0}
+                    onSave={onReservePullsChange}
+                  />
                 </label>
               </div>
               <PlayerForecastPanel
@@ -583,7 +593,6 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                 onConsecutiveLoginDayChange={onConsecutiveLoginDayChange}
                 onMonthlyTicketsChange={onMonthlyTicketsChange}
                 onWeeklyMissionsChange={onWeeklyMissionsChange}
-                onReservePullsChange={onReservePullsChange}
                 settingsOnly
               />
             </>

@@ -6,7 +6,7 @@ import { TimelineSettingsDetails } from "~/app/timeline/_components/timeline-set
 import { emptyForecastBalances } from "~/app/timeline/_lib/player-forecast";
 
 describe("Timeline settings", () => {
-  it("places Google cloud sync below Timeline & appearance when signed out", () => {
+  it("places Sync & data below Display & timeline when signed out", () => {
     const html = renderToStaticMarkup(
       <TimelineSettingsDetails signedIn={false} onClose={() => undefined} />,
     );
@@ -16,13 +16,15 @@ describe("Timeline settings", () => {
     expect(html).toContain(
       "Sync across devices with Google. Only your Google account ID is saved (your email is not stored).",
     );
-    expect(html.indexOf("Timeline &amp; appearance")).toBeLessThan(
-      html.indexOf("Cloud sync"),
+    expect(html.indexOf("Display &amp; timeline")).toBeLessThan(
+      html.indexOf("Sync &amp; data"),
     );
     expect(html).toContain('role="group" aria-label="Appearance"');
     expect(html).toContain('href="/methodology"');
     expect(html).toContain('id="timeline-settings-heading"');
     expect(html).toContain("Tools &amp; guides");
+    // Privacy policy appears exactly once
+    expect(html.match(/Privacy policy/g)).toHaveLength(1);
   });
 
   it("renders Settings sections in canonical order when all slots are provided", () => {
@@ -37,18 +39,18 @@ describe("Timeline settings", () => {
       />,
     );
 
-    const displayIdx = html.indexOf("Timeline &amp; appearance");
     const profileIdx = html.indexOf("Forecast profile");
-    const syncIdx = html.indexOf("Cloud sync");
-    const backupIdx = html.indexOf("Local backup &amp; reset");
+    const displayIdx = html.indexOf("Display &amp; timeline");
+    const syncIdx = html.indexOf("Sync &amp; data");
+    const backupSlotIdx = html.indexOf("Backup slot");
     const aboutIdx = html.indexOf("Tools &amp; guides");
-    expect(displayIdx).toBeGreaterThan(-1);
-    expect(displayIdx).toBeLessThan(profileIdx);
-    expect(profileIdx).toBeLessThan(syncIdx);
-    expect(syncIdx).toBeLessThan(backupIdx);
-    expect(backupIdx).toBeLessThan(aboutIdx);
+    expect(profileIdx).toBeGreaterThan(-1);
+    expect(profileIdx).toBeLessThan(displayIdx);
+    expect(displayIdx).toBeLessThan(syncIdx);
+    expect(syncIdx).toBeLessThan(backupSlotIdx);
+    expect(backupSlotIdx).toBeLessThan(aboutIdx);
     expect(html).toContain('dateTime="2026-12-21">Dec 21, 2026</time>');
-    expect(html).toContain("Privacy policy");
+    expect(html.match(/Privacy policy/g)).toHaveLength(1);
   });
 
   it("omits Schedule data updated when lastCheckedAt is missing or invalid", () => {

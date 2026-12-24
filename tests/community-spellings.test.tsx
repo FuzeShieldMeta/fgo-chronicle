@@ -10,8 +10,8 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CommunitySpellingsCheckbox,
   CommunitySpellingsProvider,
-  CommunitySpellingsToggle,
 } from "~/app/_components/community-spellings-provider";
 import {
   ScheduleLedgerClient,
@@ -19,6 +19,7 @@ import {
   type ScheduleRow,
 } from "~/app/schedule/[year]/_components/schedule-ledger-client";
 import { ServantDirectoryClient } from "~/app/servants/_components/servant-directory-client";
+import { ServantBannerList } from "~/app/servants/[slug]/_components/servant-banner-list";
 import { ServantDisplayHeading } from "~/app/servants/[slug]/_components/servant-display-heading";
 import {
   buildServantAliasSubtitle,
@@ -60,7 +61,7 @@ afterEach(() => {
 });
 
 describe("formatServantDisplayName", () => {
-  it("applies all 9 visual community spellings at whole-phrase boundaries only", () => {
+  it("applies all visual community spellings at whole-phrase boundaries only", () => {
     const cases: Array<[string, string]> = [
       ["Altria Pendragon", "Artoria Pendragon"],
       ["Altria Pendragon (Alter)", "Artoria Pendragon (Alter)"],
@@ -75,6 +76,10 @@ describe("formatServantDisplayName", () => {
       ["Ptolemaîos", "Ptolemy"],
       ["Kōnstantînos XI", "Constantine XI"],
       ["Hephaistíon", "Hephaestion"],
+      ["Attila the San(ta)", "Altera the San(ta)"],
+      ["Brynhild", "Brynhildr"],
+      ["Brynhild (Berserker)", "Brynhildr (Berserker)"],
+      ["Takeda Harunobu", "Takeda Shingen"],
     ];
 
     for (const [official, expected] of cases) {
@@ -172,7 +177,7 @@ describe("CommunitySpellingsProvider & UI integration", () => {
 
     render(
       <CommunitySpellingsProvider>
-        <CommunitySpellingsToggle />
+        <CommunitySpellingsCheckbox />
         <ServantDisplayHeading
           officialName="Tam Lin Gawain"
           aliases={["Barghest", "Fairy Knight Gawain"]}
@@ -259,7 +264,7 @@ describe("CommunitySpellingsProvider & UI integration", () => {
   it("sorts /servants directory alphabetically by displayed name when Community spellings is toggled", async () => {
     render(
       <CommunitySpellingsProvider>
-        <CommunitySpellingsToggle />
+        <CommunitySpellingsCheckbox />
         <ServantDirectoryClient
           bannerNames={[null]}
           servants={[
@@ -306,5 +311,62 @@ describe("CommunitySpellingsProvider & UI integration", () => {
       "Tam Lin Gawain",
       "Tam Lin Lancelot",
     ]);
+  });
+
+  it("formats standard banner co-featured Servant notes on /servants/[slug] while leaving paid pool notes verbatim", async () => {
+    render(
+      <CommunitySpellingsProvider>
+        <ServantBannerList
+          initialTodayUtc="2027-01-01"
+          banners={[
+            {
+              id: "banner:std-1",
+              focusHref: "/#focus=banner%3Astd-1",
+              name: "Altria Caster Pickup Summon",
+              startsAtIso: "2027-05-01T04:00:00.000Z",
+              endsAtIso: "2027-05-14T03:59:00.000Z",
+              startsAtPrecision: "EXACT",
+              endsAtPrecision: "EXACT",
+              formatLabel: null,
+              detailNote:
+                "Also featured: Altria Caster, Tam Lin Lancelot +2 more",
+              coFeaturedNames: ["Altria Caster", "Tam Lin Lancelot"],
+              coFeaturedExtraCount: 2,
+              paid: false,
+              statusLabel: "Projected",
+              statusTone: "projected",
+            },
+            {
+              id: "banner:paid-1",
+              focusHref: "/#focus=banner%3Apaid-1",
+              name: "New Year Lucky Bag",
+              startsAtIso: "2027-01-01T04:00:00.000Z",
+              endsAtIso: "2027-01-10T03:59:00.000Z",
+              startsAtPrecision: "EXACT",
+              endsAtPrecision: "EXACT",
+              formatLabel: "Lucky Bag · 15 Paid SQ",
+              detailNote:
+                "Altria & Tam Lin Pool (10 SSRs, 10% odds) · Excluded from SQ forecast.",
+              paid: true,
+              statusLabel: "Projected",
+              statusTone: "projected",
+            },
+          ]}
+        />
+      </CommunitySpellingsProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Also featured: Artoria Caster, Mélusine +2 more"),
+      ).toBeTruthy();
+    });
+    // Banner title and paid pool label remain verbatim
+    expect(screen.getByText("Altria Caster Pickup Summon")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Altria & Tam Lin Pool (10 SSRs, 10% odds) · Excluded from SQ forecast.",
+      ),
+    ).toBeTruthy();
   });
 });

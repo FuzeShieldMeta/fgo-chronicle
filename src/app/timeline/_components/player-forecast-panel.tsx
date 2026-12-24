@@ -58,7 +58,6 @@ export function PlayerForecastPanel({
   onConsecutiveLoginDayChange,
   onMonthlyTicketsChange,
   onWeeklyMissionsChange,
-  onReservePullsChange,
 }: {
   profile: PlayerForecastProfile | null;
   today: string;
@@ -70,7 +69,6 @@ export function PlayerForecastPanel({
   onConsecutiveLoginDayChange?: (day: number | null) => void;
   onMonthlyTicketsChange?: (enabled: boolean) => void;
   onWeeklyMissionsChange?: (enabled: boolean) => void;
-  onReservePullsChange?: (reserve: number) => void;
 }) {
   const catalogue = useStoryCatalogue();
   const optionalStoryChapters = catalogue.filter((chapter) => chapter.optional);
@@ -187,9 +185,7 @@ export function PlayerForecastPanel({
           autoConvertFragments: profile?.autoConvertFragments,
           pullDisplay: profile?.pullDisplay,
           classicStacking: profile?.classicStacking,
-          reservePulls: settingsOnly
-            ? Number(data.get("reservePulls"))
-            : profile?.reservePulls,
+          reservePulls: profile?.reservePulls,
           storyProgress: {
             mainWarId: data.get("mainStory")
               ? Number(data.get("mainStory"))
@@ -423,30 +419,6 @@ export function PlayerForecastPanel({
           Weekly Master Mission fragments
         </label>
       </fieldset>
-      {settingsOnly ? (
-        <label>
-          Reserve pulls (0 = off)
-          {onReservePullsChange ? (
-            <ForecastCountInput
-              name="reservePulls"
-              amount={profile?.reservePulls ?? 0}
-              onSave={onReservePullsChange}
-              {...fieldAttributes("reservePulls")}
-            />
-          ) : (
-            <input
-              type="number"
-              inputMode="numeric"
-              min="0"
-              step="1"
-              name="reservePulls"
-              defaultValue={profile?.reservePulls ?? 0}
-              {...fieldAttributes("reservePulls")}
-            />
-          )}
-          {fieldError("reservePulls")}
-        </label>
-      ) : null}
 
       {error ? (
         <p className="timeline-form-error" role="alert">

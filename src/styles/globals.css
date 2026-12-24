@@ -3777,7 +3777,8 @@ button[aria-busy="true"],
 .timeline-profile-form select,
 .summon-field input,
 .summon-field select,
-.timeline-search-field input {
+.timeline-search-field input,
+.timeline-reserve-pulls-field input {
   width: 100%;
   min-width: 0;
   min-height: var(--timeline-control-height);
@@ -3795,7 +3796,8 @@ button[aria-busy="true"],
 .timeline-profile-form select:focus-visible,
 .summon-field input:focus-visible,
 .summon-field select:focus-visible,
-.timeline-search-field input:focus-visible {
+.timeline-search-field input:focus-visible,
+.timeline-reserve-pulls-field input:focus-visible {
   outline: 3px solid var(--md-primary);
   outline-offset: 1px;
 }
@@ -4114,15 +4116,6 @@ button[aria-busy="true"],
 .summon-convert-shortfall {
   width: 100%;
   justify-content: center;
-}
-
-.timeline-settings-toggle-group {
-  display: grid;
-  gap: 4px;
-}
-
-.timeline-settings-toggle-group .summon-helper-text {
-  margin: 0;
 }
 
 .summon-spend-fields .summon-field {
@@ -6055,14 +6048,10 @@ button[aria-busy="true"],
   border-top: 0;
 }
 
-.timeline-settings-details .timeline-settings-toggle-group {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--md-outline-variant);
-}
-
 .timeline-settings-balances h4,
-.timeline-settings-subsection h4 {
+.timeline-settings-subsection h4,
+.timeline-settings-forecast-options > h4,
+.timeline-settings-sync-heading h4 {
   margin: 0;
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-label);
@@ -6102,6 +6091,30 @@ button[aria-busy="true"],
   outline-offset: 2px;
 }
 
+.timeline-settings-sync-data-local {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.timeline-settings-forecast-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.timeline-settings-forecast-options .timeline-reserve-pulls-field {
+  display: grid;
+  gap: 6px;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-label);
+  font-weight: 650;
+}
+
+.timeline-settings-forecast-options .timeline-reserve-pulls-field input {
+  font-variant-numeric: tabular-nums;
+}
+
 .timeline-settings-sync-strip p {
   margin: 0;
   color: var(--md-on-surface-variant);
@@ -6121,10 +6134,6 @@ button[aria-busy="true"],
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-
-.timeline-settings-sync-heading h3 {
-  margin: 0;
 }
 
 .timeline-settings-about-blurb {
@@ -6177,10 +6186,6 @@ button[aria-busy="true"],
 .timeline-settings-resource-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 10px;
-}
-
-.timeline-settings-resource-grid label[data-resource="HOLY_GRAIL"] {
-  grid-column: 1;
 }
 
 @media (max-width: 359px) {

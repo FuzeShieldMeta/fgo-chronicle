@@ -100,16 +100,6 @@ export function TimelineSettingsDetails({
         headingId="timeline-settings-heading"
         onClose={onClose}
       />
-      <section className="timeline-detail-section">
-        <h3>Timeline &amp; appearance</h3>
-        <div className="timeline-display-settings">
-          <div className="timeline-settings-subsection">
-            <h4>Appearance</h4>
-            <AppearanceControl variant="segmented" />
-          </div>
-          {timelineDisplay}
-        </div>
-      </section>
       {forecastProfile ? (
         <section className="timeline-detail-section">
           <h3 id="timeline-forecast-profile-heading" tabIndex={-1}>
@@ -118,11 +108,22 @@ export function TimelineSettingsDetails({
           {forecastProfile}
         </section>
       ) : null}
+      <section className="timeline-detail-section">
+        <h3>Display &amp; timeline</h3>
+        <div className="timeline-display-settings">
+          <div className="timeline-settings-subsection">
+            <h4>Appearance</h4>
+            <AppearanceControl variant="segmented" />
+          </div>
+          {timelineDisplay}
+        </div>
+      </section>
       <section className="timeline-detail-section timeline-settings-sync-strip">
+        <h3>Sync &amp; data</h3>
         {signedIn ? (
           <div className="timeline-settings-sync-row">
             <div className="timeline-settings-sync-heading">
-              <h3>Cloud sync</h3>
+              <h4>Cloud sync</h4>
               <span
                 className="timeline-persistence-badge"
                 data-state="persisted"
@@ -140,12 +141,11 @@ export function TimelineSettingsDetails({
             </button>
           </div>
         ) : (
-          <>
-            <h3>Cloud sync</h3>
+          <div className="timeline-settings-subsection">
+            <h4>Cloud sync</h4>
             <p>
               Sync across devices with Google. Only your Google account ID is
-              saved (your email is not stored).{" "}
-              <Link href="/privacy">Privacy policy</Link>
+              saved (your email is not stored).
             </p>
             <div className="timeline-backup-button-row">
               <button
@@ -157,15 +157,14 @@ export function TimelineSettingsDetails({
                 Sign in with Google
               </button>
             </div>
-          </>
+          </div>
         )}
+        {backupControls ? (
+          <div className="timeline-settings-sync-data-local">
+            {backupControls}
+          </div>
+        ) : null}
       </section>
-      {backupControls ? (
-        <section className="timeline-detail-section">
-          <h3>Local backup &amp; reset</h3>
-          {backupControls}
-        </section>
-      ) : null}
       <section className="timeline-detail-section timeline-settings-about">
         <h3>Tools &amp; guides</h3>
         <nav className="timeline-settings-links" aria-label="Planner guides">

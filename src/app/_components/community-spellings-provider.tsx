@@ -99,22 +99,17 @@ export function useCommunitySpellings() {
   return useContext(CommunitySpellingsContext);
 }
 
-export function CommunitySpellingsToggle() {
+export function CommunitySpellingsCheckbox() {
   const { enabled, setEnabled } = useCommunitySpellings();
 
   return (
-    <div className="timeline-settings-subsection">
-      <h4>Servant names</h4>
-      <div className="timeline-settings-checkbox-list">
-        <label className="summon-checkbox-field">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
-          />
-          Community spellings (Artoria, Barghest, and more)
-        </label>
-      </div>
-    </div>
+    <label className="summon-checkbox-field">
+      <input
+        type="checkbox"
+        checked={enabled}
+        onChange={(event) => setEnabled(event.target.checked)}
+      />
+      Community spellings (Artoria, Barghest, and more)
+    </label>
   );
 }

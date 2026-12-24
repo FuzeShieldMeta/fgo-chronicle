@@ -137,6 +137,28 @@ export function PlannerBackupControls({
 
   return (
     <div className="timeline-backup-actions">
+      <div className="timeline-backup-button-row">
+        <button
+          type="button"
+          className="timeline-tonal-button"
+          onClick={download}
+        >
+          Export JSON
+        </button>
+        <label className="timeline-tonal-button timeline-file-button">
+          Import JSON
+          <input
+            type="file"
+            className="sr-only"
+            accept=".json,application/json"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void readBackup(file);
+            }}
+          />
+        </label>
+      </div>
       {persistence !== "unsupported" && persistence !== "checking" ? (
         <div className="timeline-backup-persistence">
           <div className="timeline-persistence-header">
@@ -218,28 +240,6 @@ export function PlannerBackupControls({
           ) : null}
         </div>
       ) : null}
-      <div className="timeline-backup-button-row">
-        <button
-          type="button"
-          className="timeline-tonal-button"
-          onClick={download}
-        >
-          Export JSON
-        </button>
-        <label className="timeline-tonal-button timeline-file-button">
-          Import JSON
-          <input
-            type="file"
-            className="sr-only"
-            accept=".json,application/json"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void readBackup(file);
-            }}
-          />
-        </label>
-      </div>
       {onReset ? (
         <div className="timeline-backup-reset-row">
           <button
