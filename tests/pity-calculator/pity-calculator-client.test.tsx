@@ -9,31 +9,32 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mockUseSearchParams = vi.fn<() => URLSearchParams>();
-
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => mockUseSearchParams(),
-}));
-
 import { PityCalculatorClient } from "~/app/pity-calculator/_components/pity-calculator-client";
 
 afterEach(() => {
   cleanup();
-  mockUseSearchParams.mockReset();
 });
 
 describe("PityCalculatorClient", () => {
-  it("hydrates initial inputs and preset from URL search params", () => {
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams("sq=600&tickets=20&fragments=70&preset=sr-solo"),
+  it("hydrates initial inputs and preset from initialParams", () => {
+    const { container } = render(
+      <PityCalculatorClient
+        initialParams={{
+          sq: "600",
+          tickets: "20",
+          fragments: "70",
+          preset: "sr-solo",
+        }}
+      />,
     );
-
-    const { container } = render(<PityCalculatorClient />);
 
     expect(screen.getByLabelText("Saint Quartz")).toHaveProperty(
       "value",
       "600",
     );
+    expect(
+      screen.getByLabelText("Saint Quartz").getAttribute("inputmode"),
+    ).toBe("numeric");
     expect(screen.getByLabelText("Summon Tickets")).toHaveProperty(
       "value",
       "20",
@@ -43,20 +44,23 @@ describe("PityCalculatorClient", () => {
     expect(screen.getByText("No hard pity")).toBeTruthy();
     expect(screen.getByText("Summon Odds")).toBeTruthy();
     expect(
-      screen.getAllByRole("link", { name: "interactive planner" }),
-    ).toHaveLength(1);
+      screen.getByRole("link", { name: "Open the timeline planner" }),
+    ).toBeTruthy();
     expect(container.textContent).not.toContain("→");
     expect(container.textContent).not.toMatch(/5★|4★|\bSolo\b/i);
   });
 
   it("safely clamps negative, non-numeric, and oversized query params", () => {
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams(
-        "sq=-50&tickets=notanumber&fragments=999999&preset=invalid-preset",
-      ),
+    render(
+      <PityCalculatorClient
+        initialParams={{
+          sq: "-50",
+          tickets: "notanumber",
+          fragments: "999999",
+          preset: "invalid-preset",
+        }}
+      />,
     );
-
-    render(<PityCalculatorClient />);
 
     expect(screen.getByLabelText("Saint Quartz")).toHaveProperty("value", "0");
     expect(screen.getByLabelText("Summon Tickets")).toHaveProperty(
@@ -74,11 +78,9 @@ describe("PityCalculatorClient", () => {
   });
 
   it("shows compact pull summary, zero-suppressed breakdown, and pity shortfall for 300 SQ", () => {
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams("sq=300&tickets=0"),
+    render(
+      <PityCalculatorClient initialParams={{ sq: "300", tickets: "0" }} />,
     );
-
-    render(<PityCalculatorClient />);
 
     expect(screen.getByText("110 pulls")).toBeTruthy();
     expect(screen.getByText("(10 multis)")).toBeTruthy();
@@ -87,20 +89,16 @@ describe("PityCalculatorClient", () => {
   });
 
   it("shows Pity reached when query params supply 900 SQ", () => {
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams("sq=900&tickets=0"),
+    render(
+      <PityCalculatorClient initialParams={{ sq: "900", tickets: "0" }} />,
     );
-
-    render(<PityCalculatorClient />);
 
     expect(screen.getByText("Pity reached")).toBeTruthy();
     expect(screen.getByText(/Guaranteed ★5 on pull 330/)).toBeTruthy();
   });
 
   it("omits breakdown clutter when total pulls is 0", () => {
-    mockUseSearchParams.mockReturnValue(new URLSearchParams("sq=0&tickets=0"));
-
-    render(<PityCalculatorClient />);
+    render(<PityCalculatorClient initialParams={{ sq: "0", tickets: "0" }} />);
 
     expect(screen.getByText("0 pulls")).toBeTruthy();
     expect(screen.queryByText(/0 multis/)).toBeNull();
@@ -112,11 +110,17 @@ describe("PityCalculatorClient", () => {
       value: { writeText },
       configurable: true,
     });
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams("sq=450&tickets=15&fragments=35&preset=ssr-solo"),
-    );
 
-    render(<PityCalculatorClient />);
+    render(
+      <PityCalculatorClient
+        initialParams={{
+          sq: "450",
+          tickets: "15",
+          fragments: "35",
+          preset: "ssr-solo",
+        }}
+      />,
+    );
 
     const shareButton = screen.getByRole("button", { name: "Share odds" });
     fireEvent.click(shareButton);
@@ -129,9 +133,7 @@ describe("PityCalculatorClient", () => {
     });
   });
 
-  it("exposes standardised ★5 and ★4 rate-up preset labels", () => {
-    mockUseSearchParams.mockReturnValue(new URLSearchParams());
-
+  it("exposes standardised ★5 and ★4 rate-up preset labels including 3-way shared ★4", () => {
     render(<PityCalculatorClient />);
 
     const select = screen.getByLabelText<HTMLSelectElement>("Rate-up");
@@ -140,6 +142,7 @@ describe("PityCalculatorClient", () => {
       "★5 Rate-Up (0.8%)",
       "★4 Single Rate-Up (2.1%)",
       "★4 Dual Rate-Up (1.4%)",
+      "★4 Triple Rate-Up (0.8%)",
     ]);
   });
 });

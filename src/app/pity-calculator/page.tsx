@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
 
 import { ContentAppBar } from "~/app/_components/content-app-bar";
 import {
@@ -7,7 +6,7 @@ import {
   buildFaqPageJsonLd,
   serialiseJsonLd,
 } from "~/app/_lib/json-ld";
-import { buildPageMetadata } from "~/app/_lib/site";
+import { buildPageMetadata, getFeaturedScheduleYear } from "~/app/_lib/site";
 import { siteUrl } from "~/app/_lib/site-url";
 import { activeScheduleYears } from "~/app/timeline/_lib/schedule-date";
 import { PityCalculatorClient } from "./_components/pity-calculator-client";
@@ -19,14 +18,35 @@ import {
 } from "./_lib/pity-reference";
 
 export const metadata = buildPageMetadata({
-  title: "FGO Pity & Summon Odds Calculator",
+  title: "FGO Pity Calculator & NP1-NP6 Odds",
   description:
-    "Check your FGO pull count and NP1-NP6 summon odds, including 10+1 bonus pulls and 330-pull pity.",
+    "Calculate FGO pull count, 330-pull pity distance, and NP1-NP6 summon odds from your Saint Quartz and tickets, including 10+1 bonus rolls.",
   path: "/pity-calculator",
 });
 
-export default function PityCalculatorPage() {
+type PitySearchParams = Record<string, string | string[] | undefined>;
+
+function firstParam(value: string | string[] | undefined): string | null {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0] ?? null;
+  return null;
+}
+
+export default async function PityCalculatorPage({
+  searchParams,
+}: {
+  searchParams?: Promise<PitySearchParams>;
+}) {
   const activeYear = activeScheduleYears()[0]!;
+  const featuredYear = getFeaturedScheduleYear();
+  const resolvedParams = searchParams ? await searchParams : {};
+  const initialParams = {
+    sq: firstParam(resolvedParams.sq),
+    tickets: firstParam(resolvedParams.tickets),
+    fragments: firstParam(resolvedParams.fragments),
+    pity: firstParam(resolvedParams.pity),
+    preset: firstParam(resolvedParams.preset),
+  };
 
   return (
     <main className="content-page">
@@ -54,33 +74,10 @@ export default function PityCalculatorPage() {
 
       <div className="pity-sheet-wrap">
         <article className="pity-sheet">
-          <Suspense
-            fallback={
-              <>
-                <div className="pity-top-band">
-                  <header className="pity-editorial-header">
-                    <div className="pity-header-titles">
-                      <h1>FGO Pity &amp; Summon Odds Calculator</h1>
-                      <p className="pity-header-nudge">
-                        Check your pull count and NP1–NP6 odds with 10+1 bonus
-                        rolls and 330-pull hard pity.
-                      </p>
-                    </div>
-                    <div className="pity-header-actions">
-                      <Link className="sheet-btn-primary" href="/">
-                        Open planner
-                      </Link>
-                    </div>
-                  </header>
-                </div>
-                <div className="sheet-callout">
-                  <p>Loading summon calculator…</p>
-                </div>
-              </>
-            }
-          >
-            <PityCalculatorClient />
-          </Suspense>
+          <PityCalculatorClient
+            initialParams={initialParams}
+            featuredYear={featuredYear}
+          />
 
           <section
             className="sheet-section"

@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 
 import { copyTextWithFallback } from "~/app/_lib/clipboard";
+import { getFeaturedScheduleYear } from "~/app/_lib/site";
 import {
   forecastPullBudget,
   formatMultiSingleBreakdown,
@@ -42,6 +42,12 @@ const RATE_PRESETS = [
     rate: standardSummonRates[2].rate,
     pity: null,
   },
+  {
+    id: "sr-triple",
+    label: "★4 Triple Rate-Up (0.8%)",
+    rate: standardSummonRates[3].rate,
+    pity: null,
+  },
 ] as const;
 
 type RatePresetId = (typeof RATE_PRESETS)[number]["id"];
@@ -64,25 +70,37 @@ function resolveInitialIntParam(raw: string | null, fallback: string): string {
   return String(parseNonNegativeInt(raw));
 }
 
-export function PityCalculatorClient() {
-  const searchParams = useSearchParams();
+export type PityCalculatorInitialParams = {
+  sq?: string | null;
+  tickets?: string | null;
+  fragments?: string | null;
+  pity?: string | null;
+  preset?: string | null;
+};
 
+export function PityCalculatorClient({
+  initialParams,
+  featuredYear = getFeaturedScheduleYear(),
+}: {
+  initialParams?: PityCalculatorInitialParams;
+  featuredYear?: number;
+} = {}) {
   const [sqInput, setSqInput] = useState(() =>
-    resolveInitialIntParam(searchParams.get("sq"), "300"),
+    resolveInitialIntParam(initialParams?.sq ?? null, "300"),
   );
   const [ticketsInput, setTicketsInput] = useState(() =>
-    resolveInitialIntParam(searchParams.get("tickets"), "10"),
+    resolveInitialIntParam(initialParams?.tickets ?? null, "10"),
   );
   const [fragmentsInput, setFragmentsInput] = useState(() =>
-    resolveInitialIntParam(searchParams.get("fragments"), "0"),
+    resolveInitialIntParam(initialParams?.fragments ?? null, "0"),
   );
   const [pityInput, setPityInput] = useState(() => {
-    const raw = searchParams.get("pity");
+    const raw = initialParams?.pity ?? null;
     if (raw === null || raw.trim() === "") return "0";
     return String(Math.min(summonPityThreshold - 1, parseNonNegativeInt(raw)));
   });
   const [presetId, setPresetId] = useState<RatePresetId>(() =>
-    parsePresetParam(searchParams.get("preset")),
+    parsePresetParam(initialParams?.preset ?? null),
   );
   const [savedBalances, setSavedBalances] = useState<{
     sq: number;
@@ -269,6 +287,8 @@ export function PityCalculatorClient() {
             <input
               className="sheet-input"
               type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
               min={0}
               max={100000}
               value={sqInput}
@@ -293,6 +313,8 @@ export function PityCalculatorClient() {
             <input
               className="sheet-input"
               type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
               min={0}
               max={100000}
               value={ticketsInput}
@@ -317,6 +339,8 @@ export function PityCalculatorClient() {
             <input
               className="sheet-input"
               type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
               min={0}
               max={100000}
               value={fragmentsInput}
@@ -333,6 +357,8 @@ export function PityCalculatorClient() {
               <input
                 className="sheet-input"
                 type="number"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 min={0}
                 max={summonPityThreshold - 1}
                 value={pityInput}
@@ -393,7 +419,15 @@ export function PityCalculatorClient() {
           </p>
 
           <p className="pity-summary-sub">
-            {preset.pity !== null && remainingPullsForPity > 0 ? (
+            {!savedBalances ? (
+              <>
+                Want a full {featuredYear} income forecast?{" "}
+                <Link className="schedule-planner-nudge-link" href="/">
+                  Open the timeline planner
+                </Link>
+                .
+              </>
+            ) : preset.pity !== null && remainingPullsForPity > 0 ? (
               <>
                 Want to see when you&apos;ll save enough? Track your Saint
                 Quartz across upcoming banners in the{" "}
