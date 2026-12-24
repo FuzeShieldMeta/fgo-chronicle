@@ -29,14 +29,14 @@ const bannerFormatMetadata: Readonly<
   LUCKY_BAG: {
     label: "Lucky Bag (Paid SQ)",
     description:
-      "Paid Saint Quartz guaranteed SSR summon. Excluded from your Free SQ forecast.",
+      "Paid Saint Quartz guaranteed SSR summon. Excluded from SQ forecast.",
     plannable: false,
     paidOnly: true,
   },
   DESTINY_ORDER: {
     label: "Destiny Order (Paid SQ)",
     description:
-      "Paid Saint Quartz custom-pool summon. Excluded from your Free SQ forecast.",
+      "Paid Saint Quartz custom-pool summon. Excluded from SQ forecast.",
     plannable: false,
     paidOnly: true,
   },

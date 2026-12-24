@@ -68,7 +68,7 @@ export const pityReferenceMilestones: readonly PityReferenceRow[] = [
 const pityQuartz = hardPityMilestone.quartz;
 const pityTickets = hardPityMilestone.tickets;
 
-export const pityBonusCaption = `FGO grants 1 free bonus roll for every ${paidSummonsPerMulti} rolls on the same banner (10+1), which is why ${summonPityThreshold}-pull hard pity costs ${pityQuartz.toLocaleString("en-NZ")} SQ (${pityTickets} tickets) rather than ${(summonPityThreshold * quartzPerSingle).toLocaleString("en-NZ")} SQ.`;
+export const pityBonusCaption = `FGO grants 1 bonus roll for every ${paidSummonsPerMulti} standard rolls on the same banner (10+1), which is why ${summonPityThreshold}-pull hard pity costs ${pityQuartz.toLocaleString("en-NZ")} SQ (${pityTickets} tickets) rather than ${(summonPityThreshold * quartzPerSingle).toLocaleString("en-NZ")} SQ.`;
 
 export const pityFaqItems: readonly FaqItem[] = [
   {
@@ -82,7 +82,7 @@ export const pityFaqItems: readonly FaqItem[] = [
   },
   {
     question: "How does the 10+1 bonus affect pull count?",
-    answer: `Every ${paidSummonsPerMulti} paid rolls on the same banner (whether from a ${quartzPerMulti} SQ multi-roll or ${paidSummonsPerMulti} single rolls using SQ or tickets) grant 1 free bonus roll (${paidSummonsPerMulti + 1} total summons).`,
+    answer: `Every ${paidSummonsPerMulti} standard rolls (using Saint Quartz or tickets, whether from a ${quartzPerMulti} SQ multi-roll or ${paidSummonsPerMulti} single rolls on the same banner) grant 1 bonus roll (${paidSummonsPerMulti + 1} total summons).`,
   },
   {
     question: "Do ★4 Servants have pity in FGO?",
