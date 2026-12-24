@@ -47,18 +47,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  try {
-    const servants = (await servantForecasts()).filter((s) => s.nextAnyBanner);
-    return [
-      ...staticRoutes,
-      ...servants.map((servant) => ({
-        url: new URL(servantPath(servant.id, servant.name), siteUrl).toString(),
-        lastModified: now,
-        changeFrequency: "weekly" as const,
-        priority: 0.7,
-      })),
-    ];
-  } catch {
-    return staticRoutes;
-  }
+  const servants = await servantForecasts()
+    .then((list) => list.filter((s) => s.nextAnyBanner))
+    .catch((error: unknown) => {
+      if (process.env.SKIP_ENV_VALIDATION === "1") return [];
+      throw error;
+    });
+
+  return [
+    ...staticRoutes,
+    ...servants.map((servant) => ({
+      url: new URL(servantPath(servant.id, servant.name), siteUrl).toString(),
+      lastModified: now,
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
+    })),
+  ];
 }

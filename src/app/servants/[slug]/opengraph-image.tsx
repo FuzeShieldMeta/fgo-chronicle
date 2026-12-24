@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { siteName } from "~/app/_lib/site";
+import { siteUrl } from "~/app/_lib/site-url";
 import {
   lightPalette as colours,
   rarityTagColours,
@@ -20,6 +21,7 @@ import {
   pullCount,
 } from "../servant-forecast";
 
+export const alt = "FGO Chronicle Servant banner schedule and SQ forecast";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const revalidate = 86400;
@@ -130,7 +132,7 @@ export default async function Image({
     standard && !isLiveNow
       ? `EST. PULLS BY ${dateLabel.toUpperCase()}`
       : "EST. PULLS SAVED";
-  const pullsPrimary = savingsTargetDay ? pullCount(pulls) : "—";
+  const pullsPrimary = savingsTargetDay ? pullCount(pulls) : "-";
   const pullsBadge =
     isFiveStar && standard && !isLiveNow && pulls > 0
       ? pulls >= summonPityThreshold
@@ -497,7 +499,8 @@ export default async function Image({
         <span
           style={{ fontSize: 17, fontWeight: 700, color: colours.brandLink }}
         >
-          fgochronicle.com{servantPath(id, name)}
+          {siteUrl.host}
+          {servantPath(id, name)}
         </span>
         <span
           style={{
@@ -519,7 +522,9 @@ export default async function Image({
       ],
       headers: {
         "Cache-Control":
-          "public, max-age=3600, s-maxage=86400, must-revalidate",
+          servant.thumbnailUrl && !face
+            ? "public, max-age=60, s-maxage=120, must-revalidate"
+            : "public, max-age=3600, s-maxage=86400, must-revalidate",
       },
     },
   );
