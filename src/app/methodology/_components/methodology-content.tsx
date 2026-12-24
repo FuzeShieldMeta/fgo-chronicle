@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { FaqItem } from "~/app/_lib/json-ld";
+import { ScheduleConfidenceKey } from "~/app/_components/schedule-confidence-key";
 
 export const methodologyFaqItems: readonly FaqItem[] = [
   {
@@ -47,32 +48,7 @@ export function MethodologyContent({
           a source already gives a Global estimate, we use that date without
           adding another two years.
         </p>
-        <ul
-          className="timeline-confidence-key"
-          aria-label="Schedule confidence key"
-        >
-          <li data-status="OFFICIAL">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Official:</strong> Based on official Global release
-              information.
-            </span>
-          </li>
-          <li data-status="CURATED">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Curated:</strong> Entered or corrected by a curator. This
-              does not mean the date is officially confirmed.
-            </span>
-          </li>
-          <li data-status="JP_PROJECTED">
-            <i aria-hidden="true" />
-            <span>
-              <strong>Projected:</strong> Estimated from the Japanese schedule
-              (+2 years).
-            </span>
-          </li>
-        </ul>
+        <ScheduleConfidenceKey />
         <p>Curators check dates and rewards against the Global release.</p>
       </section>
 
@@ -114,7 +90,7 @@ export function MethodologyContent({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Atlas Academy ↗
+              Atlas Academy <span aria-hidden="true">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>{" "}
             provides game data for events, quests, missions, and Servants.
@@ -125,7 +101,7 @@ export function MethodologyContent({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Fate/Grand Order Wiki ↗
+              Fate/Grand Order Wiki <span aria-hidden="true">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>{" "}
             provides campaign details and rewards missing from the game data.

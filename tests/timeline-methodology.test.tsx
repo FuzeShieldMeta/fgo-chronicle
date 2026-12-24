@@ -35,12 +35,12 @@ describe("shared methodology content", () => {
     expect(sidebar).toContain('class="timeline-close-button"');
   });
 
-  it("keeps the forecast help action inside timeline settings", () => {
+  it("links to the methodology guide inside timeline settings", () => {
     const html = renderToStaticMarkup(
       <TimelineSettingsProvider>
         <TimelineSettingsDetails signedIn={false} onClose={() => undefined} />
       </TimelineSettingsProvider>,
     );
-    expect(html).toMatch(/<button[^>]+id="timeline-methodology-button"/u);
+    expect(html).toContain('href="/methodology"');
   });
 });
