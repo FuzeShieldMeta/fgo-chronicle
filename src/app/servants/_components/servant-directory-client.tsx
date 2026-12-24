@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
 import {
   createMonthYearFormatter,
@@ -79,6 +80,7 @@ export function ServantDirectoryClient({
     setOrDelete("sort", sort === "date" ? null : sort);
     window.history.replaceState(null, "", url.toString());
   }, [hydratedFromUrl, query, className, rarity, upcoming, includePaid, sort]);
+  const { formatServantName } = useCommunitySpellings();
   const timeZone = useBrowserTimeZone();
   const month = useMemo(
     () => createMonthYearFormatter(timeZone, "en-NZ"),
@@ -101,6 +103,7 @@ export function ServantDirectoryClient({
         ]) => ({
           id,
           name,
+          displayName: formatServantName(name),
           className: role,
           rarity,
           thumbnail,
@@ -112,7 +115,7 @@ export function ServantDirectoryClient({
           sortDate: typeof date === "string" ? Date.parse(date) : date,
         }),
       ),
-    [servants],
+    [servants, formatServantName],
   );
   const classes = useMemo(() => {
     const available = new Set(catalogue.map((s) => s.className));
@@ -152,7 +155,7 @@ export function ServantDirectoryClient({
         }
         if (sort === "rarity" && a.rarity !== b.rarity)
           return (b.rarity ?? 0) - (a.rarity ?? 0);
-        return a.name.localeCompare(b.name, "en") || a.id - b.id;
+        return a.displayName.localeCompare(b.displayName, "en") || a.id - b.id;
       });
   }, [catalogue, query, className, rarity, upcoming, includePaid, sort]);
 
@@ -237,6 +240,7 @@ export function ServantDirectoryClient({
             ({
               id,
               name,
+              displayName,
               className: role,
               rarity,
               thumbnail,
@@ -257,7 +261,7 @@ export function ServantDirectoryClient({
                   }
                 >
                   <ServantThumbnail
-                    name={name}
+                    name={displayName}
                     url={
                       thumbnail?.startsWith("/")
                         ? thumbnailBase + thumbnail
@@ -266,7 +270,7 @@ export function ServantDirectoryClient({
                     size={40}
                   />
                   <span className="directory-name">
-                    <strong>{name}</strong>
+                    <strong>{displayName}</strong>
                     <span className="directory-name-meta">
                       {rarity != null ? (
                         <span
