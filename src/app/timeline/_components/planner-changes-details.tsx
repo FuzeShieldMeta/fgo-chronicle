@@ -601,7 +601,7 @@ function SummonPlanRow({
                       rel="noopener noreferrer"
                       aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
                     >
-                      Atlas ↗
+                      Atlas <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
                 </div>

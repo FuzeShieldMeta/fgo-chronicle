@@ -43,9 +43,6 @@ describe("whole-event reward summary", () => {
       reward("undated", { expectedAt: null, amount: 10 }),
     ];
     const html = render(rewards);
-    expect(html).toContain(
-      "Rewards without a forecast date do not affect daily balances",
-    );
     expect(html).toContain(row("Saint Quartz", 0, 3));
     expect(html).toContain(row("Saint Quartz", 10, 0));
     expect(html).toContain(
@@ -74,7 +71,7 @@ describe("whole-event reward summary", () => {
       ],
     });
     expect(html).toContain(row("Saint Quartz", 7, 2));
-    expect(html).toContain("Totals cover the whole event.");
+    expect(html).toContain("<caption>Event totals</caption>");
     expect(html).toContain('<th scope="col">Included</th>');
     expect(html).toContain('<th scope="col">Not included</th>');
   });

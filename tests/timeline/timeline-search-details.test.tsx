@@ -255,9 +255,9 @@ describe("search servant previews", () => {
     expect(html).toContain('class="timeline-rarity-tag" data-rarity="5">★5');
     expect(html).toContain("<span>Saber</span>");
     expect(html).toContain("Next pickup:");
-    expect(html).toContain("Profile →");
-    expect(html).not.toContain("Profile ↗");
-    expect(html).toContain("Atlas ↗");
+    expect(html).toContain('Profile <span aria-hidden="true">↗</span>');
+    expect(html).not.toContain("Profile →");
+    expect(html).toContain('Atlas <span aria-hidden="true">↗</span>');
     expect(html).toContain("Back");
     expect(html).not.toContain("Free SQ");
     expect(html).toContain('class="timeline-search-rerun-note"');

@@ -128,9 +128,9 @@ export function ServantShareButton({
       </button>
       <span className="sr-only" role="status" aria-live="polite">
         {isCopied
-          ? `Copied ${servantName} banners link`
+          ? `Copied ${accessibleName} banners link`
           : status === "failed"
-            ? `Could not copy ${servantName} banners link`
+            ? `Could not copy ${accessibleName} banners link`
             : ""}
       </span>
     </>

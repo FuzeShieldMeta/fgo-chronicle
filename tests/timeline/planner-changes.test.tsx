@@ -777,7 +777,7 @@ describe("Changes sidebar", () => {
     expect(html).toContain('class="timeline-plans-card-title-btn"');
     expect(html).toContain('class="timeline-plans-wishlist-servant-btn"');
     expect(html).not.toContain('class="timeline-plans-servant-trigger" href=');
-    expect(html).toContain(">Atlas ↗</a>");
+    expect(html).toContain('>Atlas <span aria-hidden="true">↗</span></a>');
   });
 });
 

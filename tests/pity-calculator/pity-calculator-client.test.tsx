@@ -45,7 +45,6 @@ describe("PityCalculatorClient", () => {
     expect(
       screen.getAllByRole("link", { name: "interactive planner" }),
     ).toHaveLength(1);
-    expect(screen.getAllByRole("link", { name: "interactive planner" })).toHaveLength(1);
     expect(container.textContent).not.toContain("→");
     expect(container.textContent).not.toMatch(/5★|4★|\bSolo\b/i);
   });

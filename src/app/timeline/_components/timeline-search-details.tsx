@@ -619,7 +619,7 @@ function MatchedServantSummaryBox({
                     rel="noopener noreferrer"
                     aria-label={`${disambiguatedName} profile (opens in a new tab)`}
                   >
-                    Profile →
+                    Profile <span aria-hidden="true">↗</span>
                   </Link>
                   <ServantShareButton
                     servantId={servant.id}
@@ -636,7 +636,7 @@ function MatchedServantSummaryBox({
                     rel="noopener noreferrer"
                     aria-label={`${disambiguatedName} - Atlas Academy Servant Page (opens in a new tab)`}
                   >
-                    Atlas ↗
+                    Atlas <span aria-hidden="true">↗</span>
                   </a>
                 </div>
               </div>
@@ -1122,9 +1122,6 @@ export function TimelineSearchResult({
                   </span>
                 </>
               ) : null}
-              <span className="timeline-search-title-arrow" aria-hidden="true">
-                {"\u00A0→"}
-              </span>
             </strong>
             <span
               className="sheet-pill timeline-search-result-status"
@@ -1261,12 +1258,12 @@ export function TimelineSearchResult({
                 data-pity-tier={pityTier}
               >
                 {formatPityLabel(pullSnapshot.total)}
-                {isFourStarOnlyMatch ? " (banner 5★)" : ""}
+                {isFourStarOnlyMatch ? " (banner ★5)" : ""}
               </span>
             ) : (
               <span className="timeline-search-odds-inline">
                 ~{formatOddsPercent(standardSsrOdds(pullSnapshot.total))}% NP1
-                {isFourStarOnlyMatch ? " (banner 5★)" : ""}
+                {isFourStarOnlyMatch ? " (banner ★5)" : ""}
               </span>
             )}
             {showCurrencyBreakdown ? (

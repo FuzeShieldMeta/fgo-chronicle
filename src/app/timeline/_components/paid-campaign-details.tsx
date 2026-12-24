@@ -570,7 +570,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
       <TimelinePanelHeader
         title={entry.name}
         headingId="timeline-details-heading"
-        eyebrow={isDestinyOrder ? "Destiny Order" : "Paid summon"}
+        eyebrow={isDestinyOrder ? "Destiny Order" : "Paid SQ"}
         className="timeline-entry-header paid-entry-header"
         onClose={onClose}
         back={
@@ -653,7 +653,6 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </span>
       </p>
 
-      {/* 1.1 Quiet Hairline Sibling Switcher */}
       {siblingCampaign && onSelectSibling ? (
         <button
           type="button"
@@ -661,7 +660,6 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           onClick={() => onSelectSibling(siblingCampaign.key)}
         >
           <span>Also running: {siblingCampaign.name}</span>
-          <span aria-hidden="true">→</span>
         </button>
       ) : null}
 
@@ -1228,8 +1226,9 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 rel="noopener noreferrer"
               >
                 {entry.status === "OFFICIAL"
-                  ? "Official announcement ↗"
-                  : "Reference source ↗"}
+                  ? "Official announcement"
+                  : "Reference source"}{" "}
+                <span aria-hidden="true">↗</span>
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             </li>

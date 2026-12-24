@@ -91,7 +91,8 @@ export default function PrivacyPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Google Account third-party access settings ↗
+                    Google Account third-party access settings{" "}
+                    <span aria-hidden="true">↗</span>
                     <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                   .

@@ -215,9 +215,7 @@ describe("reward decision sidebars", () => {
       rewardSources: [],
       relatedEntries: [],
     };
-    expect(detailsView()).toContain(
-      "Reward data is not available for this event",
-    );
+    expect(detailsView()).toContain("No reward data yet.");
     expect(detailsView()).not.toContain("Retry details");
   });
   it.each(forecastResourceTypes)(
@@ -526,13 +524,12 @@ it("shows income, summon spending, and net change in resource details", () => {
   expect(html).toContain("Target Servant");
 });
 
-it("introduces the planner and offers to add balances when none are saved", () => {
+it("introduces the planner and offers to set starting balances when none are saved", () => {
   const html = renderToStaticMarkup(
     <TimelineDetailsPlaceholder profile={null} onOpenProfile={vi.fn()} />,
   );
 
-  expect(html).toContain("Global schedule planner");
-  expect(html).toContain("Starting balances");
-  expect(html).toContain(">Add balances</button>");
-  expect(html).not.toContain(">View balances</button>");
+  expect(html).toContain("FGO NA Summon Planner");
+  expect(html).toContain(">Set starting balances</button>");
+  expect(html).not.toContain(">Edit balances</button>");
 });

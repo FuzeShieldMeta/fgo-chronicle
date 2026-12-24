@@ -51,10 +51,6 @@ export function EventRewardSummary({
 
   return (
     <div className="timeline-event-reward-summary">
-      <p>Totals cover the whole event.</p>
-      {undated.size ? (
-        <p>Rewards without a forecast date do not affect daily balances.</p>
-      ) : null}
       {[
         {
           caption: undated.size ? "Dated rewards" : "Event totals",

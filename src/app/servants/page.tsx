@@ -78,7 +78,7 @@ export default async function ServantDirectoryPage() {
                 Schedule
               </Link>
               <Link className="sheet-header-link" href="/">
-                Open planner →
+                Open planner
               </Link>
             </div>
           </header>

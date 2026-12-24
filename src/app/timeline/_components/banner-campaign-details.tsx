@@ -568,7 +568,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                                 rel="noopener noreferrer"
                                 aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
                               >
-                                Atlas ↗
+                                Atlas <span aria-hidden="true">↗</span>
                               </a>
                             ) : null}
                           </div>
@@ -601,7 +601,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  {source.label}
+                  {source.label} <span aria-hidden="true">↗</span>
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </li>
