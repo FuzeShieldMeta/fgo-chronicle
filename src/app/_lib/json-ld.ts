@@ -59,3 +59,19 @@ export function buildFaqPageJsonLd(items: readonly FaqItem[]) {
     })),
   };
 }
+
+export function buildServantJsonLd(input: {
+  name: string;
+  url: string;
+  alternateNames: readonly string[];
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Thing",
+    name: input.name,
+    url: input.url,
+    ...(input.alternateNames.length > 0
+      ? { alternateName: [...input.alternateNames] }
+      : {}),
+  };
+}

@@ -1,5 +1,9 @@
 import { siteUrl } from "~/app/_lib/site-url";
-import { buildBreadcrumbJsonLd, serialiseJsonLd } from "~/app/_lib/json-ld";
+import {
+  buildBreadcrumbJsonLd,
+  buildServantJsonLd,
+  serialiseJsonLd,
+} from "~/app/_lib/json-ld";
 import {
   loadServantPageData,
   formatMonthYearUtc,
@@ -20,6 +24,7 @@ import {
   ServantBannerList,
   type ServantBannerRow,
 } from "./_components/servant-banner-list";
+import { ServantDisplayHeading } from "./_components/servant-display-heading";
 import { ServantForecastStrip } from "./_components/servant-forecast-strip";
 import { ServantShareButton } from "~/app/timeline/_components/servant-share-button";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
@@ -38,6 +43,7 @@ import {
   servantPath,
   servantSlug,
 } from "~/shared/servant-slug";
+import { getServantDisplayAliases } from "~/shared/timeline-search";
 
 export const revalidate = 86400;
 
@@ -216,6 +222,8 @@ export default async function ServantBannerPage({
   const conciseNextDate = nextStartDay
     ? formatConciseBannerDate(nextStartDay, initialTodayUtc)
     : null;
+  const displayAliases = getServantDisplayAliases(data.servant);
+  const canonicalPath = servantPath(id, data.servant.name);
 
   return (
     <main className="content-page">
@@ -229,7 +237,7 @@ export default async function ServantBannerPage({
                 { name: "Servants", path: "/servants" },
                 {
                   name: data.servant.name,
-                  path: servantPath(id, data.servant.name),
+                  path: canonicalPath,
                 },
               ],
               siteUrl,
@@ -237,6 +245,20 @@ export default async function ServantBannerPage({
           ),
         }}
       />
+      {displayAliases.length > 0 ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serialiseJsonLd(
+              buildServantJsonLd({
+                name: data.servant.name,
+                url: new URL(canonicalPath, siteUrl).href,
+                alternateNames: displayAliases,
+              }),
+            ),
+          }}
+        />
+      ) : null}
       <ContentAppBar href="/servants" label="Servants" />
 
       <div className="servant-sheet-wrap">
@@ -249,44 +271,49 @@ export default async function ServantBannerPage({
                   name={data.servant.name}
                   size={74}
                 />
-                <div className="servant-header-titles">
-                  <h1>{data.servant.name}</h1>
-                  <div className="servant-header-meta">
-                    <span className="servant-header-tags">
-                      {data.servant.rarity != null ? (
-                        <span
-                          className="timeline-rarity-tag"
-                          data-rarity={data.servant.rarity}
-                        >
-                          ★{data.servant.rarity}
+                <ServantDisplayHeading
+                  officialName={data.servant.name}
+                  aliases={displayAliases}
+                  meta={
+                    <div className="servant-header-meta">
+                      <span className="servant-header-tags">
+                        {data.servant.rarity != null ? (
+                          <span
+                            className="timeline-rarity-tag"
+                            data-rarity={data.servant.rarity}
+                          >
+                            ★{data.servant.rarity}
+                          </span>
+                        ) : null}
+                        <span className="servant-header-class">
+                          {classLabel}
                         </span>
-                      ) : null}
-                      <span className="servant-header-class">{classLabel}</span>
-                    </span>
-                    <span className="servant-header-summary">
-                      {totalUpcoming === 0 ? (
-                        "No upcoming NA banners in the next 2 years"
-                      ) : liveStandardBanner ? (
-                        `${upcomingLabel} · Live now`
-                      ) : nextFutureStandardBanner && conciseNextDate ? (
-                        <>
-                          {upcomingLabel} · Next up {conciseNextDate} (
-                          <LocalBannerCountdown
-                            startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
-                            startsAtPrecision={
-                              nextFutureStandardBanner.startsAtPrecision
-                            }
-                            asOfIso={data.asOf.toISOString()}
-                            compact
-                          />
-                          )
-                        </>
-                      ) : (
-                        `${totalUpcoming} Paid SQ ${totalUpcoming === 1 ? "banner" : "banners"}`
-                      )}
-                    </span>
-                  </div>
-                </div>
+                      </span>
+                      <span className="servant-header-summary">
+                        {totalUpcoming === 0 ? (
+                          "No upcoming NA banners in the next 2 years"
+                        ) : liveStandardBanner ? (
+                          `${upcomingLabel} · Live now`
+                        ) : nextFutureStandardBanner && conciseNextDate ? (
+                          <>
+                            {upcomingLabel} · Next up {conciseNextDate} (
+                            <LocalBannerCountdown
+                              startsAtIso={nextFutureStandardBanner.startsAt.toISOString()}
+                              startsAtPrecision={
+                                nextFutureStandardBanner.startsAtPrecision
+                              }
+                              asOfIso={data.asOf.toISOString()}
+                              compact
+                            />
+                            )
+                          </>
+                        ) : (
+                          `${totalUpcoming} Paid SQ ${totalUpcoming === 1 ? "banner" : "banners"}`
+                        )}
+                      </span>
+                    </div>
+                  }
+                />
               </div>
               <div className="servant-header-actions">
                 <Link className="sheet-btn-primary" href={primaryFocusHref}>

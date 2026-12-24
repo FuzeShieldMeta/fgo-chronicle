@@ -14965,6 +14965,13 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   line-height: 1.4;
 }
 
+.servant-header-aliases {
+  margin: 4px 0 0;
+  color: var(--md-on-surface-variant);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
 .servant-header-tags {
   display: inline-flex;
   align-items: center;
