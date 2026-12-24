@@ -144,12 +144,12 @@ export function TimelineAccountDetails({
         <>
           <button
             type="button"
-            className="timeline-primary-button timeline-sync-sign-in"
+            className="timeline-tonal-button timeline-sync-sign-in"
             disabled={action !== null}
             aria-busy={action === "SIGN_IN" || undefined}
             onClick={() => void beginSignIn()}
           >
-            {action === "SIGN_IN" ? "Opening Google…" : "Continue with Google"}
+            {action === "SIGN_IN" ? "Opening Google…" : "Sign in with Google"}
           </button>
           <div className="timeline-sync-privacy">
             <section>
@@ -222,7 +222,7 @@ export function TimelineAccountDetails({
           <div className="timeline-sync-actions">
             <button
               type="button"
-              className="timeline-primary-button"
+              className="timeline-tonal-button"
               disabled={action !== null}
               aria-busy={action === "SWITCH" || undefined}
               onClick={requestAccountSwitch}

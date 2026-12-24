@@ -43,7 +43,7 @@ describe("PlannerBackupControls reset flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status").textContent).toContain(
-      "Planner data cleared.",
+      "Planner cleared.",
     );
   });
 
@@ -89,8 +89,7 @@ describe("PlannerBackupControls reset flow", () => {
       expect(infoButton.getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(infoButton);
       expect(infoButton.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByText(/manually clear site data/)).toBeTruthy();
-      expect(screen.getByText(/Home Screen web apps/)).toBeTruthy();
+      expect(screen.getByText(/manually clearing site data/)).toBeTruthy();
 
       fireEvent.click(protectButton);
       expect(await screen.findByText("Persistent")).toBeTruthy();

@@ -6,7 +6,7 @@ import { TimelineSettingsDetails } from "~/app/timeline/_components/timeline-set
 import { emptyForecastBalances } from "~/app/timeline/_lib/player-forecast";
 
 describe("Timeline settings", () => {
-  it("promotes Google cloud sync at the top of settings when signed out", () => {
+  it("places Google cloud sync below Timeline & appearance when signed out", () => {
     const html = renderToStaticMarkup(
       <TimelineSettingsDetails signedIn={false} onClose={() => undefined} />,
     );
@@ -14,15 +14,15 @@ describe("Timeline settings", () => {
     expect(html).toContain('id="timeline-account-button"');
     expect(html).toContain(">Sign in with Google</button>");
     expect(html).toContain(
-      "Only an account ID is saved, with no access to your email or Google Drive.",
+      "Sync across devices with Google. Only your Google account ID is saved (your email is not stored).",
     );
-    expect(html.indexOf("Cloud sync")).toBeLessThan(
-      html.indexOf("Timeline &amp; appearance"),
+    expect(html.indexOf("Timeline &amp; appearance")).toBeLessThan(
+      html.indexOf("Cloud sync"),
     );
     expect(html).toContain('role="group" aria-label="Appearance"');
-    expect(html).toContain('id="timeline-methodology-button"');
+    expect(html).toContain('href="/methodology"');
     expect(html).toContain('id="timeline-settings-heading"');
-    expect(html).toContain("Tools, help &amp; about");
+    expect(html).toContain("Tools &amp; guides");
   });
 
   it("renders Settings sections in canonical order when all slots are provided", () => {
@@ -37,15 +37,15 @@ describe("Timeline settings", () => {
       />,
     );
 
-    const syncIdx = html.indexOf("Cloud sync");
     const displayIdx = html.indexOf("Timeline &amp; appearance");
     const profileIdx = html.indexOf("Forecast profile");
+    const syncIdx = html.indexOf("Cloud sync");
     const backupIdx = html.indexOf("Local backup &amp; reset");
-    const aboutIdx = html.indexOf("Tools, help &amp; about");
-    expect(syncIdx).toBeGreaterThan(-1);
-    expect(syncIdx).toBeLessThan(displayIdx);
+    const aboutIdx = html.indexOf("Tools &amp; guides");
+    expect(displayIdx).toBeGreaterThan(-1);
     expect(displayIdx).toBeLessThan(profileIdx);
-    expect(profileIdx).toBeLessThan(backupIdx);
+    expect(profileIdx).toBeLessThan(syncIdx);
+    expect(syncIdx).toBeLessThan(backupIdx);
     expect(backupIdx).toBeLessThan(aboutIdx);
     expect(html).toContain('dateTime="2026-12-21">Dec 21, 2026</time>');
     expect(html).toContain("Privacy policy");
@@ -79,7 +79,7 @@ describe("Timeline settings", () => {
     expect(html).not.toContain("user-1");
   });
 
-  it("shows Getting started without a profile, Back up your planner when signed out with a profile, and neither when signed in", () => {
+  it("shows Set starting balances without a profile, Cloud sync when signed out with a profile, and hides Cloud sync when signed in", () => {
     const profile = {
       version: 2 as const,
       snapshot: {
@@ -100,7 +100,11 @@ describe("Timeline settings", () => {
         onOpenAccount={() => undefined}
       />,
     );
+    expect(newUserHtml).toContain("FGO NA Summon Planner");
     expect(newUserHtml).toContain("Getting started");
+    expect(newUserHtml).toContain("Enter your balances");
+    expect(newUserHtml).toContain(">Set starting balances</button>");
+    expect(newUserHtml).not.toContain("Upcoming banners");
     expect(newUserHtml).not.toContain("Back up your planner");
 
     const returningLocalHtml = renderToStaticMarkup(
@@ -109,13 +113,16 @@ describe("Timeline settings", () => {
         signedIn={false}
         onOpenProfile={() => undefined}
         onOpenAccount={() => undefined}
+        onExportBackup={() => undefined}
       />,
     );
-    expect(returningLocalHtml).not.toContain("Getting started");
+    expect(returningLocalHtml).toContain("FGO NA Summon Planner");
+    expect(returningLocalHtml).toContain(">Edit balances</button>");
     expect(returningLocalHtml).toContain("Back up your planner");
-    expect(returningLocalHtml).toContain(
-      'aria-label="Dismiss cloud backup prompt"',
-    );
+    expect(returningLocalHtml).toContain(">Sign in with Google</button>");
+    expect(returningLocalHtml).toContain(">Export JSON</button>");
+    expect(returningLocalHtml).toContain('aria-label="Dismiss backup prompt"');
+    expect(returningLocalHtml).not.toContain("Up next");
 
     const signedInHtml = renderToStaticMarkup(
       <TimelineDetailsPlaceholder
@@ -125,8 +132,10 @@ describe("Timeline settings", () => {
         onOpenAccount={() => undefined}
       />,
     );
-    expect(signedInHtml).not.toContain("Getting started");
+    expect(signedInHtml).toContain("FGO NA Summon Planner");
+    expect(signedInHtml).toContain(">Edit balances</button>");
     expect(signedInHtml).not.toContain("Back up your planner");
+    expect(signedInHtml).not.toContain("Up next");
   });
 
   it("renders crawlable internal links in the Details idle footer for every user state", () => {

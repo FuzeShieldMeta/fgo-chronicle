@@ -100,6 +100,24 @@ export function TimelineSettingsDetails({
         headingId="timeline-settings-heading"
         onClose={onClose}
       />
+      <section className="timeline-detail-section">
+        <h3>Timeline &amp; appearance</h3>
+        <div className="timeline-display-settings">
+          <div className="timeline-settings-subsection">
+            <h4>Appearance</h4>
+            <AppearanceControl variant="segmented" />
+          </div>
+          {timelineDisplay}
+        </div>
+      </section>
+      {forecastProfile ? (
+        <section className="timeline-detail-section">
+          <h3 id="timeline-forecast-profile-heading" tabIndex={-1}>
+            Forecast profile
+          </h3>
+          {forecastProfile}
+        </section>
+      ) : null}
       <section className="timeline-detail-section timeline-settings-sync-strip">
         {signedIn ? (
           <div className="timeline-settings-sync-row">
@@ -125,14 +143,15 @@ export function TimelineSettingsDetails({
           <>
             <h3>Cloud sync</h3>
             <p>
-              Back up your planner and sync across devices. Only an account ID
-              is saved, with no access to your email or Google Drive.
+              Sync across devices with Google. Only your Google account ID is
+              saved (your email is not stored).{" "}
+              <Link href="/privacy">Privacy policy</Link>
             </p>
             <div className="timeline-backup-button-row">
               <button
                 id="timeline-account-button"
                 type="button"
-                className="timeline-primary-button"
+                className="timeline-tonal-button"
                 onClick={() => setPanel("account")}
               >
                 Sign in with Google
@@ -141,24 +160,6 @@ export function TimelineSettingsDetails({
           </>
         )}
       </section>
-      <section className="timeline-detail-section">
-        <h3>Timeline &amp; appearance</h3>
-        <div className="timeline-display-settings">
-          <div className="timeline-settings-subsection">
-            <h4>Appearance</h4>
-            <AppearanceControl variant="segmented" />
-          </div>
-          {timelineDisplay}
-        </div>
-      </section>
-      {forecastProfile ? (
-        <section className="timeline-detail-section">
-          <h3 id="timeline-forecast-profile-heading" tabIndex={-1}>
-            Forecast profile
-          </h3>
-          {forecastProfile}
-        </section>
-      ) : null}
       {backupControls ? (
         <section className="timeline-detail-section">
           <h3>Local backup &amp; reset</h3>
@@ -166,36 +167,19 @@ export function TimelineSettingsDetails({
         </section>
       ) : null}
       <section className="timeline-detail-section timeline-settings-about">
-        <h3>Tools, help &amp; about</h3>
-        <div className="timeline-backup-button-row">
-          <Link href="/servants" className="timeline-tonal-button">
-            Servant directory
-          </Link>
-          <Link href="/pity-calculator" className="timeline-tonal-button">
-            Pity calculator
-          </Link>
+        <h3>Tools &amp; guides</h3>
+        <nav className="timeline-settings-links" aria-label="Planner guides">
+          <Link href="/servants">Servant directory</Link>
+          <Link href="/pity-calculator">Pity calculator</Link>
           <Link
             href={`/schedule/${(validLastCheckedAt ?? new Date()).getUTCFullYear()}`}
-            className="timeline-tonal-button"
           >
             Yearly schedule
           </Link>
-          <Link href="/methodology" className="timeline-tonal-button">
-            Methodology
-          </Link>
-          <button
-            id="timeline-methodology-button"
-            type="button"
-            className="timeline-tonal-button"
-            onClick={() => setPanel("help")}
-          >
-            How the forecast works
-          </button>
-        </div>
+          <Link href="/methodology">Methodology</Link>
+        </nav>
         <p className="timeline-settings-about-blurb">
-          FGO Chronicle is an independent, ad-free planner for the FGO Global
-          community. If it helps you save for your favourites, you can help
-          cover hosting and maintenance costs.
+          FGO Chronicle is an independent, ad-free planner for FGO NA.
         </p>
         <div className="timeline-backup-button-row">
           <a
@@ -220,6 +204,7 @@ export function TimelineSettingsDetails({
               <path d="M9 12.5c0-1 1-1.5 1.7-.8l.3.3.3-.3c.7-.7 1.7-.2 1.7.8 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z" />
             </svg>
             Support on Ko-fi
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
         <p className="timeline-settings-footer-meta">

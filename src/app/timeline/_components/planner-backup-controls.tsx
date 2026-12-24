@@ -23,11 +23,26 @@ type StoragePersistenceState =
 
 const maxBackupFileBytes = 2 * 1024 * 1024;
 
-function backupFileName(now = new Date()) {
+export function backupFileName(now = new Date()) {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `fgo-chronicle-planner-${year}-${month}-${day}.json`;
+}
+
+export function downloadPlannerBackupJson(
+  payload: PlannerStatePayload,
+  now = new Date(),
+) {
+  const blob = new Blob([prettyPlannerStateJson(payload)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = backupFileName(now);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function PlannerBackupControls({
@@ -70,15 +85,7 @@ export function PlannerBackupControls({
   }
 
   function download() {
-    const blob = new Blob([prettyPlannerStateJson(payload)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = backupFileName();
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    downloadPlannerBackupJson(payload);
   }
 
   async function readBackup(file: File) {
@@ -202,24 +209,10 @@ export function PlannerBackupControls({
               className="timeline-details-message timeline-persistence-info"
             >
               <p>
-                Persistent storage tells the browser not to automatically evict
-                this site&apos;s local data when disk space runs low. It does
-                not prevent data loss if you manually clear site data, use
-                private browsing, or switch devices.
-              </p>
-              <p>
-                <strong>Firefox:</strong> Shows a permission prompt you can
-                approve.
-              </p>
-              <p>
-                <strong>Chrome / Edge:</strong> Decides automatically without a
-                prompt, based on bookmarks, installed web app status, or regular
-                visits.
-              </p>
-              <p>
-                <strong>Safari:</strong> Mainly grants persistent storage for
-                Home Screen web apps; normal tabs may still clear data after 7
-                days of inactivity.
+                Persistent storage asks your browser not to evict local planner
+                data when disk space runs low. It does not protect against
+                manually clearing site data, private browsing, or switching
+                devices.
               </p>
             </div>
           ) : null}
@@ -246,7 +239,9 @@ export function PlannerBackupControls({
             }}
           />
         </label>
-        {onReset ? (
+      </div>
+      {onReset ? (
+        <div className="timeline-backup-reset-row">
           <button
             type="button"
             className="timeline-tonal-button timeline-danger-button"
@@ -259,8 +254,8 @@ export function PlannerBackupControls({
           >
             Reset planner
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {notice ? <p role={error ? "alert" : "status"}>{notice}</p> : null}
       {confirmingReset && onReset ? (
         <div
@@ -287,8 +282,8 @@ export function PlannerBackupControls({
                 setError(false);
                 setNotice(
                   signedIn
-                    ? "Planner data cleared on this device and queued to clear cloud sync."
-                    : "Planner data cleared.",
+                    ? "Planner cleared locally and in the cloud."
+                    : "Planner cleared.",
                 );
               }}
             >
