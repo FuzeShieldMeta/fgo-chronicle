@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useMemo, useRef, useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { ResourceIcon, ResourceLabel } from "./resource-label";
@@ -803,6 +804,7 @@ function WishlistPlanRow({
   onPlanWishlistItem?: (item: WishlistItem) => void;
   onRemoveWishlistItem?: (key: string) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const isPaidWishlist =
     isPaidScheduleTitle(item.name) || isPaidBannerFormat(entry?.format);
   const startDay = item.startsAtIso.slice(0, 10);
@@ -859,17 +861,18 @@ function WishlistPlanRow({
         {visibleServants.length > 0 ? (
           <ul className="timeline-plans-wishlist-servants">
             {visibleServants.map((servant) => {
+              const displayName = formatServantName(servant.name);
               const displayClass = normaliseServantClassName(servant.className);
               const servantBody = (
                 <>
                   <ServantThumbnail
                     url={servant.thumbnailUrl}
-                    name={servant.name}
+                    name={displayName}
                     size={40}
                   />
                   <span className="timeline-plans-wishlist-servant-body">
                     <span className="timeline-plans-wishlist-servant-name">
-                      {servant.name}
+                      {displayName}
                     </span>
                     <span className="timeline-plans-servant-meta">
                       {servant.rarity ? (
@@ -899,7 +902,7 @@ function WishlistPlanRow({
                       type="button"
                       className="timeline-plans-wishlist-servant-btn"
                       disabled={opening}
-                      aria-label={`Jump to ${item.name} (${servant.name})`}
+                      aria-label={`Jump to ${item.name} (${displayName})`}
                       onClick={() => onOpenWishlistItem(item)}
                     >
                       {servantBody}

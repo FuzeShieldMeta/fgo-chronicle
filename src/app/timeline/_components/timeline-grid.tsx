@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import {
   memo,
   useCallback,
@@ -123,6 +124,7 @@ function buildRailTooltip({
   projectedPullsAtStart,
   projectedPullsLiveNow = false,
   eventRewards,
+  formatServantName = (name: string) => name,
 }: {
   entry: ScheduleCategoryLayout<LedgerEntry>["items"][number];
   sortedServants: ReturnType<typeof sortFeaturedServants>;
@@ -134,6 +136,7 @@ function buildRailTooltip({
   projectedPullsAtStart?: PullBudget;
   projectedPullsLiveNow?: boolean;
   eventRewards?: EventRewardTotal;
+  formatServantName?: (name: string) => string;
 }) {
   const lines = [
     entry.name,
@@ -150,7 +153,7 @@ function buildRailTooltip({
     if (sortedServants.length > 0) {
       const shown = sortedServants
         .slice(0, 3)
-        .map((servant) => servant.name)
+        .map((servant) => formatServantName(servant.name))
         .join(", ");
       const remaining = sortedServants.length - 3;
       lines.push(
@@ -189,6 +192,7 @@ function intervalLabel(
   entry: CampaignEntry,
   timeZone: string,
   sortedServants: ReturnType<typeof sortFeaturedServants>,
+  formatServantName: (name: string) => string = (name) => name,
 ) {
   const start = calendarDayKey(
     entry.startsAt,
@@ -202,7 +206,7 @@ function intervalLabel(
   const featured = sortedServants.length
     ? ` Featured: ${sortedServants
         .slice(0, timelineLayout.servantSummaryMaximum)
-        .map((servant) => servant.name)
+        .map((servant) => formatServantName(servant.name))
         .join(
           ", ",
         )}${sortedServants.length > timelineLayout.servantSummaryMaximum ? ` and ${sortedServants.length - timelineLayout.servantSummaryMaximum} more` : ""}.`
@@ -297,6 +301,7 @@ const ClassicRail = memo(function ClassicRail({
   }
   const railWidth = Math.max(0, endX - startX);
   const [failedArtworkUrl, setFailedArtworkUrl] = useState<string | null>(null);
+  const { formatServantName } = useCommunitySpellings();
   const [stackedGridMode, setStackedGridMode] =
     useState<StackedGridMode>("none");
   const [stackedGridRows, setStackedGridRows] = useState(0);
@@ -364,7 +369,7 @@ const ClassicRail = memo(function ClassicRail({
       <button
         type="button"
         className="timeline-rail-action"
-        aria-label={`${intervalLabel(entry, timeZone, sortedServants)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-label={`${intervalLabel(entry, timeZone, sortedServants, formatServantName)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
         aria-pressed={selected}
         data-timeline-tooltip={buildRailTooltip({
           entry,
@@ -377,6 +382,7 @@ const ClassicRail = memo(function ClassicRail({
           projectedPullsAtStart,
           projectedPullsLiveNow,
           eventRewards,
+          formatServantName,
         })}
         onClick={() => onSelect(entry)}
       />
@@ -588,6 +594,7 @@ const Rail = memo(function Rail({
         : usableWidth < timelineLayout.servantGridNarrowWidthThreshold
           ? "narrow"
           : "wide";
+  const { formatServantName } = useCommunitySpellings();
   const artworkDimensions =
     entry.category === "EVENT"
       ? railArtworkDimensions(usableWidth, contentHeight)
@@ -756,7 +763,7 @@ const Rail = memo(function Rail({
       <button
         type="button"
         className="timeline-rail-action"
-        aria-label={`${intervalLabel(entry, timeZone, sortedServants)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
+        aria-label={`${intervalLabel(entry, timeZone, sortedServants, formatServantName)}${marker ? `. ${personalChangeDescription(marker)}. See Saved plans for details.` : ""}`}
         aria-pressed={selected}
         data-timeline-tooltip={buildRailTooltip({
           entry,
@@ -769,6 +776,7 @@ const Rail = memo(function Rail({
           projectedPullsAtStart,
           projectedPullsLiveNow,
           eventRewards,
+          formatServantName,
         })}
         onClick={() => onSelect(entry)}
       />

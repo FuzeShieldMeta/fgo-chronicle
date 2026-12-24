@@ -1,4 +1,5 @@
 "use client";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { DecimalRangeInput } from "./decimal-range-input";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
@@ -163,6 +164,7 @@ export function TimelineDayDetails({
   const initialSession = sessions.find(
     (session) => session.id === initialSessionId && session.day === day,
   );
+  const { formatServantName } = useCommunitySpellings();
   const [tab, setTab] = useState<SummonTab>("PLAN");
   const [summaryOutOfView, setSummaryOutOfView] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -1216,7 +1218,7 @@ export function TimelineDayDetails({
                       key={candidate.servant.id}
                       value={candidate.servant.id}
                     >
-                      {candidate.servant.name}
+                      {formatServantName(candidate.servant.name)}
                       {candidate.servant.rarity
                         ? ` · ★${candidate.servant.rarity}`
                         : ""}

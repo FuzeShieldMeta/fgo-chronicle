@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import {
   defaultPaidSqCost,
   formatPaidBannerCost,
@@ -138,12 +139,14 @@ function PaidPoolPortraitTile({
   selected?: boolean;
   onSearchServant?: (query: string) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
+  const displayName = formatServantName(servant.name);
   const content = (
     <>
       <span className="paid-portrait-media">
         <ServantThumbnail
           url={servant.thumbnailUrl}
-          name={servant.name}
+          name={displayName}
           size={48}
         />
         {selected ? (
@@ -152,7 +155,7 @@ function PaidPoolPortraitTile({
           </span>
         ) : null}
       </span>
-      <PortraitServantName name={servant.name} />
+      <PortraitServantName name={displayName} />
     </>
   );
 
@@ -163,8 +166,8 @@ function PaidPoolPortraitTile({
         className="paid-portrait-tile"
         data-matched={matched ? "true" : undefined}
         data-selected={selected ? "true" : undefined}
-        title={servant.name}
-        aria-label={`Search upcoming banners for ${servant.name}`}
+        title={displayName}
+        aria-label={`Search upcoming banners for ${displayName}`}
         onClick={() => onSearchServant(servantSearchQuery(servant))}
       >
         {content}
@@ -178,8 +181,8 @@ function PaidPoolPortraitTile({
       data-matched={matched ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       href={servantPath(servant.id, servant.name)}
-      title={servant.name}
-      aria-label={`${servant.name}: upcoming NA banners`}
+      title={displayName}
+      aria-label={`${displayName}: upcoming NA banners`}
     >
       {content}
     </Link>
@@ -222,6 +225,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   onClose: () => void;
   onBack?: () => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const format = entry.format ?? "LUCKY_BAG";
   const isDestinyOrder = format === "DESTINY_ORDER";
   const paidSqCost = entry.paidSqCost ?? defaultPaidSqCost(format) ?? 15;
@@ -500,7 +504,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           const servant = pool.servants.find((s) => s.id === pickedId);
           return {
             label: pool.label,
-            servantName: servant?.name ?? null,
+            servantName: servant ? formatServantName(servant.name) : null,
             thumbnailUrl: servant?.thumbnailUrl ?? null,
           };
         }),
@@ -793,10 +797,10 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                             <span className="paid-destiny-slot-picked">
                               <ServantThumbnail
                                 url={picked.thumbnailUrl}
-                                name={picked.name}
+                                name={formatServantName(picked.name)}
                                 size={56}
                               />
-                              <strong>{picked.name}</strong>
+                              <strong>{formatServantName(picked.name)}</strong>
                             </span>
                           ) : (
                             <span className="paid-destiny-slot-empty">
@@ -808,7 +812,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           <button
                             type="button"
                             className="paid-destiny-slot-clear"
-                            aria-label={`Clear ${pool.label} selection (${picked.name})`}
+                            aria-label={`Clear ${pool.label} selection (${formatServantName(picked.name)})`}
                             onClick={() =>
                               pickDestinyServant(pool.sourceKey, null)
                             }
@@ -879,6 +883,9 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                 destinyPicks[activeSlot.sourceKey] ===
                                 servant.id;
                               const isWant = ratings[servant.id] === "want";
+                              const displayName = formatServantName(
+                                servant.name,
+                              );
                               return (
                                 <button
                                   key={servant.id}
@@ -886,7 +893,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                   className="paid-portrait-button"
                                   data-selected={isPicked ? "true" : undefined}
                                   data-rating={isWant ? "want" : undefined}
-                                  title={servant.name}
+                                  title={displayName}
                                   onClick={() =>
                                     pickDestinyServant(
                                       activeSlot.sourceKey,
@@ -897,7 +904,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                   <span className="paid-portrait-media">
                                     <ServantThumbnail
                                       url={servant.thumbnailUrl}
-                                      name={servant.name}
+                                      name={displayName}
                                       size={48}
                                     />
                                     {isPicked ? (
@@ -909,7 +916,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                       </span>
                                     ) : null}
                                   </span>
-                                  <PortraitServantName name={servant.name} />
+                                  <PortraitServantName name={displayName} />
                                 </button>
                               );
                             })}
@@ -1120,6 +1127,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                           const matched =
                             Boolean(normalizedQuery) &&
                             matchesServant(servant, normalizedQuery);
+                          const displayName = formatServantName(servant.name);
                           return (
                             <button
                               key={servant.id}
@@ -1127,13 +1135,13 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               className="paid-portrait-button"
                               data-rating={rating}
                               data-matched={matched ? "true" : undefined}
-                              aria-label={`${servant.name}: ${rating ?? "unrated"}. Click to change rating.`}
+                              aria-label={`${displayName}: ${rating ?? "unrated"}. Click to change rating.`}
                               onClick={() => cycleServantRating(servant.id)}
                             >
                               <span className="paid-portrait-media">
                                 <ServantThumbnail
                                   url={servant.thumbnailUrl}
-                                  name={servant.name}
+                                  name={displayName}
                                   size={48}
                                 />
                                 {rating ? (
@@ -1145,7 +1153,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                                   </span>
                                 ) : null}
                               </span>
-                              <PortraitServantName name={servant.name} />
+                              <PortraitServantName name={displayName} />
                             </button>
                           );
                         })}

@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import {
   servantAtlasUrl,
   sortFeaturedServants,
@@ -106,6 +107,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   onSearchServant?: (query: string) => void;
   plannedBannerKeys?: ReadonlySet<string>;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
   const selectedPickupRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -499,6 +501,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                 {sortedServants.length > 0 ? (
                   <ul className="timeline-pickup-servants">
                     {sortedServants.map((servant) => {
+                      const displayName = formatServantName(servant.name);
                       const atlasUrl = servantAtlasUrl(servant);
                       const bannerPageHref = servantPath(
                         servant.id,
@@ -508,11 +511,11 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                         <>
                           <ServantThumbnail
                             url={servant.thumbnailUrl}
-                            name={servant.name}
+                            name={displayName}
                             size={timelineLayout.servantSearchThumbnailSize}
                           />
                           <span className="timeline-pickup-servant-info">
-                            <strong>{servant.name}</strong>
+                            <strong>{displayName}</strong>
                             <small>
                               {servant.rarity ? (
                                 <span
@@ -541,7 +544,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                               onClick={() =>
                                 onSearchServant(servantSearchQuery(servant))
                               }
-                              aria-label={`Search upcoming banners for ${servant.name}`}
+                              aria-label={`Search upcoming banners for ${displayName}`}
                             >
                               {identityContent}
                             </button>
@@ -549,7 +552,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                             <Link
                               className="timeline-pickup-servant-link"
                               href={bannerPageHref}
-                              aria-label={`${servant.name}: upcoming NA banners`}
+                              aria-label={`${displayName}: upcoming NA banners`}
                             >
                               {identityContent}
                             </Link>
@@ -558,6 +561,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                             <ServantShareButton
                               servantId={servant.id}
                               servantName={servant.name}
+                              displayName={displayName}
                               variant="pill"
                             />
                             {atlasUrl ? (
@@ -566,7 +570,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                                 href={atlasUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                aria-label={`${servant.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                                aria-label={`${displayName} - Atlas Academy Servant Page (opens in a new tab)`}
                               >
                                 Atlas <span aria-hidden="true">↗</span>
                               </a>

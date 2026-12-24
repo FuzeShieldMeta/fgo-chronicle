@@ -18,6 +18,7 @@ import {
   formatPoolOddsPercent,
   isPaidBannerFormat,
 } from "~/shared/banner-format";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import {
   normaliseServantClassName,
   servantAtlasUrl,
@@ -279,10 +280,12 @@ function SearchServants({
   primary?: boolean;
   matching?: boolean;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const avatarSize = primary ? 64 : 40;
   return (
     <span className="timeline-search-servants">
       {servants.map((servant) => {
+        const displayName = formatServantName(servant.name);
         const classLabel = normaliseServantClassName(servant.className);
         return (
           <span
@@ -295,18 +298,18 @@ function SearchServants({
               className="timeline-search-servant-link"
               data-other={primary ? undefined : "true"}
               disabled={disabled}
-              aria-label={`Jump to ${entryName} (${servant.name})`}
+              aria-label={`Jump to ${entryName} (${displayName})`}
               onClick={onSelect}
             >
               <ServantThumbnail
                 url={servant.thumbnailUrl}
-                name={servant.name}
+                name={displayName}
                 size={avatarSize}
                 responsive={primary}
               />
               <span className="timeline-search-servant-body">
                 <strong className="timeline-search-servant-name">
-                  {servant.name}
+                  {displayName}
                 </strong>
                 {servant.rarity || classLabel ? (
                   <span className="timeline-search-servant-class">
@@ -470,6 +473,7 @@ function MatchedServantSummaryBox({
   focusedServantId: number | null;
   onToggleFocusServant: (servantId: number) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? servants : servants.slice(0, MATCHED_SERVANTS_CAP);
   const hasOverflow = servants.length > MATCHED_SERVANTS_CAP;
@@ -488,7 +492,10 @@ function MatchedServantSummaryBox({
       <div className="timeline-matched-servants-box">
         {visible.map(({ servant, nextStandardBanner, nextPaidBanner }) => {
           const classLabel = normaliseServantClassName(servant.className);
-          const disambiguatedName = formatDisambiguatedServantName(servant);
+          const disambiguatedName = formatDisambiguatedServantName({
+            name: formatServantName(servant.name),
+            className: servant.className,
+          });
           const atlasUrl = servantAtlasUrl({
             id: servant.id,
             atlasNaAvailable: servant.atlasNaAvailable,
@@ -545,18 +552,19 @@ function MatchedServantSummaryBox({
               ? "Destiny Order"
               : "Lucky Bag";
 
+          const displayName = formatServantName(servant.name);
           return (
             <div key={servant.id} className="timeline-matched-servant-row">
               <ServantThumbnail
                 url={servant.thumbnailUrl}
-                name={servant.name}
+                name={displayName}
                 size={78}
                 responsive
               />
               <div className="timeline-matched-servant-info">
                 <div className="timeline-matched-servant-title-row">
                   <strong className="timeline-matched-servant-name">
-                    {servant.name}
+                    {displayName}
                   </strong>
                   {servant.rarity || classLabel ? (
                     <span className="timeline-matched-servant-class">
@@ -894,6 +902,7 @@ export function TimelineSearchResult({
     };
   }, [showCurrencyBreakdown, showMatchingPools]);
 
+  const { formatServantName } = useCommunitySpellings();
   const matching = entry.servants.filter((servant) =>
     servantMatchesSearch(servant, query),
   );
@@ -964,7 +973,9 @@ export function TimelineSearchResult({
     const pools = entry.paidPools ?? [];
     const servantPoolDetails = matching.flatMap((servant) => {
       const note = formatServantPaidPoolNote(entry, servant.id);
-      return note ? [{ servantName: servant.name, note }] : [];
+      return note
+        ? [{ servantName: formatServantName(servant.name), note }]
+        : [];
     });
     const uniqueNotes = [
       ...new Set(servantPoolDetails.map((item) => item.note)),
