@@ -35,11 +35,7 @@ vi.mock("~/server/services/maintenance-compensation", () => ({
   }),
 }));
 const defaultSyncImages = vi.hoisted(() => vi.fn());
-const downloadBanners = vi.hoisted(() => vi.fn());
 const importBanners = vi.hoisted(() => vi.fn());
-vi.mock("~/server/services/banner-spreadsheet", () => ({
-  downloadBannerSpreadsheet: downloadBanners,
-}));
 vi.mock("~/server/services/banner-import", () => ({
   importBannerDataset: importBanners,
 }));
@@ -217,7 +213,6 @@ describe("event schedule cron", () => {
     vi.clearAllMocks();
     collectGlobalSources.mockResolvedValue(collected);
     defaultSyncImages.mockResolvedValue(successfulImages);
-    downloadBanners.mockResolvedValue({ banners: [] });
     importBanners.mockResolvedValue({
       examined: 162,
       imported: 162,
@@ -273,7 +268,6 @@ describe("event schedule cron", () => {
     expect(response.status).toBe(401);
     expect(runSync).not.toHaveBeenCalled();
     expect(collectGlobalSources).not.toHaveBeenCalled();
-    expect(downloadBanners).not.toHaveBeenCalled();
     expect(importBanners).not.toHaveBeenCalled();
   });
 
@@ -286,8 +280,7 @@ describe("event schedule cron", () => {
     expect(response.status).toBe(503);
     expect(runSync).not.toHaveBeenCalled();
   });
-  it("does not download or publish spreadsheet data in cron", async () => {
-    downloadBanners.mockRejectedValue(Error("Do not fetch"));
+  it("does not publish spreadsheet data in cron", async () => {
     importBanners.mockRejectedValue(Error("Do not seed"));
     const response = await handleEventScheduleCron(request(), {
       secret: "test-cron-secret-value",
@@ -297,7 +290,6 @@ describe("event schedule cron", () => {
       warmCache: vi.fn(),
     });
     expect(response.status).toBe(200);
-    expect(downloadBanners).not.toHaveBeenCalled();
     expect(importBanners).not.toHaveBeenCalled();
     expect(await response.json()).toMatchObject({
       banners: { source: "announcements", created: 0 },

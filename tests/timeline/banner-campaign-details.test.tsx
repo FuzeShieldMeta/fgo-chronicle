@@ -9,7 +9,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { FeaturedServantList } from "~/app/timeline/_components/featured-servant-list";
+import {
+  emptyServantRosterFilters,
+  servantMatchesRosterFilters,
+} from "~/shared/featured-servants";
 import { BannerCampaignDetails } from "~/app/timeline/_components/banner-campaign-details";
 import {
   groupTimelineCampaigns,
@@ -41,24 +44,30 @@ const featured = Array.from({ length: 367 }, (_, i) => ({
 }));
 
 it("filters an All Servants-sized roster by name, class and rarity without changing source members", () => {
-  const { container } = render(<FeaturedServantList featured={featured} />);
-  expect(container.textContent).toContain("367 of 367 servants");
-  fireEvent.change(screen.getByRole("searchbox", { name: "Find a servant" }), {
-    target: { value: "unique target" },
-  });
-  expect(container.textContent).toContain("1 of 367 servants");
-  expect(container.querySelectorAll(".timeline-servant-link")).toHaveLength(1);
-  fireEvent.change(screen.getByRole("combobox", { name: "Class" }), {
-    target: { value: "Archer" },
-  });
-  expect(screen.getByText("No servants match these filters.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Rarity" }), {
-    target: { value: "4" },
-  });
-  expect(container.querySelectorAll(".timeline-servant-link")).toHaveLength(
-    183,
+  const byName = featured.filter(({ servant }) =>
+    servantMatchesRosterFilters(servant, {
+      ...emptyServantRosterFilters,
+      query: "unique target",
+    }),
   );
+  expect(byName).toHaveLength(1);
+  expect(
+    featured.filter(({ servant }) =>
+      servantMatchesRosterFilters(servant, {
+        ...emptyServantRosterFilters,
+        query: "unique target",
+        className: "Archer",
+      }),
+    ),
+  ).toHaveLength(0);
+  expect(
+    featured.filter(({ servant }) =>
+      servantMatchesRosterFilters(servant, {
+        ...emptyServantRosterFilters,
+        rarity: "4",
+      }),
+    ),
+  ).toHaveLength(183);
   expect(featured).toHaveLength(367);
 });
 
@@ -657,50 +666,38 @@ it("supports wishlist Must-Pull and Maybe toggles", () => {
 });
 
 it("uses the app’s servant aliases in campaign filtering and supports unknown rarity", () => {
-  render(
-    <FeaturedServantList
-      featured={[
-        {
-          servant: {
-            id: 2,
-            name: "Altria Pendragon",
-            className: "Saber",
-            rarity: 5,
-          },
-        },
-        {
-          servant: {
-            id: 999999,
-            name: "Unidentified",
-            className: "Unknown class",
-            rarity: null,
-          },
-        },
-      ]}
-    />,
-  );
-  fireEvent.change(screen.getByRole("searchbox", { name: "Find a servant" }), {
-    target: { value: "artoria" },
-  });
+  const roster = [
+    {
+      id: 2,
+      name: "Altria Pendragon",
+      className: "Saber",
+      rarity: 5,
+    },
+    {
+      id: 999999,
+      name: "Unidentified",
+      className: "Unknown class",
+      rarity: null,
+    },
+  ];
   expect(
-    screen.getByRole("link", {
-      name: "Altria Pendragon: upcoming NA banners",
-    }),
-  ).toBeTruthy();
+    roster
+      .filter((servant) =>
+        servantMatchesRosterFilters(servant, {
+          ...emptyServantRosterFilters,
+          query: "artoria",
+        }),
+      )
+      .map((s) => s.id),
+  ).toEqual([2]);
   expect(
-    screen.queryByRole("link", { name: "Unidentified: upcoming NA banners" }),
-  ).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Rarity" }), {
-    target: { value: "null" },
-  });
-  expect(screen.getByRole("heading", { name: "Unknown rarity" })).toBeTruthy();
-  expect(
-    screen.getByRole("link", { name: "Unidentified: upcoming NA banners" }),
-  ).toBeTruthy();
-  expect(
-    screen.queryByRole("link", {
-      name: "Altria Pendragon: upcoming NA banners",
-    }),
-  ).toBeNull();
+    roster
+      .filter((servant) =>
+        servantMatchesRosterFilters(servant, {
+          ...emptyServantRosterFilters,
+          rarity: "null",
+        }),
+      )
+      .map((s) => s.id),
+  ).toEqual([999999]);
 });

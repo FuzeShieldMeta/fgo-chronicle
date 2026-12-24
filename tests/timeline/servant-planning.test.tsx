@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { FeaturedServantList } from "~/app/timeline/_components/featured-servant-list";
 import { TimelineDayDetails } from "~/app/timeline/_components/timeline-day-details";
 
 const other = {
@@ -51,49 +50,6 @@ vi.mock("~/trpc/react", () => ({
 }));
 
 afterEach(cleanup);
-
-it("offers a separate planning action for each exact servant ID while preserving Atlas links", () => {
-  const onPlan = vi.fn();
-  const featured = [other, target].map((servant) => ({
-    servant,
-    soloRateUp: true,
-  }));
-  const { container } = render(
-    <FeaturedServantList featured={featured} onPlanSummons={onPlan} />,
-  );
-  expect(
-    screen.getAllByRole("button", { name: /^Plan summons for/ }),
-  ).toHaveLength(2);
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: "Plan summons for Target Servant (Archer)",
-    }),
-  );
-  expect(onPlan).toHaveBeenCalledExactlyOnceWith(1);
-  expect(container.querySelector("a button")).toBeNull();
-  expect(
-    screen
-      .getByRole("link", { name: "Target Servant: upcoming NA banners" })
-      .getAttribute("href"),
-  ).toBe("/servants/1-target-servant");
-  expect(
-    screen
-      .getByRole("link", {
-        name: "Target Servant - Atlas Academy Servant Page (opens in a new tab)",
-      })
-      .getAttribute("href"),
-  ).toBe("https://apps.atlasacademy.io/db/NA/servant/1/skill-1");
-  expect(container.textContent).not.toContain("Solo rate-up");
-});
-
-it("does not add planning controls without a planning callback", () => {
-  const html = renderToStaticMarkup(
-    <FeaturedServantList featured={[{ servant: target }]} />,
-  );
-  expect(html).not.toContain("Plan summons for");
-  expect(html).toContain("servant-share-button");
-  expect(html).toContain("Atlas Academy");
-});
 
 it("preselects the requested servant and their active lineup rather than the first servant", () => {
   const html = renderToStaticMarkup(

@@ -8,34 +8,9 @@ import {
   servantThumbnailUrl,
   withServantThumbnail,
 } from "~/server/services/servant-thumbnails";
-import { FeaturedServantList } from "~/app/timeline/_components/featured-servant-list";
+import { ServantIdentity } from "~/app/timeline/_components/servant-thumbnail";
 
 describe("servant thumbnails", () => {
-  it("emphasises an alias match while preserving Atlas links", () => {
-    const markup = renderToStaticMarkup(
-      <FeaturedServantList
-        searchQuery="artoria"
-        featured={[
-          {
-            servant: {
-              id: 2,
-              name: "Altria Pendragon",
-              className: "Saber",
-              rarity: 5,
-              atlasNaAvailable: true,
-            },
-          },
-          {
-            servant: { id: 3, name: "Gareth", className: "Lancer", rarity: 4 },
-          },
-        ]}
-      />,
-    );
-    expect(markup.match(/data-search-match="true"/g)).toHaveLength(1);
-    expect(markup).toContain("/db/NA/servant/2/skill-1");
-    expect(markup).not.toContain("Solo rate-up");
-    expect(markup).not.toContain("Shared rate-up");
-  });
   afterEach(() => vi.unstubAllEnvs());
   it("uses English links only for confirmed NA catalogue membership", () => {
     expect(servantAtlasUrl({ id: 272, atlasNaAvailable: true })).toBe(
@@ -46,29 +21,6 @@ describe("servant thumbnails", () => {
         "https://apps.atlasacademy.io/db/JP/servant/482/skill-1",
       );
     }
-  });
-  it("renders the English link without adding requests or changing row content", () => {
-    const markup = renderToStaticMarkup(
-      <FeaturedServantList
-        featured={[
-          {
-            servant: {
-              id: 272,
-              name: "Super Orion",
-              className: "Archer",
-              rarity: 5,
-              atlasNaAvailable: true,
-            },
-          },
-        ]}
-      />,
-    );
-    expect(markup).toContain(
-      'href="https://apps.atlasacademy.io/db/NA/servant/272/skill-1"',
-    );
-    expect(markup).toContain("timeline-servant-description");
-    expect(markup).not.toContain("Solo rate-up");
-    expect(markup).toContain('rel="noopener noreferrer"');
   });
   it("prefers the configured mirror and does not expose its database path", () => {
     vi.stubEnv("IMAGE_STORAGE_URL", "https://exampleproject.supabase.co");
@@ -120,42 +72,28 @@ describe("servant thumbnails", () => {
     ]);
     expect(servants[0]?.id).toBe(3);
   });
-  it("renders labelled sidebar rows with lazy decorative thumbnails", () => {
+  it("renders labelled servant identity with lazy decorative thumbnails", () => {
     const markup = renderToStaticMarkup(
-      <FeaturedServantList
-        featured={[
-          {
-            servant: {
-              id: 2,
-              name: "Altria Pendragon",
-              className: "Saber",
-              rarity: 5,
-              thumbnailUrl: servantThumbnailUrl(1001000),
-            },
-          },
-          {
-            servant: {
-              id: 999999,
-              name: "Missing thumbnail",
-              className: "Archer",
-              rarity: 4,
-            },
-          },
-        ]}
-      />,
+      <div>
+        <ServantIdentity
+          name="Altria Pendragon"
+          className="Saber"
+          rarity={5}
+          thumbnailUrl={servantThumbnailUrl(1001000)}
+          size={36}
+        />
+        <ServantIdentity
+          name="Missing thumbnail"
+          className="Archer"
+          rarity={4}
+          size={36}
+        />
+      </div>,
     );
     expect(markup).toContain("Altria Pendragon");
     expect(markup).toContain("Missing thumbnail");
-    expect(markup).toContain("5★ Servants");
+    expect(markup).toContain("timeline-servant-description");
     expect(markup).toContain('loading="lazy"');
     expect(markup).toContain('alt=""');
-    expect(markup).not.toContain("Solo rate-up");
-    expect(markup).not.toContain("Shared rate-up");
-    expect(markup).toContain(
-      'href="https://apps.atlasacademy.io/db/JP/servant/2/skill-1"',
-    );
-    expect(markup).toContain('target="_blank"');
-    expect(markup).toContain('rel="noopener noreferrer"');
-    expect(markup).toContain("opens in a new tab");
   });
 });
