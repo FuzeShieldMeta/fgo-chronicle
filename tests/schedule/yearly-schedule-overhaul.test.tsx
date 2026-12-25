@@ -336,13 +336,27 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
       screen.getByRole("link", { name: "2028" }).getAttribute("href"),
     ).toBe("/schedule/2028?filter=Paid");
 
-    // Search + Paid SQ intersection yielding empty state with one-click reset
+    // Search + Paid SQ intersection yielding empty state with cross-tab recovery and one-click reset
     const searchInput = screen.getByRole("searchbox", {
       name: "Filter by servant, event, or banner",
     });
     fireEvent.change(searchInput, { target: { value: "cu chulainn" } });
     expect(screen.getByText(/No paid sq match/i)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Show 1 match in All" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+
+    // Keyboard shortcuts "/" and Ctrl+K focus the schedule filter input, and Escape clears non-empty text
+    (document.activeElement as HTMLElement)?.blur();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(searchInput);
+    fireEvent.change(searchInput, { target: { value: "morgan" } });
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect((searchInput as HTMLInputElement).value).toBe("");
+    (document.activeElement as HTMLElement)?.blur();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(document.activeElement).toBe(searchInput);
 
     // Accent-insensitive search finds Cú Chulainn and shows contextual search-to-planner handoff
     fireEvent.change(searchInput, { target: { value: "cu chulainn" } });

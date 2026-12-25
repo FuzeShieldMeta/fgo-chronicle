@@ -15992,7 +15992,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .timeline-search-empty-actions,
-.directory-empty-actions {
+.directory-empty-actions,
+.schedule-empty-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

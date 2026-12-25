@@ -2,10 +2,22 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import {
+  handleSearchInputEscape,
+  useSearchShortcut,
+} from "~/app/_lib/use-search-shortcut";
 import { useBrowserTimeZone } from "~/app/servants/[slug]/_components/local-banner-date";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import { servantThumbnailSizes } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   formatCalendarDurationLabel,
   formatShortCalendarDay,
@@ -226,6 +238,11 @@ type KeyDateItem = {
   onActivate: () => void;
 };
 
+type VisibleScheduleEntry = {
+  entry: LocalScheduleEntry;
+  matchedTiers: Map<number, number> | null;
+};
+
 export function ScheduleLedgerClient({
   year,
   years,
@@ -244,13 +261,18 @@ export function ScheduleLedgerClient({
   const [filter, setFilter] = useState<FilterOption>("All");
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>("4+");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [hydratedFromUrl, setHydratedFromUrl] = useState(false);
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   const [hasMounted, setHasMounted] = useState(false);
   const { formatServantName } = useCommunitySpellings();
   const timeZone = useBrowserTimeZone();
   const [today, setToday] = useState(initialTodayUtc);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const monthNavRef = useRef<HTMLElement | null>(null);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  useSearchShortcut(searchInputRef);
 
   useEffect(() => {
     setHasMounted(true);
@@ -264,13 +286,32 @@ export function ScheduleLedgerClient({
   );
 
   useEffect(() => {
-    const parsed = parseFilterParam(
-      new URLSearchParams(window.location.search).get("filter"),
-    );
+    const params = new URLSearchParams(window.location.search);
+    const parsed = parseFilterParam(params.get("filter"));
     if (parsed) {
       setFilter(parsed);
     }
+    const q = params.get("q");
+    if (q) {
+      setQuery(q);
+    }
+    setHydratedFromUrl(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydratedFromUrl) return;
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      const trimmed = query.trim();
+      if (trimmed) {
+        url.searchParams.set("q", trimmed);
+      } else {
+        url.searchParams.delete("q");
+      }
+      window.history.replaceState(null, "", url.toString());
+    }, timelineSearchLimits.debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [hydratedFromUrl, query]);
 
   const updateFilter = useCallback((next: FilterOption) => {
     setFilter(next);
@@ -313,7 +354,7 @@ export function ScheduleLedgerClient({
     [entries],
   );
 
-  const trimmedQuery = query.trim();
+  const trimmedQuery = deferredQuery.trim();
   const parsedQuery = useMemo(
     () =>
       parseSearchQuery(trimmedQuery, {
@@ -322,46 +363,60 @@ export function ScheduleLedgerClient({
     [trimmedQuery],
   );
 
-  const visible = useMemo(() => {
-    return searchableEntries
-      .filter(({ entry, titleIndex }) => {
-        if (filter === "Events" && entry.row.kind !== "Event") return false;
-        if (filter === "Banners" && entry.row.kind === "Event") return false;
-        if (filter === "Paid SQ" && entry.row.kind !== "Paid") return false;
-        if (parsedQuery) {
-          if (
-            matchTextSearch(titleIndex, parsedQuery) !== searchMatchTier.none
-          ) {
-            return true;
+  const { visible, allTabMatchCount } = useMemo(() => {
+    const matches: VisibleScheduleEntry[] = [];
+    let allMatches = 0;
+
+    for (const { entry, titleIndex } of searchableEntries) {
+      let matchedTiers: Map<number, number> | null = null;
+      let queryMatched = true;
+      if (parsedQuery) {
+        const titleMatched =
+          matchTextSearch(titleIndex, parsedQuery) !== searchMatchTier.none;
+        const tiers = new Map<number, number>();
+        for (const id of entry.row.ids) {
+          const tier = matchScheduleServantTier(id, portraits[id], parsedQuery);
+          if (tier !== searchMatchTier.none) {
+            tiers.set(id, tier);
           }
-          return entry.row.ids.some(
-            (id) =>
-              matchScheduleServantTier(id, portraits[id], parsedQuery) !==
-              searchMatchTier.none,
-          );
         }
-        if (
-          rarityFilter === "5" &&
-          entry.row.kind === "Banner" &&
-          entry.row.ids.length > 0 &&
-          (entry.row.fiveStarCount ?? 0) === 0
-        ) {
-          const hasFiveStar = entry.row.ids.some(
-            (id) => (portraits[id]?.[3] ?? 5) === 5,
-          );
-          if (!hasFiveStar) return false;
-        }
-        return true;
-      })
-      .map(({ entry }) => entry);
+        matchedTiers = tiers;
+        queryMatched = titleMatched || tiers.size > 0;
+      }
+
+      if (!queryMatched) continue;
+
+      if (
+        !parsedQuery &&
+        rarityFilter === "5" &&
+        entry.row.kind === "Banner" &&
+        entry.row.ids.length > 0 &&
+        (entry.row.fiveStarCount ?? 0) === 0
+      ) {
+        const hasFiveStar = entry.row.ids.some(
+          (id) => (portraits[id]?.[3] ?? 5) === 5,
+        );
+        if (!hasFiveStar) continue;
+      }
+
+      allMatches += 1;
+
+      if (filter === "Events" && entry.row.kind !== "Event") continue;
+      if (filter === "Banners" && entry.row.kind === "Event") continue;
+      if (filter === "Paid SQ" && entry.row.kind !== "Paid") continue;
+
+      matches.push({ entry, matchedTiers });
+    }
+
+    return { visible: matches, allTabMatchCount: allMatches };
   }, [searchableEntries, filter, parsedQuery, rarityFilter, portraits]);
 
   const groups = useMemo(() => {
-    const map = new Map<string, LocalScheduleEntry[]>();
-    for (const entry of visible) {
-      const group = map.get(entry.month) ?? [];
-      group.push(entry);
-      map.set(entry.month, group);
+    const map = new Map<string, VisibleScheduleEntry[]>();
+    for (const item of visible) {
+      const group = map.get(item.entry.month) ?? [];
+      group.push(item);
+      map.set(item.entry.month, group);
     }
     return map;
   }, [visible]);
@@ -606,16 +661,16 @@ export function ScheduleLedgerClient({
 
   const searchHandoffTarget = useMemo(() => {
     if (!parsedQuery || visible.length === 0) return null;
-    const firstBanner = visible.find((entry) => entry.row.kind !== "Event");
+    const firstBanner = visible.find((item) => item.entry.row.kind !== "Event");
     if (firstBanner) {
       return {
-        key: firstBanner.row.key,
+        key: firstBanner.entry.row.key,
         copy: "Track matching banners and calculate your Saint Quartz in the planner.",
       };
     }
     const firstEvent = visible[0]!;
     return {
-      key: firstEvent.row.key,
+      key: firstEvent.entry.row.key,
       copy: "Track matching events and calculate your Saint Quartz in the planner.",
     };
   }, [parsedQuery, visible]);
@@ -760,19 +815,27 @@ export function ScheduleLedgerClient({
 
           <div className="schedule-search-wrap">
             <input
+              ref={searchInputRef}
               type="search"
               className="schedule-search-input"
               aria-label="Filter by servant, event, or banner"
               placeholder="Filter by servant, event, or banner…"
+              maxLength={timelineSearchLimits.maximumQueryCharacters}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) =>
+                handleSearchInputEscape(event, query, () => setQuery(""))
+              }
             />
             {query.length > 0 && (
               <button
                 type="button"
                 className="schedule-search-clear"
                 aria-label="Clear filter"
-                onClick={() => setQuery("")}
+                onClick={() => {
+                  setQuery("");
+                  searchInputRef.current?.focus();
+                }}
               >
                 Clear
               </button>
@@ -851,17 +914,29 @@ export function ScheduleLedgerClient({
               {(filter !== "All" ||
                 query.length > 0 ||
                 rarityFilter !== "4+") && (
-                <button
-                  type="button"
-                  className="sheet-btn-secondary"
-                  onClick={() => {
-                    setQuery("");
-                    setRarityFilter("4+");
-                    updateFilter("All");
-                  }}
-                >
-                  Reset filters
-                </button>
+                <div className="schedule-empty-actions">
+                  {filter !== "All" && parsedQuery && allTabMatchCount > 0 ? (
+                    <button
+                      type="button"
+                      className="sheet-btn-primary"
+                      onClick={() => updateFilter("All")}
+                    >
+                      Show {allTabMatchCount}{" "}
+                      {allTabMatchCount === 1 ? "match" : "matches"} in All
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="sheet-btn-secondary"
+                    onClick={() => {
+                      setQuery("");
+                      setRarityFilter("4+");
+                      updateFilter("All");
+                    }}
+                  >
+                    Reset filters
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -901,7 +976,8 @@ export function ScheduleLedgerClient({
                 </div>
 
                 <ul className="schedule-spine-list">
-                  {monthEntries.map(({ row, index, start, end }) => {
+                  {monthEntries.map(({ entry, matchedTiers }) => {
+                    const { row, index, start, end } = entry;
                     const {
                       name,
                       kind,
@@ -941,21 +1017,6 @@ export function ScheduleLedgerClient({
                       end,
                     );
 
-                    const matchedTiers = parsedQuery
-                      ? new Map(
-                          ids.flatMap((id) => {
-                            const tier = matchScheduleServantTier(
-                              id,
-                              portraits[id],
-                              parsedQuery,
-                            );
-                            return tier !== searchMatchTier.none
-                              ? [[id, tier] as const]
-                              : [];
-                          }),
-                        )
-                      : null;
-
                     const visibleIds = ids.filter((id) => {
                       const portrait = portraits[id];
                       if (!portrait) return false;
@@ -989,10 +1050,10 @@ export function ScheduleLedgerClient({
                           : "grid";
                     const thumbnailSize =
                       servantDensity === "single"
-                        ? 56
+                        ? servantThumbnailSizes.feature
                         : servantDensity === "multi"
-                          ? 48
-                          : 40;
+                          ? servantThumbnailSizes.tile
+                          : servantThumbnailSizes.row;
 
                     return (
                       <li
