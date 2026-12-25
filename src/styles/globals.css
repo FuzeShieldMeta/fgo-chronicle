@@ -3485,26 +3485,14 @@ button[aria-busy="true"],
   gap: 4px;
   min-height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--md-outline);
+  border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
-  background: var(--btn-secondary-bg);
-  color: var(--md-on-surface);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
   box-sizing: border-box;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
-}
-
-.timeline-external-ref-link:hover {
-  border-color: var(--md-primary);
-  background: var(--btn-secondary-hover-bg);
-  text-decoration: none;
 }
 
 .timeline-external-ref-link:focus-visible {
@@ -8179,9 +8167,9 @@ button[aria-busy="true"],
   min-height: 28px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--md-outline-variant);
+  border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
-  background: var(--md-surface);
+  background: var(--btn-secondary-bg);
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-micro);
   font-weight: 600;
@@ -8198,9 +8186,9 @@ button[aria-busy="true"],
 .timeline-pickup-atlas-link:hover,
 .timeline-pickup-servant-actions
   .servant-share-button:not([data-copied="true"]):hover {
-  background: var(--md-surface-high);
+  background: var(--btn-secondary-hover-bg);
   color: var(--md-on-surface);
-  border-color: var(--md-border-strong);
+  border-color: var(--md-outline);
 }
 
 .timeline-pickup-servant-actions .servant-share-button[data-copied="true"] {
@@ -14482,25 +14470,14 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   gap: 4px;
   min-height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--md-outline);
+  border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
-  background: var(--btn-secondary-bg);
-  color: var(--md-on-surface);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
   box-sizing: border-box;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.schedule-wiki-btn:hover {
-  background: var(--btn-secondary-hover-bg);
-  border-color: var(--md-primary);
-  text-decoration: none;
 }
 
 .schedule-wiki-btn:focus-visible {
@@ -15583,8 +15560,34 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   }
 }
 
+/* Unified quiet external reference button (Fandom Wiki, Atlas, Official notice) */
+.btn-external-quiet,
+.timeline-external-ref-link,
+.timeline-pickup-atlas-link,
+.schedule-wiki-btn {
+  background: transparent;
+  border-color: var(--md-border-strong);
+  color: var(--md-on-surface-variant);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btn-external-quiet:hover,
+.timeline-matched-servant-btn.btn-external-quiet:hover,
+.timeline-external-ref-link:hover,
+.timeline-pickup-atlas-link:hover,
+.schedule-wiki-btn:hover {
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--md-outline);
+  color: var(--md-on-surface);
+  text-decoration: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   button,
+  .btn-external-quiet,
   .content-back-link,
   .content-app-bar .appearance-setting select,
   .timeline-tonal-button,

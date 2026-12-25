@@ -338,7 +338,7 @@ export default async function ServantBannerPage({
                 />
                 {wikiUrl ? (
                   <a
-                    className="sheet-btn-secondary"
+                    className="sheet-btn-secondary btn-external-quiet"
                     href={wikiUrl}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -348,7 +348,7 @@ export default async function ServantBannerPage({
                   </a>
                 ) : null}
                 <a
-                  className="sheet-btn-secondary"
+                  className="sheet-btn-secondary btn-external-quiet"
                   href={atlasUrl}
                   target="_blank"
                   rel="noopener noreferrer"

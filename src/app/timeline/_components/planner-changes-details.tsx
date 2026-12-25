@@ -599,7 +599,7 @@ function SummonPlanRow({
                   ) : null}
                   {externalLink ? (
                     <a
-                      className="timeline-plans-util-btn"
+                      className="timeline-plans-util-btn btn-external-quiet"
                       href={externalLink.href}
                       target="_blank"
                       rel="noopener noreferrer"

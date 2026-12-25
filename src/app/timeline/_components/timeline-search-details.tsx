@@ -627,7 +627,7 @@ function MatchedServantSummaryBox({
                     className="timeline-matched-servant-btn"
                   />
                   <a
-                    className="timeline-matched-servant-btn"
+                    className="timeline-matched-servant-btn btn-external-quiet"
                     href={externalLink.href}
                     target="_blank"
                     rel="noopener noreferrer"
