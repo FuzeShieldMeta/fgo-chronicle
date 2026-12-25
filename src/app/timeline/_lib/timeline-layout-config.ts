@@ -69,6 +69,18 @@ export const timelineLayout = {
   servantSearchPreviewCount: 3,
 } as const;
 
+export const servantThumbnailSizes = {
+  stack: 32,
+  compact: 36,
+  row: 40,
+  header: 44,
+  tile: 48,
+  feature: 56,
+  card: 64,
+  profile: 74,
+  searchSummary: 78,
+} as const;
+
 export const ribbonLayout = {
   laneGap: 6,
   compactLaneGap: 4,

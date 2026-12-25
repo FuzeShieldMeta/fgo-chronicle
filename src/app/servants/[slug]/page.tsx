@@ -28,6 +28,7 @@ import { ServantDisplayHeading } from "./_components/servant-display-heading";
 import { ServantForecastStrip } from "./_components/servant-forecast-strip";
 import { ServantShareButton } from "~/app/timeline/_components/servant-share-button";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import { servantThumbnailSizes } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   activeScheduleYears,
   formatCalendarDay,
@@ -280,7 +281,8 @@ export default async function ServantBannerPage({
                 <ServantThumbnail
                   url={data.servant.thumbnailUrl}
                   name={data.servant.name}
-                  size={74}
+                  size={servantThumbnailSizes.profile}
+                  responsive
                 />
                 <ServantDisplayHeading
                   officialName={data.servant.name}
