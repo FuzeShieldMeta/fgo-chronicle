@@ -5,6 +5,12 @@ import {
 } from "~/shared/banner-format";
 import { sortFeaturedServants } from "~/shared/featured-servants";
 import {
+  focusAndSelectInput,
+  isCommandKBlocked,
+  isCommandKShortcut,
+  isSlashShortcutBlocked,
+} from "~/app/_lib/use-search-shortcut";
+import {
   getScheduleBadges,
   isPaidScheduleTitle,
 } from "../_lib/schedule-badges";
@@ -2981,27 +2987,46 @@ function TimelineScheduleContent({
     saveProfile({ ...profile, classicStacking: enabled });
   }
 
+  function focusOrOpenSearch() {
+    if (searchPanelOpen) {
+      const input = document.getElementById("timeline-search-input");
+      focusAndSelectInput(input instanceof HTMLInputElement ? input : null);
+      return;
+    }
+    setHelpFromStart(false);
+    setIsChoosingSummonDate(false);
+    setSearchBackTarget(null);
+    setSelectedDay(null);
+    setSelectedIncomeKey(null);
+    setSelectedKey(null);
+    setMobileOverviewOpen(false);
+    setChangesPanelOpen(false);
+    setSettingsPanel(null);
+    setSearchPanelOpen(true);
+  }
+
   const keyboardActions = useRef({
-    search: activateSidebar,
+    openSearch: focusOrOpenSearch,
     today: returnToToday,
     close: closeActiveDetails,
     hasDetailsSelection,
   });
   keyboardActions.current = {
-    search: activateSidebar,
+    openSearch: focusOrOpenSearch,
     today: returnToToday,
     close: closeActiveDetails,
     hasDetailsSelection,
   };
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      )
+      if (event.defaultPrevented || event.isComposing) return;
+      if (isCommandKShortcut(event)) {
+        if (isCommandKBlocked(event.target)) return;
+        event.preventDefault();
+        keyboardActions.current.openSearch();
         return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "Escape") {
         if (
           keyboardActions.current.hasDetailsSelection &&
@@ -3012,16 +3037,10 @@ function TimelineScheduleContent({
         }
         return;
       }
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest(
-          "input, select, textarea, [contenteditable], [role=dialog], .timeline-details",
-        )
-      )
-        return;
+      if (isSlashShortcutBlocked(event.target, ".timeline-details")) return;
       if (event.key === "/") {
         event.preventDefault();
-        keyboardActions.current.search("search");
+        keyboardActions.current.openSearch();
       } else if (event.key.toLowerCase() === "t") {
         event.preventDefault();
         clearInitialFocus();

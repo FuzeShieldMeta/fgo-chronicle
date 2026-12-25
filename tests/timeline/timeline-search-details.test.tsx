@@ -850,4 +850,131 @@ describe("search servant previews", () => {
     );
     expect(html).not.toContain('href="/servants/301-voyager" target="_blank"');
   });
+
+  it("sorts search result matching and other servants by match tier then rarity descending", () => {
+    const multiRarityBanner: TimelineSearchEntry = {
+      key: "banner:saber-weekly",
+      name: "Saber Weekly Summoning Campaign 1",
+      kind: "BANNER",
+      status: "PROJECTED",
+      startsAt: new Date("2027-01-06T00:00:00Z"),
+      endsAt: new Date("2027-01-13T00:00:00Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      servants: [
+        { id: 126, name: "Bedivere", className: "Saber", rarity: 3 },
+        { id: 215, name: "Sigurd", className: "Saber", rarity: 5 },
+        { id: 219, name: "Medb (Saber)", className: "Saber", rarity: 4 },
+      ],
+    };
+
+    const titleHtml = renderToStaticMarkup(
+      <TimelineSearchResult
+        entry={multiRarityBanner}
+        query="saber weekly"
+        now={new Date("2026-12-20T00:00:00Z")}
+        timeZone="UTC"
+        disabled={false}
+        expanded={true}
+        onExpandedChange={vi.fn()}
+        onSelect={vi.fn()}
+        onPlan={vi.fn()}
+      />,
+    );
+
+    // Title-only match orders others by rarity descending: ★5 Sigurd -> ★4 Medb -> ★3 Bedivere
+    expect(titleHtml.indexOf("Sigurd")).toBeLessThan(
+      titleHtml.indexOf("Medb (Saber)"),
+    );
+    expect(titleHtml.indexOf("Medb (Saber)")).toBeLessThan(
+      titleHtml.indexOf("Bedivere"),
+    );
+
+    // Same-tier servant match orders ★5 ahead of lower-ID ★4
+    const sameTierHtml = renderToStaticMarkup(
+      <TimelineSearchResult
+        entry={{
+          ...multiRarityBanner,
+          servants: [
+            {
+              id: 4,
+              name: "Altria Pendragon (Lily)",
+              className: "Saber",
+              rarity: 4,
+            },
+            {
+              id: 200,
+              name: "Altria Pendragon (Lancer)",
+              className: "Lancer",
+              rarity: 5,
+            },
+          ],
+        }}
+        query="artoria"
+        now={new Date("2026-12-20T00:00:00Z")}
+        timeZone="UTC"
+        disabled={false}
+        expanded={true}
+        onExpandedChange={vi.fn()}
+        onSelect={vi.fn()}
+        onPlan={vi.fn()}
+      />,
+    );
+    expect(sameTierHtml.indexOf("Altria Pendragon (Lancer)")).toBeLessThan(
+      sameTierHtml.indexOf("Altria Pendragon (Lily)"),
+    );
+  });
+
+  it("shows live counts on format filter chips and sorts matched servants with nextPaidBanner tie-break", () => {
+    const paidEarly: TimelineSearchEntry = {
+      key: "banner:paid-jan",
+      name: "New Year Lucky Bag",
+      kind: "BANNER",
+      format: "LUCKY_BAG",
+      paidSqCost: 15,
+      status: "PROJECTED",
+      startsAt: new Date("2027-01-01T00:00:00Z"),
+      endsAt: new Date("2027-01-10T00:00:00Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      servants: [
+        { id: 100, name: "Arthur EarlyPaid", className: "Saber", rarity: 5 },
+      ],
+    };
+    const paidLate: TimelineSearchEntry = {
+      key: "banner:paid-jul",
+      name: "Anniversary Lucky Bag",
+      kind: "BANNER",
+      format: "LUCKY_BAG",
+      paidSqCost: 15,
+      status: "PROJECTED",
+      startsAt: new Date("2027-07-04T00:00:00Z"),
+      endsAt: new Date("2027-07-14T00:00:00Z"),
+      startsAtPrecision: "EXACT",
+      endsAtPrecision: "EXACT",
+      servants: [
+        { id: 99, name: "Arthur LatePaid", className: "Saber", rarity: 5 },
+      ],
+    };
+    response.data = { results: [paidLate, paidEarly], hasMore: false };
+
+    const html = renderToStaticMarkup(
+      <TimelineSearchDetails
+        state={{ query: "arthur", expanded: [] }}
+        onStateChange={vi.fn()}
+        scrollPosition={{ current: 0 }}
+        scheduleStartDay="2026-12-21"
+        timeZone="UTC"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("All (2)");
+    expect(html).toContain("Standard (0)");
+    expect(html).toContain("Paid SQ (2)");
+    expect(html.indexOf("Arthur EarlyPaid")).toBeLessThan(
+      html.indexOf("Arthur LatePaid"),
+    );
+  });
 });

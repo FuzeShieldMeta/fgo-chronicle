@@ -15919,6 +15919,23 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   border-color: var(--md-primary);
 }
 
+.timeline-search-filter-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.timeline-search-filter-empty p {
+  margin: 0;
+}
+
+.timeline-search-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Unified quiet external reference button (Fandom Wiki, Atlas, Official notice) */
 .btn-external-quiet,
 .timeline-external-ref-link,

@@ -2,6 +2,8 @@
 
 import {
   Fragment,
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -21,9 +23,12 @@ import {
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import {
+  compareServantsByDisplayName,
   formatDisambiguatedServantLabel,
   normaliseServantClassName,
   servantExternalLink,
+  sortFeaturedServants,
+  UNKNOWN_RARITY_RANK,
 } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
@@ -31,8 +36,8 @@ import {
   matchServantSearch,
   parseSearchQuery,
   searchMatchTier,
-  servantMatchesSearch,
   timelineSearchLimits,
+  type ParsedSearchQuery,
   type SearchMatchTier,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
@@ -48,7 +53,10 @@ import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
 import { standardSsrOdds, summonPityThreshold } from "../_lib/summon-cost";
 import { resolveAutomaticSummonRate } from "../_lib/summon-rate";
-import { timelineLayout } from "../_lib/timeline-layout-config";
+import {
+  servantThumbnailSizes,
+  timelineLayout,
+} from "../_lib/timeline-layout-config";
 import {
   scheduleStatusNames as statuses,
   formatInt,
@@ -78,6 +86,75 @@ const GAP_STRIP_MIN_DAYS = 1;
 const URGENT_ENDING_HOURS = 48;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
+const DATE_FORMATTER_CACHE_LIMIT = 32;
+
+const monthDayFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const yearFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const monthDayYearFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getCachedFormatter(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const cached = cache.get(timeZone);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    ...options,
+  });
+  if (cache.size >= DATE_FORMATTER_CACHE_LIMIT) {
+    cache.clear();
+  }
+  cache.set(timeZone, formatter);
+  return formatter;
+}
+
+function formatMonthDay(date: Date, timeZone: string) {
+  return getCachedFormatter(monthDayFormatterCache, timeZone, {
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+function formatYear(date: Date, timeZone: string) {
+  return getCachedFormatter(yearFormatterCache, timeZone, {
+    year: "numeric",
+  }).format(date);
+}
+
+function formatMonthDayYear(date: Date, timeZone: string) {
+  return getCachedFormatter(monthDayYearFormatterCache, timeZone, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function sortMatchedEntryServants(
+  servants: readonly TimelineSearchEntry["servants"][number][],
+  parsedQuery: ParsedSearchQuery | null,
+): TimelineSearchEntry["servants"][number][] {
+  if (!parsedQuery) return [];
+  const scored: Array<{
+    servant: TimelineSearchEntry["servants"][number];
+    tier: SearchMatchTier;
+  }> = [];
+  for (const servant of servants) {
+    const tier = matchServantSearch(servant, parsedQuery);
+    if (tier !== searchMatchTier.none) {
+      scored.push({ servant, tier });
+    }
+  }
+  scored.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      (b.servant.rarity ?? UNKNOWN_RARITY_RANK) -
+        (a.servant.rarity ?? UNKNOWN_RARITY_RANK) ||
+      a.servant.id - b.servant.id,
+  );
+  return scored.map((item) => item.servant);
+}
 
 function formatRailParts(
   entry: Pick<
@@ -89,15 +166,8 @@ function formatRailParts(
 ) {
   const effectiveZone =
     entry.startsAtPrecision === "DATE_ONLY" ? "UTC" : timeZone;
-  const monthDay = new Intl.DateTimeFormat("en-US", {
-    timeZone: effectiveZone,
-    month: "short",
-    day: "numeric",
-  }).format(entry.startsAt);
-  const year = new Intl.DateTimeFormat("en-US", {
-    timeZone: effectiveZone,
-    year: "numeric",
-  }).format(entry.startsAt);
+  const monthDay = formatMonthDay(entry.startsAt, effectiveZone);
+  const year = formatYear(entry.startsAt, effectiveZone);
 
   const nowMs = now.getTime();
   const startMs = entry.startsAt.getTime();
@@ -151,11 +221,7 @@ function formatDurationLine(
 ): string {
   if (!entry.endsAt) {
     const zone = entry.startsAtPrecision === "DATE_ONLY" ? "UTC" : timeZone;
-    const startShort = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      month: "short",
-      day: "numeric",
-    }).format(entry.startsAt);
+    const startShort = formatMonthDay(entry.startsAt, zone);
     return `Starts ${startShort}`;
   }
   const days = Math.max(
@@ -166,11 +232,7 @@ function formatDurationLine(
   );
   const endZone =
     (entry.endsAtPrecision ?? "EXACT") === "DATE_ONLY" ? "UTC" : timeZone;
-  const endShort = new Intl.DateTimeFormat("en-US", {
-    timeZone: endZone,
-    month: "short",
-    day: "numeric",
-  }).format(entry.endsAt);
+  const endShort = formatMonthDay(entry.endsAt, endZone);
   return `Runs ${days} ${days === 1 ? "day" : "days"} · Ends ${endShort}`;
 }
 
@@ -272,7 +334,9 @@ function SearchServants({
   matching?: boolean;
 }) {
   const { formatServantName } = useCommunitySpellings();
-  const avatarSize = primary ? 64 : 40;
+  const avatarSize = primary
+    ? servantThumbnailSizes.card
+    : servantThumbnailSizes.row;
   return (
     <span className="timeline-search-servants">
       {servants.map((servant) => {
@@ -366,21 +430,19 @@ type MatchedServantSummary = {
   servant: TimelineSearchEntry["servants"][number];
   matchTier: SearchMatchTier;
   count: number;
-  firstIndex: number;
   nextStandardBanner: TimelineSearchEntry | null;
   nextPaidBanner: TimelineSearchEntry | null;
 };
 
 function collectMatchedServants(
   results: readonly TimelineSearchEntry[],
-  query: string,
+  parsedQuery: ParsedSearchQuery | null,
   scheduleStartDay: string,
   timeZone: string,
+  formatServantName: (name: string) => string,
 ): MatchedServantSummary[] {
-  const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery) return [];
   const byId = new Map<number, MatchedServantSummary>();
-  let order = 0;
 
   for (const entry of results) {
     const isBanner = entry.kind === "BANNER";
@@ -403,7 +465,6 @@ function collectMatchedServants(
           servant,
           matchTier,
           count: 0,
-          firstIndex: order++,
           nextStandardBanner: null,
           nextPaidBanner: null,
         };
@@ -448,15 +509,24 @@ function collectMatchedServants(
 
   return [...byId.values()].sort((a, b) => {
     if (a.matchTier !== b.matchTier) return a.matchTier - b.matchTier;
-    const aTime =
+    const aStandardTime =
       a.nextStandardBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
-    const bTime =
+    const bStandardTime =
       b.nextStandardBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
-    if (aTime !== bTime) return aTime - bTime;
-    const aRarity = a.servant.rarity ?? 0;
-    const bRarity = b.servant.rarity ?? 0;
+    if (aStandardTime !== bStandardTime) return aStandardTime - bStandardTime;
+    const aPaidTime =
+      a.nextPaidBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
+    const bPaidTime =
+      b.nextPaidBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
+    if (aPaidTime !== bPaidTime) return aPaidTime - bPaidTime;
+    const aRarity = a.servant.rarity ?? UNKNOWN_RARITY_RANK;
+    const bRarity = b.servant.rarity ?? UNKNOWN_RARITY_RANK;
     if (aRarity !== bRarity) return bRarity - aRarity;
-    return a.servant.name.localeCompare(b.servant.name);
+    return compareServantsByDisplayName(
+      a.servant,
+      b.servant,
+      formatServantName,
+    );
   });
 }
 
@@ -505,15 +575,12 @@ function MatchedServantSummaryBox({
           const nowMs = now.getTime();
           const todayKey = calendarDayKey(now, "EXACT", timeZone);
           const nextStandardDate = nextStandardBanner
-            ? new Intl.DateTimeFormat("en-US", {
-                timeZone:
-                  nextStandardBanner.startsAtPrecision === "DATE_ONLY"
-                    ? "UTC"
-                    : timeZone,
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              }).format(nextStandardBanner.startsAt)
+            ? formatMonthDayYear(
+                nextStandardBanner.startsAt,
+                nextStandardBanner.startsAtPrecision === "DATE_ONLY"
+                  ? "UTC"
+                  : timeZone,
+              )
             : null;
           const nextStandardDays = nextStandardBanner
             ? nextStandardBanner.startsAt.getTime() <= nowMs
@@ -560,7 +627,7 @@ function MatchedServantSummaryBox({
               <ServantThumbnail
                 url={servant.thumbnailUrl}
                 name={displayName}
-                size={78}
+                size={servantThumbnailSizes.searchSummary}
                 responsive
               />
               <div className="timeline-matched-servant-info">
@@ -820,9 +887,10 @@ function SaveTierMenu({
   );
 }
 
-export function TimelineSearchResult({
+export const TimelineSearchResult = memo(function TimelineSearchResult({
   entry,
   query,
+  parsedQuery: providedParsedQuery,
   timeZone,
   disabled,
   opening = false,
@@ -844,6 +912,7 @@ export function TimelineSearchResult({
 }: {
   entry: TimelineSearchEntry;
   query: string;
+  parsedQuery?: ParsedSearchQuery | null;
   timeZone: string;
   disabled: boolean;
   pullEstimate?: string;
@@ -905,26 +974,51 @@ export function TimelineSearchResult({
   }, [showCurrencyBreakdown, showMatchingPools]);
 
   const { formatServantName } = useCommunitySpellings();
-  const parsedQuery = useMemo(() => parseSearchQuery(query), [query]);
-  const matching = entry.servants.filter((servant) =>
-    servantMatchesSearch(servant, parsedQuery),
+  const parsedQuery = useMemo(
+    () =>
+      providedParsedQuery !== undefined
+        ? providedParsedQuery
+        : parseSearchQuery(query),
+    [providedParsedQuery, query],
   );
-  const matchingIds = new Set(matching.map((servant) => servant.id));
+  const matching = useMemo(
+    () => sortMatchedEntryServants(entry.servants, parsedQuery),
+    [entry.servants, parsedQuery],
+  );
+  const matchingIds = useMemo(
+    () => new Set(matching.map((servant) => servant.id)),
+    [matching],
+  );
   const isPaid = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
-  const matchedPaidPools =
-    isPaid && matching.length > 0 && entry.paidPools?.length
-      ? entry.paidPools.filter((pool) =>
-          pool.servantIds.some((id) => matchingIds.has(id)),
-        )
-      : [];
-  const matchedPaidPoolServantIds =
-    matchedPaidPools.length > 0
-      ? new Set(matchedPaidPools.flatMap((pool) => pool.servantIds))
-      : null;
-  const others = entry.servants.filter(
-    (servant) =>
-      !matchingIds.has(servant.id) &&
-      (!matchedPaidPoolServantIds || matchedPaidPoolServantIds.has(servant.id)),
+  const matchedPaidPools = useMemo(
+    () =>
+      isPaid && matching.length > 0 && entry.paidPools?.length
+        ? entry.paidPools.filter((pool) =>
+            pool.servantIds.some((id) => matchingIds.has(id)),
+          )
+        : [],
+    [entry.paidPools, isPaid, matching.length, matchingIds],
+  );
+  const matchedPaidPoolServantIds = useMemo(
+    () =>
+      matchedPaidPools.length > 0
+        ? new Set(matchedPaidPools.flatMap((pool) => pool.servantIds))
+        : null,
+    [matchedPaidPools],
+  );
+  const others = useMemo(
+    () =>
+      sortFeaturedServants(
+        entry.servants
+          .filter(
+            (servant) =>
+              !matchingIds.has(servant.id) &&
+              (!matchedPaidPoolServantIds ||
+                matchedPaidPoolServantIds.has(servant.id)),
+          )
+          .map((servant) => ({ ...servant, rarity: servant.rarity ?? null })),
+      ),
+    [entry.servants, matchedPaidPoolServantIds, matchingIds],
   );
   const visibleMatching = showAllMatching
     ? matching
@@ -934,7 +1028,7 @@ export function TimelineSearchResult({
     ? visibleMatching
     : others.slice(0, timelineLayout.servantSearchPreviewCount);
   const remaining = matching.length ? others : others.slice(preview.length);
-  const primaryServantId = matching[0]?.id ?? entry.servants[0]?.id;
+  const primaryServantId = matching[0]?.id ?? others[0]?.id;
 
   const rail = formatRailParts(entry, now, timeZone);
   const isEnded = ended || rail.ended;
@@ -1412,7 +1506,165 @@ export function TimelineSearchResult({
       </div>
     </li>
   );
+});
+
+function snapshotsEqual(
+  a: SearchPullSnapshot | undefined,
+  b: SearchPullSnapshot | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.total === b.total &&
+    a.multis === b.multis &&
+    a.singles === b.singles &&
+    a.sq === b.sq &&
+    a.tickets === b.tickets &&
+    a.fragments === b.fragments &&
+    a.fragmentsCounted === b.fragmentsCounted &&
+    a.activeNow === b.activeNow
+  );
 }
+
+type MemoisedSearchResultRowProps = {
+  entry: TimelineSearchEntry;
+  resultKey: string;
+  query: string;
+  parsedQuery: ParsedSearchQuery | null;
+  timeZone: string;
+  disabled: boolean;
+  opening: boolean;
+  failed: boolean;
+  now: Date;
+  ended: boolean;
+  planned?: boolean;
+  pullSnapshot?: SearchPullSnapshot;
+  pullEstimate?: string;
+  rerunLabel?: string | null;
+  showServantShare: boolean;
+  expanded: boolean;
+  wishlistTier?: WishlistTier | null;
+  wishlistKey?: string;
+  wishlistServantName?: string;
+  onExpandedEntryChange: (resultKey: string, expanded: boolean) => void;
+  onSelectEntry: (entry: TimelineSearchEntry) => void;
+  onPlanEntry?: (entry: TimelineSearchEntry, servantId?: number) => void;
+  onSetEntryTier?: (
+    item: Omit<WishlistItem, "tier">,
+    tier: WishlistTier | null,
+  ) => void;
+};
+
+const MemoisedSearchResultRow = memo(
+  function MemoisedSearchResultRow({
+    entry,
+    resultKey,
+    query,
+    parsedQuery,
+    timeZone,
+    disabled,
+    opening,
+    failed,
+    now,
+    ended,
+    planned,
+    pullSnapshot,
+    pullEstimate,
+    rerunLabel,
+    showServantShare,
+    expanded,
+    wishlistTier,
+    wishlistKey,
+    wishlistServantName,
+    onExpandedEntryChange,
+    onSelectEntry,
+    onPlanEntry,
+    onSetEntryTier,
+  }: MemoisedSearchResultRowProps) {
+    const handleExpandedChange = useCallback(
+      (nextExpanded: boolean) => onExpandedEntryChange(resultKey, nextExpanded),
+      [onExpandedEntryChange, resultKey],
+    );
+    const handleSelect = useCallback(
+      () => onSelectEntry(entry),
+      [entry, onSelectEntry],
+    );
+    const handlePlan = useCallback(
+      (servantId?: number) => onPlanEntry?.(entry, servantId),
+      [entry, onPlanEntry],
+    );
+    const handleSetTier = useCallback(
+      (tier: WishlistTier | null) => {
+        if (!onSetEntryTier || !wishlistKey) return;
+        onSetEntryTier(
+          {
+            key: wishlistKey,
+            name: entry.name,
+            startsAtIso: entry.startsAt.toISOString(),
+            servantName: wishlistServantName,
+          },
+          tier,
+        );
+      },
+      [
+        entry.name,
+        entry.startsAt,
+        onSetEntryTier,
+        wishlistKey,
+        wishlistServantName,
+      ],
+    );
+
+    return (
+      <TimelineSearchResult
+        entry={entry}
+        query={query}
+        parsedQuery={parsedQuery}
+        timeZone={timeZone}
+        disabled={disabled}
+        opening={opening}
+        failed={failed}
+        now={now}
+        ended={ended}
+        planned={planned}
+        pullSnapshot={pullSnapshot}
+        pullEstimate={pullEstimate}
+        rerunLabel={rerunLabel}
+        showServantShare={showServantShare}
+        expanded={expanded}
+        onExpandedChange={handleExpandedChange}
+        onSelect={handleSelect}
+        onPlan={onPlanEntry ? handlePlan : undefined}
+        wishlistTier={wishlistTier}
+        onSetTier={onSetEntryTier && wishlistKey ? handleSetTier : undefined}
+      />
+    );
+  },
+  (prev, next) =>
+    prev.entry === next.entry &&
+    prev.resultKey === next.resultKey &&
+    prev.query === next.query &&
+    prev.parsedQuery === next.parsedQuery &&
+    prev.timeZone === next.timeZone &&
+    prev.disabled === next.disabled &&
+    prev.opening === next.opening &&
+    prev.failed === next.failed &&
+    prev.now === next.now &&
+    prev.ended === next.ended &&
+    prev.planned === next.planned &&
+    snapshotsEqual(prev.pullSnapshot, next.pullSnapshot) &&
+    prev.pullEstimate === next.pullEstimate &&
+    prev.rerunLabel === next.rerunLabel &&
+    prev.showServantShare === next.showServantShare &&
+    prev.expanded === next.expanded &&
+    prev.wishlistTier === next.wishlistTier &&
+    prev.wishlistKey === next.wishlistKey &&
+    prev.wishlistServantName === next.wishlistServantName &&
+    prev.onExpandedEntryChange === next.onExpandedEntryChange &&
+    prev.onSelectEntry === next.onSelectEntry &&
+    prev.onPlanEntry === next.onPlanEntry &&
+    prev.onSetEntryTier === next.onSetEntryTier,
+);
 
 export function TimelineSearchDetails({
   scheduleStartDay,
@@ -1450,9 +1702,11 @@ export function TimelineSearchDetails({
   ) => SearchPullSnapshot | undefined;
   plannedBannerKeys?: ReadonlySet<string>;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const query = state.query;
   const [debounced, setDebounced] = useState(query.trim());
   const [selecting, setSelecting] = useState<string | null>(null);
+  const selectingRef = useRef<string | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [formatFilter, setFormatFilter] = useState<SearchFormatFilter>("all");
   const [focusedServantId, setFocusedServantId] = useState<number | null>(null);
@@ -1477,9 +1731,12 @@ export function TimelineSearchDetails({
   useEffect(() => {
     let secondFrame = 0;
     const frame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() =>
-        inputRef.current?.focus({ preventScroll: true }),
-      );
+      secondFrame = requestAnimationFrame(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.focus({ preventScroll: true });
+        if (input.value) input.select();
+      });
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -1503,15 +1760,29 @@ export function TimelineSearchDetails({
   );
   const current = query.trim() === debounced;
 
+  const parsedDebounced = useMemo(
+    () => parseSearchQuery(debounced),
+    [debounced],
+  );
+
   const matchedServants = useMemo(() => {
     if (!enabled || !current || !search.data?.results.length) return [];
     return collectMatchedServants(
       search.data.results,
-      debounced,
+      parsedDebounced,
       scheduleStartDay,
       timeZone,
+      formatServantName,
     );
-  }, [current, debounced, enabled, scheduleStartDay, search.data, timeZone]);
+  }, [
+    current,
+    enabled,
+    formatServantName,
+    parsedDebounced,
+    scheduleStartDay,
+    search.data,
+    timeZone,
+  ]);
 
   const wishlistByKey = useMemo(
     () =>
@@ -1549,33 +1820,55 @@ export function TimelineSearchDetails({
     inputRef.current?.focus({ preventScroll: true });
   }
 
-  async function select(entry: TimelineSearchEntry) {
-    if (selecting) return;
-    const resultKey = entry.resultKey ?? entry.key;
-    setSelecting(resultKey);
-    setSelectionError(null);
-    try {
-      await onSelect(entry);
-    } catch {
-      setSelectionError(resultKey);
-    } finally {
-      setSelecting(null);
-    }
-  }
+  const handleExpandedEntryChange = useCallback(
+    (resultKey: string, expanded: boolean) => {
+      onStateChange((curr) => ({
+        ...curr,
+        expanded: expanded
+          ? [...new Set([...curr.expanded, resultKey])]
+          : curr.expanded.filter((key) => key !== resultKey),
+      }));
+    },
+    [onStateChange],
+  );
 
-  async function plan(entry: TimelineSearchEntry, servantId?: number) {
-    if (!onPlan || selecting) return;
-    const resultKey = entry.resultKey ?? entry.key;
-    setSelecting(resultKey);
-    setSelectionError(null);
-    try {
-      await onPlan(entry, servantId);
-    } catch {
-      setSelectionError(resultKey);
-    } finally {
-      setSelecting(null);
-    }
-  }
+  const handleSelectEntry = useCallback(
+    (entry: TimelineSearchEntry) => {
+      if (selectingRef.current) return;
+      const resultKey = entry.resultKey ?? entry.key;
+      selectingRef.current = resultKey;
+      setSelecting(resultKey);
+      setSelectionError(null);
+      void onSelect(entry)
+        .catch(() => {
+          setSelectionError(resultKey);
+        })
+        .finally(() => {
+          selectingRef.current = null;
+          setSelecting(null);
+        });
+    },
+    [onSelect],
+  );
+
+  const handlePlanEntry = useCallback(
+    (entry: TimelineSearchEntry, servantId?: number) => {
+      if (!onPlan || selectingRef.current) return;
+      const resultKey = entry.resultKey ?? entry.key;
+      selectingRef.current = resultKey;
+      setSelecting(resultKey);
+      setSelectionError(null);
+      void onPlan(entry, servantId)
+        .catch(() => {
+          setSelectionError(resultKey);
+        })
+        .finally(() => {
+          selectingRef.current = null;
+          setSelecting(null);
+        });
+    },
+    [onPlan],
+  );
 
   const tzLabel = useMemo(
     () => shortTimeZoneLabel(timeZone, now),
@@ -1592,10 +1885,6 @@ export function TimelineSearchDetails({
       ) < scheduleStartDay,
     );
 
-  const parsedDebounced = useMemo(
-    () => parseSearchQuery(debounced),
-    [debounced],
-  );
   const allBanners = useMemo(
     () =>
       enabled && current && search.data
@@ -1621,26 +1910,45 @@ export function TimelineSearchDetails({
   );
   const focusedServantLabel = focusedServant
     ? formatDisambiguatedServantLabel(
-        focusedServant.name,
+        formatServantName(focusedServant.name),
         focusedServant.className,
       )
     : null;
 
+  const focusedBanners = useMemo(
+    () =>
+      focusedServant
+        ? allBanners.filter((entry) =>
+            entry.servants.some((servant) => servant.id === focusedServant.id),
+          )
+        : allBanners,
+    [allBanners, focusedServant],
+  );
+
+  const filterChipCounts = useMemo(() => {
+    let standardBanners = 0;
+    let paidBanners = 0;
+    for (const entry of focusedBanners) {
+      if (isPaidBannerFormat(entry.format)) paidBanners += 1;
+      else standardBanners += 1;
+    }
+    const eventsCount = focusedServant ? 0 : allEvents.length;
+    return {
+      all: focusedBanners.length + eventsCount,
+      standard: standardBanners + eventsCount,
+      paid: paidBanners,
+    };
+  }, [allEvents.length, focusedBanners, focusedServant]);
+
   const visibleBanners = useMemo(
     () =>
-      allBanners.filter((entry) => {
-        if (
-          focusedServant &&
-          !entry.servants.some((servant) => servant.id === focusedServant.id)
-        ) {
-          return false;
-        }
+      focusedBanners.filter((entry) => {
         const isPaid = isPaidBannerFormat(entry.format);
         if (formatFilter === "standard") return !isPaid;
         if (formatFilter === "paid") return isPaid;
         return true;
       }),
-    [allBanners, focusedServant, formatFilter],
+    [focusedBanners, formatFilter],
   );
 
   const displayedBanners = useMemo(
@@ -1768,22 +2076,27 @@ export function TimelineSearchDetails({
                 ["standard", "Standard"],
                 ["paid", "Paid SQ"],
               ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className="timeline-search-chip"
-                aria-pressed={formatFilter === value}
-                onClick={() => {
-                  setFormatFilter(value);
-                  setVisibleBannerLimit(
-                    timelineSearchLimits.initialVisibleResults,
-                  );
-                }}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([value, label]) => {
+              const showCounts = Boolean(
+                enabled && current && search.data?.results.length,
+              );
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className="timeline-search-chip"
+                  aria-pressed={formatFilter === value}
+                  onClick={() => {
+                    setFormatFilter(value);
+                    setVisibleBannerLimit(
+                      timelineSearchLimits.initialVisibleResults,
+                    );
+                  }}
+                >
+                  {showCounts ? `${label} (${filterChipCounts[value]})` : label}
+                </button>
+              );
+            })}
           </div>
           <p
             id="timeline-search-status"
@@ -1857,6 +2170,54 @@ export function TimelineSearchDetails({
             No matching banners or events. Try a servant name or a shorter
             title.
           </p>
+        ) : enabled &&
+          current &&
+          search.data &&
+          search.data.results.length > 0 &&
+          totalVisibleCount === 0 ? (
+          <div className="timeline-search-empty timeline-search-filter-empty">
+            <p>
+              No{" "}
+              {formatFilter === "paid"
+                ? "Paid SQ banners"
+                : formatFilter === "standard"
+                  ? "Standard results"
+                  : "results"}{" "}
+              match the current filter
+              {focusedServantLabel ? ` for ${focusedServantLabel}` : ""}.
+            </p>
+            <div className="timeline-search-empty-actions">
+              {formatFilter !== "all" && filterChipCounts.all > 0 ? (
+                <button
+                  type="button"
+                  className="timeline-matched-servant-btn timeline-matched-servant-btn-primary"
+                  onClick={() => {
+                    setFormatFilter("all");
+                    setVisibleBannerLimit(
+                      timelineSearchLimits.initialVisibleResults,
+                    );
+                  }}
+                >
+                  Show all {filterChipCounts.all}{" "}
+                  {filterChipCounts.all === 1 ? "result" : "results"}
+                </button>
+              ) : null}
+              {focusedServant ? (
+                <button
+                  type="button"
+                  className="timeline-matched-servant-btn"
+                  onClick={() => {
+                    setFocusedServantId(null);
+                    setVisibleBannerLimit(
+                      timelineSearchLimits.initialVisibleResults,
+                    );
+                  }}
+                >
+                  Clear Servant filter
+                </button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
 
         {enabled && current && search.data && visibleBanners.length > 0 ? (
@@ -1872,12 +2233,14 @@ export function TimelineSearchDetails({
                   ? (entry.servants.find(
                       (servant) => servant.id === focusedServant.id,
                     ) ??
-                    entry.servants.find((servant) =>
-                      servantMatchesSearch(servant, parsedDebounced),
-                    ))
-                  : entry.servants.find((servant) =>
-                      servantMatchesSearch(servant, parsedDebounced),
-                    );
+                    sortMatchedEntryServants(
+                      entry.servants,
+                      parsedDebounced,
+                    )[0])
+                  : sortMatchedEntryServants(
+                      entry.servants,
+                      parsedDebounced,
+                    )[0];
                 const rerunLabel = matchedServant
                   ? computeRerunLabel(
                       entry,
@@ -1950,9 +2313,11 @@ export function TimelineSearchDetails({
                         </span>
                       </li>
                     ) : null}
-                    <TimelineSearchResult
+                    <MemoisedSearchResultRow
                       entry={entry}
+                      resultKey={resultKey}
                       query={debounced}
+                      parsedQuery={parsedDebounced}
                       timeZone={timeZone}
                       disabled={selecting !== null}
                       opening={selecting === resultKey}
@@ -1967,37 +2332,17 @@ export function TimelineSearchDetails({
                       rerunLabel={rerunLabel}
                       showServantShare={matchedServants.length === 0}
                       expanded={state.expanded.includes(resultKey)}
-                      onExpandedChange={(expanded) =>
-                        onStateChange((curr) => ({
-                          ...curr,
-                          expanded: expanded
-                            ? [...new Set([...curr.expanded, resultKey])]
-                            : curr.expanded.filter((key) => key !== resultKey),
-                        }))
-                      }
-                      onSelect={() => void select(entry)}
-                      onPlan={
-                        onPlan && !ended
-                          ? (servantId) => void plan(entry, servantId)
-                          : undefined
-                      }
                       wishlistTier={wishlistByKey.get(wishlistKey) ?? null}
-                      onSetTier={
-                        onSetWishlistTier
-                          ? (tier) =>
-                              onSetWishlistTier(
-                                {
-                                  key: wishlistKey,
-                                  name: entry.name,
-                                  startsAtIso: entry.startsAt.toISOString(),
-                                  servantName:
-                                    matchedServant?.name ??
-                                    entry.servants[0]?.name,
-                                },
-                                tier,
-                              )
-                          : undefined
+                      wishlistKey={wishlistKey}
+                      wishlistServantName={
+                        matchedServant?.name ?? entry.servants[0]?.name
                       }
+                      onExpandedEntryChange={handleExpandedEntryChange}
+                      onSelectEntry={handleSelectEntry}
+                      onPlanEntry={
+                        onPlan && !ended ? handlePlanEntry : undefined
+                      }
+                      onSetEntryTier={onSetWishlistTier}
                     />
                   </Fragment>
                 );
@@ -2054,10 +2399,12 @@ export function TimelineSearchDetails({
                 const resultKey = entry.resultKey ?? entry.key;
                 const ended = isEntryEnded(entry);
                 return (
-                  <TimelineSearchResult
+                  <MemoisedSearchResultRow
                     key={resultKey}
                     entry={entry}
+                    resultKey={resultKey}
                     query={debounced}
+                    parsedQuery={parsedDebounced}
                     timeZone={timeZone}
                     disabled={selecting !== null}
                     opening={selecting === resultKey}
@@ -2066,15 +2413,8 @@ export function TimelineSearchDetails({
                     ended={ended}
                     showServantShare={false}
                     expanded={state.expanded.includes(resultKey)}
-                    onExpandedChange={(expanded) =>
-                      onStateChange((curr) => ({
-                        ...curr,
-                        expanded: expanded
-                          ? [...new Set([...curr.expanded, resultKey])]
-                          : curr.expanded.filter((key) => key !== resultKey),
-                      }))
-                    }
-                    onSelect={() => void select(entry)}
+                    onExpandedEntryChange={handleExpandedEntryChange}
+                    onSelectEntry={handleSelectEntry}
                   />
                 );
               })}
