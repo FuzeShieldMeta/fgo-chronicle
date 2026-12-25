@@ -21,8 +21,13 @@ import {
 } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
 import {
-  servantMatchesSearch,
+  matchServantSearch,
+  matchTextSearch,
+  parseSearchQuery,
+  searchMatchTier,
   servantSearchQuery,
+  timelineSearchLimits,
+  type ParsedSearchQuery,
 } from "~/shared/timeline-search";
 import {
   formatCalendarDay,
@@ -50,13 +55,16 @@ import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { TimelineTabs } from "./timeline-tabs";
 
-function matchesServant(servant: FeaturedServant, q: string) {
-  if (!q) return false;
-  const className = normaliseServantClassName(servant.className);
+function matchesServant(
+  servant: FeaturedServant,
+  parsedQuery: ParsedSearchQuery | null,
+) {
+  if (!parsedQuery) return false;
   return (
-    servantMatchesSearch({ ...servant, className }, q) ||
-    servant.name.toLowerCase().includes(q.toLowerCase()) ||
-    className.toLowerCase().includes(q.toLowerCase())
+    matchServantSearch(
+      { ...servant, className: normaliseServantClassName(servant.className) },
+      parsedQuery,
+    ) !== searchMatchTier.none
   );
 }
 
@@ -337,18 +345,24 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     return [...tags];
   }, [pools]);
 
-  const normalizedQuery = query.trim();
+  const parsedQuery = useMemo(
+    () =>
+      parseSearchQuery(query, {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      }),
+    [query],
+  );
 
   const filteredPools = useMemo(() => {
     return pools.filter((pool) => {
       if (groupFilter !== "ALL" && pool.groupTag !== groupFilter) return false;
-      if (!normalizedQuery) return true;
+      if (!parsedQuery) return true;
       return (
-        pool.label.toLowerCase().includes(normalizedQuery.toLowerCase()) ||
-        pool.servants.some((s) => matchesServant(s, normalizedQuery))
+        matchTextSearch(pool.label, parsedQuery) !== searchMatchTier.none ||
+        pool.servants.some((s) => matchesServant(s, parsedQuery))
       );
     });
-  }, [groupFilter, normalizedQuery, pools]);
+  }, [groupFilter, parsedQuery, pools]);
 
   // Live evaluation metrics for every pool, kept in frozen order while clicking
   const rankedFilteredPools = useMemo(() => {
@@ -560,18 +574,25 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
             activeSlotIndex - (activeSlotIndex % 2) + 1,
           );
 
+  const parsedSlotSearch = useMemo(
+    () =>
+      parseSearchQuery(slotSearch, {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      }),
+    [slotSearch],
+  );
   const activeSlotCandidates = useMemo(() => {
     if (!activeSlot) return [];
     const sorted = sortFeaturedServants(activeSlot.servants);
-    const filtered = slotSearch.trim()
-      ? sorted.filter((s) => matchesServant(s, slotSearch.trim()))
+    const filtered = parsedSlotSearch
+      ? sorted.filter((s) => matchesServant(s, parsedSlotSearch))
       : sorted;
     return [...filtered].sort((a, b) => {
       const score = (id: number) =>
         ratings[id] === "want" ? 0 : ratings[id] === "okay" ? 1 : 2;
       return score(a.id) - score(b.id);
     });
-  }, [activeSlot, ratings, slotSearch]);
+  }, [activeSlot, ratings, parsedSlotSearch]);
 
   return (
     <TimelinePanel aria-labelledby="timeline-details-heading">
@@ -958,7 +979,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                     <details
                       key={pool.id}
                       className="paid-pool-card"
-                      open={Boolean(normalizedQuery) || pools.length <= 7}
+                      open={Boolean(parsedQuery) || pools.length <= 7}
                     >
                       <summary className="paid-pool-header">
                         <strong>{pool.label}</strong>
@@ -966,9 +987,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       </summary>
                       <div className="paid-portrait-grid">
                         {sortFeaturedServants(pool.servants).map((servant) => {
-                          const matched =
-                            Boolean(normalizedQuery) &&
-                            matchesServant(servant, normalizedQuery);
+                          const matched = matchesServant(servant, parsedQuery);
                           const isPicked = pickedId === servant.id;
                           return (
                             <PaidPoolPortraitTile
@@ -1135,9 +1154,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       <div className="paid-portrait-grid">
                         {sortFeaturedServants(pool.servants).map((servant) => {
                           const rating = ratings[servant.id];
-                          const matched =
-                            Boolean(normalizedQuery) &&
-                            matchesServant(servant, normalizedQuery);
+                          const matched = matchesServant(servant, parsedQuery);
                           const displayName = formatServantName(servant.name);
                           return (
                             <button
@@ -1216,9 +1233,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   </div>
                   <div className="paid-portrait-grid">
                     {sortFeaturedServants(pool.servants).map((servant) => {
-                      const matched =
-                        Boolean(normalizedQuery) &&
-                        matchesServant(servant, normalizedQuery);
+                      const matched = matchesServant(servant, parsedQuery);
                       return (
                         <PaidPoolPortraitTile
                           key={servant.id}

@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import {
+  normaliseServantClassName,
   servantExternalLink,
   sortFeaturedServants,
 } from "~/shared/featured-servants";
 import { officialNaNoticeUrl } from "~/shared/fandom-wiki.mjs";
 import { servantPath } from "~/shared/servant-slug";
 import {
-  servantMatchesSearch,
+  matchServantSearch,
+  matchTextSearch,
+  parseSearchQuery,
+  searchMatchTier,
   servantSearchQuery,
+  timelineSearchLimits,
 } from "~/shared/timeline-search";
 import type {
   CampaignEntry,
@@ -217,23 +222,30 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     [onPlan, opening],
   );
 
-  const normalizedFilter = servantFilter.trim().toLowerCase();
+  const parsedFilter = useMemo(
+    () =>
+      parseSearchQuery(servantFilter, {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      }),
+    [servantFilter],
+  );
   const shownPickups = useMemo(() => {
-    if (!showScheduleFilter || !normalizedFilter) return pickups;
+    if (!showScheduleFilter || !parsedFilter) return pickups;
     return pickups.filter(
       (pickup) =>
-        pickup.name.toLowerCase().includes(normalizedFilter) ||
+        matchTextSearch(pickup.name, parsedFilter) !== searchMatchTier.none ||
         pickup.featuredServants?.some(
           (servant) =>
-            servantMatchesSearch(
-              { ...servant, className: servant.className ?? "" },
-              normalizedFilter,
-            ) ||
-            (servant.className?.toLowerCase().includes(normalizedFilter) ??
-              false),
+            matchServantSearch(
+              {
+                ...servant,
+                className: normaliseServantClassName(servant.className),
+              },
+              parsedFilter,
+            ) !== searchMatchTier.none,
         ),
     );
-  }, [normalizedFilter, pickups, showScheduleFilter]);
+  }, [parsedFilter, pickups, showScheduleFilter]);
 
   useEffect(() => {
     const activeKey =
