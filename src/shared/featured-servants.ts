@@ -1,3 +1,4 @@
+import { normaliseFandomWikiUrl } from "./fandom-wiki.mjs";
 import { servantClassLabel } from "./servant-class.mjs";
 import { normaliseSearchText, servantMatchesSearch } from "./timeline-search";
 
@@ -17,6 +18,7 @@ export type FeaturedServant = {
   className?: string;
   thumbnailUrl?: string | null;
   atlasNaAvailable?: boolean | null;
+  wikiUrl?: string | null;
 };
 
 export type ServantRosterFilters = {
@@ -67,6 +69,56 @@ export function servantAtlasUrl(
   servant: Pick<FeaturedServant, "id" | "atlasNaAvailable">,
 ) {
   return `${atlasAcademyServantUrl(servant.id, servant.atlasNaAvailable)}/skill-1`;
+}
+
+export function formatDisambiguatedServantLabel(
+  name: string,
+  className?: string | null,
+): string {
+  const classLabel = normaliseServantClassName(className);
+  if (!classLabel) return name;
+  if (normaliseSearchText(name).includes(normaliseSearchText(classLabel))) {
+    return name;
+  }
+  return `${name} (${classLabel})`;
+}
+
+export type ServantLinkPreference = "fandom" | "atlas";
+
+export function servantExternalLink(
+  servant: Pick<
+    FeaturedServant,
+    "id" | "name" | "className" | "atlasNaAvailable" | "wikiUrl"
+  >,
+  displayName?: string,
+  preference: ServantLinkPreference = "atlas",
+): {
+  href: string;
+  label: "Fandom Wiki" | "Atlas";
+  ariaLabel: string;
+  kind: "wiki" | "atlas";
+} {
+  const labelName = formatDisambiguatedServantLabel(
+    displayName ?? servant.name,
+    servant.className,
+  );
+  if (preference === "fandom") {
+    const wikiUrl = normaliseFandomWikiUrl(servant.wikiUrl);
+    if (wikiUrl) {
+      return {
+        href: wikiUrl,
+        label: "Fandom Wiki",
+        ariaLabel: `${labelName} - FGO Fandom Wiki (opens in a new tab)`,
+        kind: "wiki",
+      };
+    }
+  }
+  return {
+    href: servantAtlasUrl(servant),
+    label: "Atlas",
+    ariaLabel: `${labelName} - Atlas Academy (opens in a new tab)`,
+    kind: "atlas",
+  };
 }
 
 export function sortFeaturedServants<T extends FeaturedServant>(

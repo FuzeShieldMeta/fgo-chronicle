@@ -18,6 +18,10 @@ import {
   weeklyJpCampaignLabel,
 } from "~/server/services/banner-campaign";
 import { isPaidBannerFormat, type BannerFormat } from "~/shared/banner-format";
+import {
+  resolveEffectiveBannerWikiUrl,
+  resolveEffectiveEventWikiUrl,
+} from "~/shared/fandom-wiki.mjs";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import { z } from "zod";
@@ -169,6 +173,8 @@ const eventSelect = {
   lastSyncedAt: true,
   hasLottery: true,
   hasRaid: true,
+  wikiUrl: true,
+  wikiUrlLocked: true,
   updatedAt: true,
   family: { select: familySelect },
   rewardSources: {
@@ -207,7 +213,15 @@ const bannerSelect = {
       articleContentHash: true,
       campaignKey: true,
       aggregate: true,
-      campaign: { select: { name: true } },
+      campaign: {
+        select: {
+          name: true,
+          wikiUrl: true,
+          event: {
+            select: { wikiUrl: true, wikiUrlLocked: true, sourceUrl: true },
+          },
+        },
+      },
     },
   },
   _count: { select: { summonLineups: true } },
@@ -247,6 +261,7 @@ const bannerSelect = {
   paidSqCost: true,
   paidMaxSummons: true,
   siblingGroupKey: true,
+  wikiUrl: true,
   updatedAt: true,
   family: { select: familySelect },
 } as const;
@@ -272,6 +287,8 @@ export const relatedEventSelect = {
   lastSyncedAt: true,
   hasLottery: true,
   hasRaid: true,
+  wikiUrl: true,
+  wikiUrlLocked: true,
   updatedAt: true,
 } as const;
 
@@ -287,6 +304,7 @@ export const relatedBannerSelect = {
   status: true,
   sourceUrl: true,
   sourceRegion: true,
+  wikiUrl: true,
   updatedAt: true,
 } as const;
 
@@ -391,6 +409,38 @@ export const summonLineupSelect = {
     orderBy: [{ servantId: "asc" }],
   },
 } satisfies Prisma.SummonLineupSelect;
+
+export function resolveBannerWikiUrls(
+  bannerWikiUrl: string | null | undefined,
+  sourceIdentities?: readonly {
+    campaign?: {
+      wikiUrl?: string | null;
+      event?: {
+        wikiUrl?: string | null;
+        wikiUrlLocked?: boolean | null;
+        sourceUrl?: string | null;
+      } | null;
+    } | null;
+  }[],
+) {
+  const campaignWikiSource = sourceIdentities?.find(
+    (identity) =>
+      Boolean(identity.campaign?.wikiUrl) ||
+      Boolean(identity.campaign?.event?.wikiUrl) ||
+      Boolean(identity.campaign?.event?.sourceUrl),
+  )?.campaign;
+  const campaignWikiUrl = resolveEffectiveBannerWikiUrl({
+    campaignWikiUrl: campaignWikiSource?.wikiUrl,
+    eventWikiUrl: campaignWikiSource?.event
+      ? resolveEffectiveEventWikiUrl(campaignWikiSource.event)
+      : null,
+  });
+  const wikiUrl = resolveEffectiveBannerWikiUrl({
+    bannerWikiUrl,
+    campaignWikiUrl,
+  });
+  return { wikiUrl, campaignWikiUrl };
+}
 
 export function eventCategory(eventType: string) {
   return incomeSourceEventTypes.some((type) => type === eventType)
@@ -506,17 +556,17 @@ function regionWhere(regions: string[]) {
       { sourceRegion: { in: regions } },
       ...(regions.includes("NA")
         ? [
-            {
-              dateOverlay: {
-                is: {
-                  OR: [
-                    { startStatus: "OFFICIAL" as const },
-                    { endStatus: "OFFICIAL" as const },
-                  ],
-                },
+          {
+            dateOverlay: {
+              is: {
+                OR: [
+                  { startStatus: "OFFICIAL" as const },
+                  { endStatus: "OFFICIAL" as const },
+                ],
               },
             },
-          ]
+          },
+        ]
         : []),
     ],
   };
@@ -526,12 +576,12 @@ function eventRegionWhere(regions: string[]): Prisma.EventWhereInput {
   const candidates = regionWhere(regions);
   return regions.includes("NA")
     ? {
-        OR: [
-          ...candidates.OR,
-          { globalBaseline: { isNot: null } },
-          { dateEvidence: { some: { sourceRegion: "NA" } } },
-        ],
-      }
+      OR: [
+        ...candidates.OR,
+        { globalBaseline: { isNot: null } },
+        { dateEvidence: { some: { sourceRegion: "NA" } } },
+      ],
+    }
     : candidates;
 }
 
@@ -636,8 +686,8 @@ export function relatedEntries(family: {
 export async function queryStories(database: Partial<TimelineDatabase>) {
   const chapters = database.storyChapter
     ? await database.storyChapter.findMany({
-        orderBy: [{ sortOrder: "asc" }, { warId: "asc" }],
-      })
+      orderBy: [{ sortOrder: "asc" }, { warId: "asc" }],
+    })
     : [];
   return chapters.length ? chapters : storyChapters;
 }
@@ -680,35 +730,35 @@ export async function queryTimelineListWithBanners(
   const [events, banners, stories] = await Promise.all([
     includeEvents
       ? database.event.findMany({
-          relationLoadStrategy: "join",
-          where: {
-            OR: [
-              intervalWhere(input.from, input.to),
-              { globalBaseline: { is: intervalWhere(input.from, input.to) } },
-              { dateOverlay: { is: intervalWhere(input.from, input.to) } },
-              ...curatedEventIntervalOrWhere(input.from, input.to),
-            ],
-            ...(input.sourceRegions
-              ? { AND: eventRegionWhere(input.sourceRegions) }
-              : {}),
-            ...eventTypeWhere(input.categories),
-          },
-          select: eventSelect,
-          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-        })
+        relationLoadStrategy: "join",
+        where: {
+          OR: [
+            intervalWhere(input.from, input.to),
+            { globalBaseline: { is: intervalWhere(input.from, input.to) } },
+            { dateOverlay: { is: intervalWhere(input.from, input.to) } },
+            ...curatedEventIntervalOrWhere(input.from, input.to),
+          ],
+          ...(input.sourceRegions
+            ? { AND: eventRegionWhere(input.sourceRegions) }
+            : {}),
+          ...eventTypeWhere(input.categories),
+        },
+        select: eventSelect,
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      })
       : Promise.resolve([]),
     includeBanners
       ? database.banner.findMany({
-          relationLoadStrategy: "join",
-          where: {
-            ...commonWhere(input),
-            ...(input.servantId
-              ? { featured: { some: { servantId: input.servantId } } }
-              : {}),
-          },
-          select: bannerSelect,
-          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-        })
+        relationLoadStrategy: "join",
+        where: {
+          ...commonWhere(input),
+          ...(input.servantId
+            ? { featured: { some: { servantId: input.servantId } } }
+            : {}),
+        },
+        select: bannerSelect,
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      })
       : Promise.resolve([]),
     includeEvents ? queryStories(database) : Promise.resolve([]),
   ]);
@@ -719,12 +769,12 @@ export async function queryTimelineListWithBanners(
     const key = verifiedBannerCampaign(banner);
     return key
       ? {
-          key,
-          name: banner.sourceIdentities.find(
-            (identity) => identity.campaignKey === key,
-          )?.campaign?.name,
-          sourceUrl: banner.sourceUrl ?? undefined,
-        }
+        key,
+        name: banner.sourceIdentities.find(
+          (identity) => identity.campaignKey === key,
+        )?.campaign?.name,
+        sourceUrl: banner.sourceUrl ?? undefined,
+      }
       : null;
   }
   const completeBanners = new Map(banners.map((banner) => [banner.id, banner]));
@@ -881,34 +931,47 @@ export async function queryTimelineListWithBanners(
             input.sourceRegions.includes(event.sourceRegion)) &&
           (!input.statuses || input.statuses.includes(event.status)),
       )
-      .map(({ rewardSources, sourceKey, ...event }) => {
-        const displayName = projectedScheduleTitle(event.name, event);
-        const classification = classifyEventCategory({
-          sourceKey,
-          sourceUrl: event.sourceUrl,
-          name: displayName,
-          hasLottery: event.hasLottery,
-          hasRaid: event.hasRaid,
+      .map(
+        ({
           rewardSources,
-          knownStoryWarIds,
-        });
-        return {
-          ...event,
-          name: displayName,
-          ...(classification.category !== "EVENT"
-            ? { eventCategory: classification.category }
-            : {}),
-          ...(classification.storyWarId !== null
-            ? { storyWarId: classification.storyWarId }
-            : {}),
-          family: event.family ? effectiveFamily(event.family) : null,
-          key: `event:${event.id}`,
-          kind: "EVENT" as const,
-          category: eventCategory(event.type),
-          confidence: null,
-          sourceLastCheckedAt: event.lastSyncedAt,
-        };
-      }),
+          sourceKey,
+          wikiUrl: rawWikiUrl,
+          wikiUrlLocked,
+          ...event
+        }) => {
+          const displayName = projectedScheduleTitle(event.name, event);
+          const classification = classifyEventCategory({
+            sourceKey,
+            sourceUrl: event.sourceUrl,
+            name: displayName,
+            hasLottery: event.hasLottery,
+            hasRaid: event.hasRaid,
+            rewardSources,
+            knownStoryWarIds,
+          });
+          const wikiUrl = resolveEffectiveEventWikiUrl({
+            wikiUrl: rawWikiUrl,
+            wikiUrlLocked,
+            sourceUrl: event.sourceUrl,
+          });
+          return {
+            ...event,
+            ...(wikiUrl ? { wikiUrl } : {}),
+            name: displayName,
+            ...(classification.category !== "EVENT"
+              ? { eventCategory: classification.category }
+              : {}),
+            ...(classification.storyWarId !== null
+              ? { storyWarId: classification.storyWarId }
+              : {}),
+            family: event.family ? effectiveFamily(event.family) : null,
+            key: `event:${event.id}`,
+            kind: "EVENT" as const,
+            category: eventCategory(event.type),
+            confidence: null,
+            sourceLastCheckedAt: event.lastSyncedAt,
+          };
+        }),
     ...[...completeBanners.values()]
       .map((banner) => {
         const campaign = campaignMembership.get(banner.id);
@@ -956,6 +1019,7 @@ export async function queryTimelineListWithBanners(
           paidSqCost,
           paidMaxSummons,
           siblingGroupKey,
+          wikiUrl: rawWikiUrl,
           ...banner
         }) => {
           const featuredServants = (featured ?? []).map(({ servant }) =>
@@ -972,20 +1036,28 @@ export async function queryTimelineListWithBanners(
           }));
           const paidPools = isPaidBannerFormat(format)
             ? (summonLineups ?? []).map((lineup) => ({
-                id: lineup.id,
-                sourceKey: lineup.sourceKey,
-                label: lineup.name,
-                groupTag: lineup.groupTag ?? null,
-                slotIndex: lineup.slotIndex ?? null,
-                sortOrder: lineup.sortOrder ?? 0,
-                servants: resolveServantsByIds(
-                  knownServantsById,
-                  lineup.featured,
-                ),
-              }))
+              id: lineup.id,
+              sourceKey: lineup.sourceKey,
+              label: lineup.name,
+              groupTag: lineup.groupTag ?? null,
+              slotIndex: lineup.slotIndex ?? null,
+              sortOrder: lineup.sortOrder ?? 0,
+              servants: resolveServantsByIds(
+                knownServantsById,
+                lineup.featured,
+              ),
+            }))
             : undefined;
+          const { wikiUrl, campaignWikiUrl } = resolveBannerWikiUrls(
+            rawWikiUrl,
+            _identities,
+          );
           const base = {
             ...banner,
+            ...(campaignWikiUrl && rawWikiUrl && campaignWikiUrl !== wikiUrl
+              ? { campaignWikiUrl }
+              : {}),
+            ...(wikiUrl ? { wikiUrl } : {}),
             name,
             ...(format !== "STANDARD"
               ? { format: format as BannerFormat }
@@ -1130,9 +1202,9 @@ export async function queryIncome(
               : contribution.rewardSource.status,
             event: event
               ? {
-                  id: event.id,
-                  name: effectiveEvent(event).name,
-                }
+                id: event.id,
+                name: effectiveEvent(event).name,
+              }
               : null,
           },
         },

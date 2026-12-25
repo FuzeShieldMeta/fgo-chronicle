@@ -64,6 +64,9 @@ export function effectiveBanner<
     dateOverlay.endStatus === "OFFICIAL"
       ? { sourceRegion: "NA" as string }
       : {}),
+    ...(dateOverlay.sourceUrl
+      ? { globalSourceUrl: dateOverlay.sourceUrl }
+      : {}),
     updatedAt: new Date(
       Math.max(source.updatedAt.getTime(), dateOverlay.updatedAt.getTime()),
     ),

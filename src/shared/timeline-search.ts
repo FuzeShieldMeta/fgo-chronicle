@@ -38,6 +38,7 @@ export type TimelineSearchEntry = {
     rarity?: number | null;
     atlasNaAvailable?: boolean | null;
     thumbnailUrl?: string | null;
+    wikiUrl?: string | null;
   }[];
 };
 

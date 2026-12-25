@@ -500,8 +500,14 @@ export function groupTimelineCampaigns(
     const mixedStatus = pickups.some(
       (pickup) => pickup.status !== first.status,
     );
+    const campaignWikiUrl =
+      pickups.find((pickup) => pickup.campaignWikiUrl)?.campaignWikiUrl ??
+      (pickups.every((pickup) => pickup.wikiUrl === first.wikiUrl)
+        ? first.wikiUrl
+        : undefined);
     result.push({
       ...first,
+      wikiUrl: campaignWikiUrl,
       key: campaignKey!,
       name,
       endsAt: last.endsAt ?? last.startsAt,

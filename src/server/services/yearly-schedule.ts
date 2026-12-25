@@ -11,6 +11,8 @@ import { unstable_cache } from "next/cache";
 import superjson from "superjson";
 import { db } from "~/server/db";
 import { isPaidBannerFormat } from "~/shared/banner-format";
+import { resolveEffectiveEventWikiUrl } from "~/shared/fandom-wiki.mjs";
+import { isMirroredEventBannerUrl } from "~/shared/servant-assets-config.mjs";
 import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 import {
   preferEnglishCampaignName,
@@ -25,6 +27,7 @@ import {
 } from "./effective-schedule";
 import {
   publicBannerDateOverlaySelect,
+  publicDateEvidenceSelect,
   publicEventDateOverlaySelect,
   publicEventGlobalBaselineSelect,
 } from "./global-baseline-select";
@@ -76,17 +79,23 @@ export async function queryYearlyScheduleEntries(year: number) {
       select: {
         ...scheduleFields,
         sourceKey: true,
+        sourceUrl: true,
         type: true,
         hasLottery: true,
+        wikiUrl: true,
+        wikiUrlLocked: true,
         sourceStartsAt: true,
         sourceEndsAt: true,
         curation: publicEventCurationSelect,
         globalBaseline: publicEventGlobalBaselineSelect,
+        dateEvidence: publicDateEvidenceSelect,
         dateOverlay: publicEventDateOverlaySelect,
         family: {
           select: {
             id: true,
             name: true,
+            artworkUrl: true,
+            artworkReviewedAt: true,
             curation: { select: { active: true, name: true } },
           },
         },
@@ -231,13 +240,29 @@ export async function queryYearlyScheduleEntries(year: number) {
       .filter((event) => !eventIsHidden(event))
       .map(effectiveEvent)
       .filter((event) => overlapsRange(event, from, to))
-      .map((event) => ({
-        ...dates(event),
-        kind: "EVENT" as const,
-        key: "event:" + event.id,
-        name: projectedScheduleTitle(event.name, event),
-        hasLottery: event.hasLottery,
-      })),
+      .map((event) => {
+        const rawArtworkUrl = event.family?.artworkReviewedAt
+          ? event.family.artworkUrl?.trim()
+          : null;
+        const artworkUrl =
+          rawArtworkUrl && isMirroredEventBannerUrl(rawArtworkUrl)
+            ? rawArtworkUrl
+            : null;
+        const wikiUrl = resolveEffectiveEventWikiUrl({
+          wikiUrl: event.wikiUrl,
+          wikiUrlLocked: event.wikiUrlLocked,
+          sourceUrl: event.sourceUrl,
+        });
+        return {
+          ...dates(event),
+          kind: "EVENT" as const,
+          key: "event:" + event.id,
+          name: projectedScheduleTitle(event.name, event),
+          hasLottery: event.hasLottery,
+          ...(artworkUrl ? { artworkUrl } : {}),
+          ...(wikiUrl ? { wikiUrl } : {}),
+        };
+      }),
     ...pickups,
   ].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 }
@@ -245,7 +270,7 @@ export async function queryYearlyScheduleEntries(year: number) {
 const cachedYearlySchedule = unstable_cache(
   async (year: number, _revision: number) =>
     superjson.stringify(await queryYearlyScheduleEntries(year)),
-  ["yearly-schedule-v4"],
+  ["yearly-schedule-v6"],
   publicTimelineCacheOptions,
 );
 

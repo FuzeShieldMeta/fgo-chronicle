@@ -91,6 +91,7 @@ export const publicServantCatalogueSelect = {
   faceId: true,
   thumbnailPath: true,
   atlasNaAvailable: true,
+  wikiUrl: true,
 } as const;
 
 export const publicTimelineCacheOptions = {
@@ -143,7 +144,7 @@ const cachedServantCatalogue = unstable_cache(
       select: publicServantCatalogueSelect,
       orderBy: { id: "asc" },
     }),
-  ["servant-catalogue-v1"],
+  ["servant-catalogue-v2"],
   publicTimelineCacheOptions,
 );
 

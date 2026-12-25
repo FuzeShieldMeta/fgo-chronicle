@@ -68,6 +68,7 @@ describe("timelineRouter.servants", () => {
         faceId: true,
         thumbnailPath: true,
         atlasNaAvailable: true,
+        wikiUrl: true,
       },
     });
     expect(result[0]).toMatchObject({

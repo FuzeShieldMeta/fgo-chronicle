@@ -131,6 +131,7 @@ describe("public timeline search", () => {
                   faceId: true,
                   thumbnailPath: true,
                   atlasNaAvailable: true,
+                  wikiUrl: true,
                 },
               },
             },

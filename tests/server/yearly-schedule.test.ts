@@ -58,6 +58,9 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
   expect(events.mock.calls[0]?.[0]).not.toHaveProperty("select.rewardSources");
   expect(events.mock.calls[0]?.[0]).toMatchObject({
     select: {
+      dateEvidence: {
+        select: { confirmedStartsAt: true, confirmedEndsAt: true },
+      },
       curation: {
         select: {
           active: true,

@@ -15,6 +15,7 @@ const servant = (id: number): Servant => ({
   className: "Saber",
   rarity: 5,
   atlasNaAvailable: true,
+  wikiUrl: null,
   thumbnailUrl: null,
 });
 beforeEach(() => {

@@ -20,6 +20,7 @@ import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 import { campaignDeadlinesForEvent } from "~/shared/campaign-deadlines";
 import { publicBannerLabel } from "~/server/services/banner-campaign";
 import { isPaidBannerFormat } from "~/shared/banner-format";
+import { resolveEffectiveEventWikiUrl } from "~/shared/fandom-wiki.mjs";
 import { withServantThumbnail } from "~/server/services/servant-thumbnails";
 import superjson from "superjson";
 import { z } from "zod";
@@ -55,6 +56,7 @@ import {
   relatedBannerSelect,
   relatedEntries,
   relatedEventSelect,
+  resolveBannerWikiUrls,
   resolveServantsByIds,
   restoreCacheInput,
   rewardSourceSelect,
@@ -80,7 +82,7 @@ const cachedStoriesPayload = unstable_cache(
 const cachedTimelineListPayload = unstable_cache(
   async (input: CachedTimelineListInput, _curatorRevision: number) =>
     encodeCachePayload(await queryTimelineList(db, restoreCacheInput(input))),
-  ["timeline-list-v14-compressed"],
+  ["timeline-list-v15-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -102,7 +104,7 @@ const cachedTimelineWindowPayload = unstable_cache(
       sliceTimelineWindow(input, entries, incomeContributions),
     );
   },
-  ["timeline-window-v17-compressed"],
+  ["timeline-window-v18-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -283,7 +285,7 @@ const cachedSearchIndex = unstable_cache(
     }));
     return encodeCachePayload(index);
   },
-  ["timeline-search-v12-compressed"],
+  ["timeline-search-v13-compressed"],
   publicTimelineCacheOptions,
 );
 
@@ -333,6 +335,22 @@ async function queryTimelineDetails(
       where: { id: input.id },
       select: {
         ...relatedBannerSelect,
+        sourceIdentities: {
+          select: {
+            campaign: {
+              select: {
+                wikiUrl: true,
+                event: {
+                  select: {
+                    wikiUrl: true,
+                    wikiUrlLocked: true,
+                    sourceUrl: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         family: { select: familyDetailSelect },
         featured: {
           select: {
@@ -352,11 +370,16 @@ async function queryTimelineDetails(
 
     if (!banner || banner.hidden) return null;
 
-    const { family, ...schedule } = effectiveBanner(banner);
+    const { family, sourceIdentities, ...schedule } = effectiveBanner(banner);
     const offset = schedule.startsAt.getTime() - banner.startsAt.getTime();
+    const { wikiUrl } = resolveBannerWikiUrls(
+      schedule.wikiUrl,
+      sourceIdentities,
+    );
 
     return {
       ...schedule,
+      wikiUrl,
       name: publicBannerLabel(
         schedule,
         schedule.featured.map(({ servant }) => servant),
@@ -441,6 +464,11 @@ async function queryTimelineDetails(
 
   return {
     ...schedule,
+    wikiUrl: resolveEffectiveEventWikiUrl({
+      wikiUrl: schedule.wikiUrl,
+      wikiUrlLocked: schedule.wikiUrlLocked,
+      sourceUrl: schedule.sourceUrl,
+    }),
     name: displayName,
     ...(classification.category !== "EVENT"
       ? { eventCategory: classification.category }
@@ -483,7 +511,7 @@ const cachedRewardChoicesPayload = unstable_cache(
 const cachedTimelineDetailsPayload = unstable_cache(
   async (kind: "EVENT" | "BANNER", id: string, _revision: number) =>
     encodeCachePayload(await queryTimelineDetails(db, { kind, id })),
-  ["timeline-details-v1-compressed"],
+  ["timeline-details-v2-compressed"],
   publicTimelineCacheOptions,
 );
 
