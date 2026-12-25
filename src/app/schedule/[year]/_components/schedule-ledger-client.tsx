@@ -25,9 +25,13 @@ import {
 import { normaliseServantClassName } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
 import {
-  normaliseSearchText,
-  servantMatchesSearch,
+  indexSearchText,
+  matchServantSearch,
+  matchTextSearch,
+  parseSearchQuery,
+  searchMatchTier,
   timelineSearchLimits,
+  type ParsedSearchQuery,
 } from "~/shared/timeline-search";
 
 export type ScheduleRow = {
@@ -198,24 +202,20 @@ function ScheduleEventBanner({
   );
 }
 
-function matchesScheduleServant(
+function matchScheduleServantTier(
   id: number,
   portrait: SchedulePortraits[number] | undefined,
-  rawQuery: string,
-  normalisedQuery: string,
+  parsedQuery: ParsedSearchQuery | null,
 ) {
-  if (!portrait || !normalisedQuery) return false;
-  if (normalisedQuery.length < timelineSearchLimits.minimumQueryCharacters) {
-    return normaliseSearchText(portrait[0]).includes(normalisedQuery);
-  }
-  return servantMatchesSearch(
+  if (!portrait || !parsedQuery) return searchMatchTier.none;
+  return matchServantSearch(
     {
       id,
       name: portrait[0],
       className: portrait[2] ?? "",
       rarity: portrait[3] ?? null,
     },
-    rawQuery,
+    parsedQuery,
   );
 }
 
@@ -308,32 +308,36 @@ export function ScheduleLedgerClient({
     () =>
       entries.map((entry) => ({
         entry,
-        titleHaystack: normaliseSearchText(entry.row.name),
+        titleIndex: indexSearchText(entry.row.name),
       })),
     [entries],
   );
 
   const trimmedQuery = query.trim();
-  const normalisedQuery = useMemo(
-    () => normaliseSearchText(trimmedQuery),
+  const parsedQuery = useMemo(
+    () =>
+      parseSearchQuery(trimmedQuery, {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      }),
     [trimmedQuery],
   );
 
   const visible = useMemo(() => {
     return searchableEntries
-      .filter(({ entry, titleHaystack }) => {
+      .filter(({ entry, titleIndex }) => {
         if (filter === "Events" && entry.row.kind !== "Event") return false;
         if (filter === "Banners" && entry.row.kind === "Event") return false;
         if (filter === "Paid SQ" && entry.row.kind !== "Paid") return false;
-        if (normalisedQuery) {
-          if (titleHaystack.includes(normalisedQuery)) return true;
-          return entry.row.ids.some((id) =>
-            matchesScheduleServant(
-              id,
-              portraits[id],
-              trimmedQuery,
-              normalisedQuery,
-            ),
+        if (parsedQuery) {
+          if (
+            matchTextSearch(titleIndex, parsedQuery) !== searchMatchTier.none
+          ) {
+            return true;
+          }
+          return entry.row.ids.some(
+            (id) =>
+              matchScheduleServantTier(id, portraits[id], parsedQuery) !==
+              searchMatchTier.none,
           );
         }
         if (
@@ -350,14 +354,7 @@ export function ScheduleLedgerClient({
         return true;
       })
       .map(({ entry }) => entry);
-  }, [
-    searchableEntries,
-    filter,
-    normalisedQuery,
-    trimmedQuery,
-    rarityFilter,
-    portraits,
-  ]);
+  }, [searchableEntries, filter, parsedQuery, rarityFilter, portraits]);
 
   const groups = useMemo(() => {
     const map = new Map<string, LocalScheduleEntry[]>();
@@ -608,7 +605,7 @@ export function ScheduleLedgerClient({
   const isCurrentOrPastYear = today.slice(0, 4) >= String(year);
 
   const searchHandoffTarget = useMemo(() => {
-    if (!normalisedQuery || visible.length === 0) return null;
+    if (!parsedQuery || visible.length === 0) return null;
     const firstBanner = visible.find((entry) => entry.row.kind !== "Event");
     if (firstBanner) {
       return {
@@ -621,7 +618,7 @@ export function ScheduleLedgerClient({
       key: firstEvent.row.key,
       copy: "Track matching events and calculate your Saint Quartz in the planner.",
     };
-  }, [normalisedQuery, visible]);
+  }, [parsedQuery, visible]);
 
   const groupEntries = useMemo(() => Array.from(groups), [groups]);
 
@@ -847,7 +844,7 @@ export function ScheduleLedgerClient({
           {groupEntries.length === 0 ? (
             <div className="schedule-empty-state">
               <p>
-                {normalisedQuery
+                {parsedQuery
                   ? `No ${filter === "All" ? "events or banners" : filter.toLowerCase()} match “${query.trim()}” in ${year}.`
                   : `No ${filter === "All" ? "events or banners" : filter.toLowerCase()} scheduled for ${year}.`}
               </p>
@@ -944,16 +941,18 @@ export function ScheduleLedgerClient({
                       end,
                     );
 
-                    const matchedIdSet = normalisedQuery
-                      ? new Set(
-                          ids.filter((id) =>
-                            matchesScheduleServant(
+                    const matchedTiers = parsedQuery
+                      ? new Map(
+                          ids.flatMap((id) => {
+                            const tier = matchScheduleServantTier(
                               id,
                               portraits[id],
-                              trimmedQuery,
-                              normalisedQuery,
-                            ),
-                          ),
+                              parsedQuery,
+                            );
+                            return tier !== searchMatchTier.none
+                              ? [[id, tier] as const]
+                              : [];
+                          }),
                         )
                       : null;
 
@@ -963,16 +962,16 @@ export function ScheduleLedgerClient({
                       if (matchesRarityFilter(portrait[3], rarityFilter)) {
                         return true;
                       }
-                      if (matchedIdSet?.has(id)) {
+                      if (matchedTiers?.has(id)) {
                         return true;
                       }
                       return false;
                     });
-                    if (matchedIdSet && matchedIdSet.size > 0) {
+                    if (matchedTiers && matchedTiers.size > 0) {
                       visibleIds.sort(
                         (a, b) =>
-                          Number(matchedIdSet.has(b)) -
-                          Number(matchedIdSet.has(a)),
+                          (matchedTiers.get(a) ?? searchMatchTier.unranked) -
+                          (matchedTiers.get(b) ?? searchMatchTier.unranked),
                       );
                     }
                     const visibleFiveStarCount = visibleIds.filter(
@@ -1105,7 +1104,7 @@ export function ScheduleLedgerClient({
                                   normaliseServantClassName(rawClass);
                                 const rarity = rawRarity ?? 5;
                                 const isMatched =
-                                  matchedIdSet?.has(id) ?? false;
+                                  matchedTiers?.has(id) ?? false;
                                 return (
                                   <Link
                                     key={id}
