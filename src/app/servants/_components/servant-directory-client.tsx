@@ -1,22 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import {
+  handleSearchInputEscape,
+  useSearchShortcut,
+} from "~/app/_lib/use-search-shortcut";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
+import { servantThumbnailSizes } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   createMonthYearFormatter,
   formatMonthYearUtc,
   type SerialisedScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
 import { servantPath } from "~/shared/servant-slug";
+import { UNKNOWN_RARITY_RANK } from "~/shared/featured-servants";
 import {
   matchServantSearch,
   parseSearchQuery,
   searchMatchTier,
   timelineSearchLimits,
 } from "~/shared/timeline-search";
-import { servantMatchesRosterFilters } from "~/shared/featured-servants";
 import {
   isStandardServantClass,
   servantClassLabels,
@@ -24,6 +29,18 @@ import {
 import { useBrowserTimeZone } from "../[slug]/_components/local-banner-date";
 
 const pageSize = 24;
+
+type DirectorySort = "date" | "name" | "rarity" | "banners" | "id-desc";
+
+function isDirectorySort(value: string | null): value is DirectorySort {
+  return (
+    value === "date" ||
+    value === "name" ||
+    value === "rarity" ||
+    value === "banners" ||
+    value === "id-desc"
+  );
+}
 
 type DirectoryRow = readonly [
   id: number,
@@ -48,13 +65,18 @@ export function ServantDirectoryClient({
   servants: DirectoryRow[];
 }) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [className, setClassName] = useState("");
   const [rarity, setRarity] = useState("");
   const [upcoming, setUpcoming] = useState(true);
   const [includePaid, setIncludePaid] = useState(false);
-  const [sort, setSort] = useState("date");
+  const [sort, setSort] = useState<DirectorySort>("date");
   const [limit, setLimit] = useState(pageSize);
   const [hydratedFromUrl, setHydratedFromUrl] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useSearchShortcut(searchInputRef);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const q = params.get("q");
@@ -68,23 +90,26 @@ export function ServantDirectoryClient({
     if (rar) setRarity(rar);
     if (up === "0") setUpcoming(false);
     if (paid === "1") setIncludePaid(true);
-    if (srt === "rarity" || srt === "name") setSort(srt);
+    if (isDirectorySort(srt)) setSort(srt);
     setHydratedFromUrl(true);
   }, []);
   useEffect(() => {
     if (!hydratedFromUrl) return;
-    const url = new URL(window.location.href);
-    const setOrDelete = (key: string, value: string | null) => {
-      if (value) url.searchParams.set(key, value);
-      else url.searchParams.delete(key);
-    };
-    setOrDelete("q", query.trim() || null);
-    setOrDelete("class", className || null);
-    setOrDelete("rarity", rarity || null);
-    setOrDelete("upcoming", upcoming ? null : "0");
-    setOrDelete("paid", includePaid ? "1" : null);
-    setOrDelete("sort", sort === "date" ? null : sort);
-    window.history.replaceState(null, "", url.toString());
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      const setOrDelete = (key: string, value: string | null) => {
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+      };
+      setOrDelete("q", query.trim() || null);
+      setOrDelete("class", className || null);
+      setOrDelete("rarity", rarity || null);
+      setOrDelete("upcoming", upcoming ? null : "0");
+      setOrDelete("paid", includePaid ? "1" : null);
+      setOrDelete("sort", sort === "date" ? null : sort);
+      window.history.replaceState(null, "", url.toString());
+    }, timelineSearchLimits.debounceMs);
+    return () => window.clearTimeout(timer);
   }, [hydratedFromUrl, query, className, rarity, upcoming, includePaid, sort]);
   const { formatServantName } = useCommunitySpellings();
   const timeZone = useBrowserTimeZone();
@@ -131,73 +156,151 @@ export function ServantDirectoryClient({
   }, [catalogue]);
   const parsedQuery = useMemo(
     () =>
-      parseSearchQuery(query, {
+      parseSearchQuery(deferredQuery, {
         minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
       }),
-    [query],
+    [deferredQuery],
   );
-  const matches = useMemo(() => {
-    const filters = {
-      query: "",
-      className: className === "Extra" ? "" : className,
-      rarity: rarity === "low" ? "" : rarity,
-    };
-    const rank = (s: (typeof catalogue)[number]) =>
-      s.standard ? 0 : includePaid && s.paid ? 1 : 2;
-    const tierById = parsedQuery ? new Map<number, number>() : null;
-    const filtered = catalogue.filter((servant) => {
-      if (
-        (upcoming &&
-          servant.standard <= 0 &&
-          (!includePaid || servant.paid <= 0)) ||
-        (className === "Extra" &&
-          (servant.className === "Other" ||
-            isStandardServantClass(servant.className))) ||
-        (rarity === "low" &&
-          (servant.rarity === null ||
+  const { matches, hiddenWithPaidCount, hiddenWithoutUpcomingCount } =
+    useMemo(() => {
+      const rank = (s: (typeof catalogue)[number]) =>
+        s.standard ? 0 : includePaid && s.paid ? 1 : 2;
+      const tierById = parsedQuery ? new Map<number, number>() : null;
+      const filtered: (typeof catalogue)[number][] = [];
+      let paidHidden = 0;
+      let nonUpcomingHidden = 0;
+
+      for (const servant of catalogue) {
+        if (className === "Extra") {
+          if (
+            servant.className === "Other" ||
+            isStandardServantClass(servant.className)
+          ) {
+            continue;
+          }
+        } else if (className && servant.className !== className) {
+          continue;
+        }
+        if (rarity === "low") {
+          if (
+            servant.rarity === null ||
             servant.rarity < 1 ||
-            servant.rarity > 3)) ||
-        !servantMatchesRosterFilters(servant, filters, null)
-      ) {
-        return false;
+            servant.rarity > 3
+          ) {
+            continue;
+          }
+        } else if (rarity && String(servant.rarity) !== rarity) {
+          continue;
+        }
+        let tier: number = searchMatchTier.none;
+        if (parsedQuery) {
+          tier = matchServantSearch(servant, parsedQuery);
+          if (tier === searchMatchTier.none) continue;
+        }
+        const meetsUpcoming =
+          !upcoming ||
+          servant.standard > 0 ||
+          (includePaid && servant.paid > 0);
+        if (!meetsUpcoming) {
+          nonUpcomingHidden += 1;
+          if (!includePaid && servant.paid > 0) {
+            paidHidden += 1;
+          }
+          continue;
+        }
+        if (tierById) tierById.set(servant.id, tier);
+        filtered.push(servant);
       }
-      if (!parsedQuery) return true;
-      const tier = matchServantSearch(servant, parsedQuery);
-      if (tier === searchMatchTier.none) return false;
-      tierById?.set(servant.id, tier);
-      return true;
-    });
-    return filtered.sort((a, b) => {
-      if (tierById) {
-        const tierDiff =
-          (tierById.get(a.id) ?? searchMatchTier.unranked) -
-          (tierById.get(b.id) ?? searchMatchTier.unranked);
-        if (tierDiff !== 0) return tierDiff;
-      }
-      if (sort === "date") {
-        const order = rank(a) - rank(b);
-        if (order) return order;
-        if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
-          return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
-      }
-      if (sort === "rarity" && a.rarity !== b.rarity)
-        return (b.rarity ?? 0) - (a.rarity ?? 0);
-      return a.displayName.localeCompare(b.displayName, "en") || a.id - b.id;
-    });
-  }, [catalogue, parsedQuery, className, rarity, upcoming, includePaid, sort]);
+
+      filtered.sort((a, b) => {
+        if (tierById) {
+          const tierDiff =
+            (tierById.get(a.id) ?? searchMatchTier.unranked) -
+            (tierById.get(b.id) ?? searchMatchTier.unranked);
+          if (tierDiff !== 0) return tierDiff;
+        }
+        if (sort === "date") {
+          const order = rank(a) - rank(b);
+          if (order) return order;
+          if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
+            return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
+        }
+        if (sort === "banners") {
+          const aCount = includePaid ? a.standard + a.paid : a.standard;
+          const bCount = includePaid ? b.standard + b.paid : b.standard;
+          if (aCount !== bCount) return bCount - aCount;
+          const order = rank(a) - rank(b);
+          if (order) return order;
+          if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
+            return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
+        }
+        if (sort === "rarity") {
+          const rarityDiff =
+            (b.rarity ?? UNKNOWN_RARITY_RANK) -
+            (a.rarity ?? UNKNOWN_RARITY_RANK);
+          if (rarityDiff !== 0) return rarityDiff;
+        }
+        if (sort === "id-desc") {
+          return b.id - a.id;
+        }
+        return a.displayName.localeCompare(b.displayName, "en") || a.id - b.id;
+      });
+
+      return {
+        matches: filtered,
+        hiddenWithPaidCount: paidHidden,
+        hiddenWithoutUpcomingCount: nonUpcomingHidden,
+      };
+    }, [
+      catalogue,
+      parsedQuery,
+      className,
+      rarity,
+      upcoming,
+      includePaid,
+      sort,
+    ]);
+
+  const hasActiveFilters = Boolean(
+    query.trim() || className || rarity || !upcoming || includePaid,
+  );
 
   return (
     <>
       <div className="directory-controls" onChange={() => setLimit(pageSize)}>
         <label className="sheet-field">
           <span className="sheet-field-label">Servant name</span>
-          <input
-            type="search"
-            className="sheet-input"
-            placeholder="Search Servant name…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <span className="directory-search-wrap">
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="sheet-input"
+              placeholder="Search Servant name…"
+              maxLength={timelineSearchLimits.maximumQueryCharacters}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) =>
+                handleSearchInputEscape(event, query, () => {
+                  setQuery("");
+                  setLimit(pageSize);
+                })
+              }
+            />
+            {query.length > 0 ? (
+              <button
+                type="button"
+                className="directory-search-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery("");
+                  setLimit(pageSize);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+          </span>
         </label>
         <label className="sheet-field">
           <span className="sheet-field-label">Class</span>
@@ -231,11 +334,17 @@ export function ServantDirectoryClient({
           <select
             className="sheet-select"
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
+            onChange={(event) => {
+              if (isDirectorySort(event.target.value)) {
+                setSort(event.target.value);
+              }
+            }}
           >
             <option value="date">Next NA banner</option>
+            <option value="banners">Most upcoming banners</option>
             <option value="name">Name (A–Z)</option>
             <option value="rarity">Rarity (high to low)</option>
+            <option value="id-desc">Newest Servants</option>
           </select>
         </label>
       </div>
@@ -294,7 +403,7 @@ export function ServantDirectoryClient({
                         ? thumbnailBase + thumbnail
                         : thumbnail
                     }
-                    size={40}
+                    size={servantThumbnailSizes.row}
                   />
                   <span className="directory-name">
                     <strong>{displayName}</strong>
@@ -343,8 +452,60 @@ export function ServantDirectoryClient({
           )}
       </ul>
       {!matches.length && (
-        <div className="sheet-callout">
-          <p>No Servants match these filters.</p>
+        <div className="sheet-callout directory-empty-callout">
+          <p>
+            No Servants match these filters.
+            {hiddenWithoutUpcomingCount > 0
+              ? ` ${hiddenWithoutUpcomingCount} ${hiddenWithoutUpcomingCount === 1 ? "Servant matches" : "Servants match"} without the upcoming-pickup filter.`
+              : ""}
+          </p>
+          {hiddenWithPaidCount > 0 ||
+          hiddenWithoutUpcomingCount > 0 ||
+          hasActiveFilters ? (
+            <div className="directory-empty-actions">
+              {hiddenWithPaidCount > 0 ? (
+                <button
+                  type="button"
+                  className="sheet-btn-primary"
+                  onClick={() => {
+                    setIncludePaid(true);
+                    setLimit(pageSize);
+                  }}
+                >
+                  Include Paid SQ ({hiddenWithPaidCount})
+                </button>
+              ) : null}
+              {hiddenWithoutUpcomingCount > 0 ? (
+                <button
+                  type="button"
+                  className="sheet-btn-secondary"
+                  onClick={() => {
+                    setUpcoming(false);
+                    setLimit(pageSize);
+                  }}
+                >
+                  Show all Servants including no upcoming pickup (
+                  {hiddenWithoutUpcomingCount})
+                </button>
+              ) : null}
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  className="sheet-btn-secondary"
+                  onClick={() => {
+                    setQuery("");
+                    setClassName("");
+                    setRarity("");
+                    setUpcoming(true);
+                    setIncludePaid(false);
+                    setLimit(pageSize);
+                  }}
+                >
+                  Reset filters
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
       {matches.length > limit && (

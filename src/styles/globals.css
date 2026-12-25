@@ -15617,7 +15617,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 .summon-listbox-trigger:focus-visible,
 .summon-listbox-options:focus-visible,
 .summon-listbox-filter-clear:focus-visible,
-.timeline-schedule-filter-clear:focus-visible {
+.timeline-schedule-filter-clear:focus-visible,
+.directory-search-clear:focus-visible {
   outline: 3px solid var(--md-primary);
   outline-offset: 1px;
 }
@@ -15916,7 +15917,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 /* Search filter clear buttons & zero-result recovery states */
-.timeline-schedule-filter-wrap {
+.timeline-schedule-filter-wrap,
+.directory-search-wrap {
   position: relative;
   display: flex;
   align-items: center;
@@ -15924,11 +15926,13 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   min-width: 0;
 }
 
-.timeline-schedule-filter-wrap input {
+.timeline-schedule-filter-wrap input,
+.directory-search-wrap .sheet-input {
   padding-right: 58px;
 }
 
-.timeline-schedule-filter-clear {
+.timeline-schedule-filter-clear,
+.directory-search-clear {
   position: absolute;
   right: 5px;
   display: inline-flex;
@@ -15946,6 +15950,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .timeline-schedule-filter-clear:hover,
+.directory-search-clear:hover,
 .summon-listbox-filter-clear:hover {
   background: var(--btn-secondary-hover-bg);
   border-color: var(--md-primary);
@@ -15986,11 +15991,21 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   margin: 0;
 }
 
-.timeline-search-empty-actions {
+.timeline-search-empty-actions,
+.directory-empty-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.directory-empty-callout {
+  display: grid;
+  gap: 10px;
+}
+
+.directory-empty-callout p {
+  margin: 0;
 }
 
 /* Unified quiet external reference button (Fandom Wiki, Atlas, Official notice) */
