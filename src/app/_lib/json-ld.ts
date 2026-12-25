@@ -64,7 +64,9 @@ export function buildServantJsonLd(input: {
   name: string;
   url: string;
   alternateNames: readonly string[];
+  sameAs?: readonly string[];
 }) {
+  const sameAs = (input.sameAs ?? []).filter(Boolean);
   return {
     "@context": "https://schema.org",
     "@type": "Thing",
@@ -73,5 +75,6 @@ export function buildServantJsonLd(input: {
     ...(input.alternateNames.length > 0
       ? { alternateName: [...input.alternateNames] }
       : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 }

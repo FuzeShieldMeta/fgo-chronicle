@@ -179,7 +179,7 @@ describe("/servants/[slug] SEO alias surfacing", () => {
     }
   });
 
-  it("omits 'Also known as' and Thing JSON-LD completely for servants without curated display aliases", async () => {
+  it("omits 'Also known as' and alternateName while still emitting Thing JSON-LD with sameAs for servants without curated display aliases", async () => {
     loadServantPageData.mockResolvedValueOnce(
       makePageData({
         id: 2,
@@ -196,6 +196,10 @@ describe("/servants/[slug] SEO alias surfacing", () => {
 
     expect(html).not.toContain("Also known as:");
     expect(html).not.toContain("servant-header-aliases");
-    expect(html).not.toContain('"@type":"Thing"');
+    expect(html).toContain('"@type":"Thing"');
+    expect(html).not.toContain('"alternateName"');
+    expect(html).toContain(
+      '"sameAs":["https://apps.atlasacademy.io/db/NA/servant/2"]',
+    );
   });
 });

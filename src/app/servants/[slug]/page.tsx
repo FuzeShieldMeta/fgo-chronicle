@@ -37,7 +37,11 @@ import {
 import { calendarDayDistance } from "~/app/timeline/_lib/schedule-layout";
 import { buildFocusHref } from "~/app/timeline/_lib/focus-link";
 import { formatPaidBannerBadge } from "~/shared/banner-format";
-import { atlasAcademyServantUrl } from "~/shared/featured-servants";
+import { normaliseFandomWikiUrl } from "~/shared/fandom-wiki.mjs";
+import {
+  atlasAcademyServantUrl,
+  formatDisambiguatedServantLabel,
+} from "~/shared/featured-servants";
 import {
   parseServantSlugId,
   servantPath,
@@ -159,6 +163,12 @@ export default async function ServantBannerPage({
     data.servant.id,
     data.servant.atlasNaAvailable,
   );
+  const wikiUrl = normaliseFandomWikiUrl(data.servant.wikiUrl);
+  const disambiguatedName = formatDisambiguatedServantLabel(
+    data.servant.name,
+    classLabel,
+  );
+  const sameAs = wikiUrl ? [atlasUrl, wikiUrl] : [atlasUrl];
   const { rarity } = data.servant;
   const { liveStandardBanner, nextFutureStandardBanner } = data;
   const primaryBanner =
@@ -247,20 +257,19 @@ export default async function ServantBannerPage({
           ),
         }}
       />
-      {displayAliases.length > 0 ? (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: serialiseJsonLd(
-              buildServantJsonLd({
-                name: data.servant.name,
-                url: new URL(canonicalPath, siteUrl).href,
-                alternateNames: displayAliases,
-              }),
-            ),
-          }}
-        />
-      ) : null}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serialiseJsonLd(
+            buildServantJsonLd({
+              name: data.servant.name,
+              url: new URL(canonicalPath, siteUrl).href,
+              alternateNames: displayAliases,
+              sameAs,
+            }),
+          ),
+        }}
+      />
       <ContentAppBar href="/servants" label="Servants" />
 
       <div className="servant-sheet-wrap">
@@ -327,14 +336,25 @@ export default async function ServantBannerPage({
                   variant="pill"
                   label="Share"
                 />
+                {wikiUrl ? (
+                  <a
+                    className="sheet-btn-secondary"
+                    href={wikiUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${disambiguatedName} - FGO Fandom Wiki (opens in a new tab)`}
+                  >
+                    Fandom Wiki <span aria-hidden="true">↗</span>
+                  </a>
+                ) : null}
                 <a
                   className="sheet-btn-secondary"
                   href={atlasUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label={`${disambiguatedName} - Atlas Academy (opens in a new tab)`}
                 >
                   Atlas <span aria-hidden="true">↗</span>
-                  <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </div>
             </header>
