@@ -10,6 +10,12 @@ import {
   type SerialisedScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
 import { servantPath } from "~/shared/servant-slug";
+import {
+  matchServantSearch,
+  parseSearchQuery,
+  searchMatchTier,
+  timelineSearchLimits,
+} from "~/shared/timeline-search";
 import { servantMatchesRosterFilters } from "~/shared/featured-servants";
 import {
   isStandardServantClass,
@@ -123,41 +129,62 @@ export function ServantDirectoryClient({
       available.has(label),
     );
   }, [catalogue]);
+  const parsedQuery = useMemo(
+    () =>
+      parseSearchQuery(query, {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      }),
+    [query],
+  );
   const matches = useMemo(() => {
     const filters = {
-      query,
+      query: "",
       className: className === "Extra" ? "" : className,
       rarity: rarity === "low" ? "" : rarity,
     };
     const rank = (s: (typeof catalogue)[number]) =>
       s.standard ? 0 : includePaid && s.paid ? 1 : 2;
-    return catalogue
-      .filter(
-        (servant) =>
-          (!upcoming ||
-            servant.standard > 0 ||
-            (includePaid && servant.paid > 0)) &&
-          (className !== "Extra" ||
-            (servant.className !== "Other" &&
-              !isStandardServantClass(servant.className))) &&
-          (rarity !== "low" ||
-            (servant.rarity !== null &&
-              servant.rarity >= 1 &&
-              servant.rarity <= 3)) &&
-          servantMatchesRosterFilters(servant, filters),
-      )
-      .sort((a, b) => {
-        if (sort === "date") {
-          const order = rank(a) - rank(b);
-          if (order) return order;
-          if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
-            return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
-        }
-        if (sort === "rarity" && a.rarity !== b.rarity)
-          return (b.rarity ?? 0) - (a.rarity ?? 0);
-        return a.displayName.localeCompare(b.displayName, "en") || a.id - b.id;
-      });
-  }, [catalogue, query, className, rarity, upcoming, includePaid, sort]);
+    const tierById = parsedQuery ? new Map<number, number>() : null;
+    const filtered = catalogue.filter((servant) => {
+      if (
+        (upcoming &&
+          servant.standard <= 0 &&
+          (!includePaid || servant.paid <= 0)) ||
+        (className === "Extra" &&
+          (servant.className === "Other" ||
+            isStandardServantClass(servant.className))) ||
+        (rarity === "low" &&
+          (servant.rarity === null ||
+            servant.rarity < 1 ||
+            servant.rarity > 3)) ||
+        !servantMatchesRosterFilters(servant, filters, null)
+      ) {
+        return false;
+      }
+      if (!parsedQuery) return true;
+      const tier = matchServantSearch(servant, parsedQuery);
+      if (tier === searchMatchTier.none) return false;
+      tierById?.set(servant.id, tier);
+      return true;
+    });
+    return filtered.sort((a, b) => {
+      if (tierById) {
+        const tierDiff =
+          (tierById.get(a.id) ?? searchMatchTier.unranked) -
+          (tierById.get(b.id) ?? searchMatchTier.unranked);
+        if (tierDiff !== 0) return tierDiff;
+      }
+      if (sort === "date") {
+        const order = rank(a) - rank(b);
+        if (order) return order;
+        if ((a.standard || includePaid) && a.sortDate !== b.sortDate)
+          return (a.sortDate ?? Infinity) - (b.sortDate ?? Infinity);
+      }
+      if (sort === "rarity" && a.rarity !== b.rarity)
+        return (b.rarity ?? 0) - (a.rarity ?? 0);
+      return a.displayName.localeCompare(b.displayName, "en") || a.id - b.id;
+    });
+  }, [catalogue, parsedQuery, className, rarity, upcoming, includePaid, sort]);
 
   return (
     <>

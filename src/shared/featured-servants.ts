@@ -1,6 +1,13 @@
 import { normaliseFandomWikiUrl } from "./fandom-wiki.mjs";
 import { servantClassLabel } from "./servant-class.mjs";
-import { normaliseSearchText, servantMatchesSearch } from "./timeline-search";
+import {
+  matchServantSearch,
+  normaliseSearchText,
+  parseSearchQuery,
+  searchMatchTier,
+  timelineSearchLimits,
+  type ParsedSearchQuery,
+} from "./timeline-search";
 
 export function normaliseServantClassName(
   className: string | null | undefined,
@@ -42,14 +49,20 @@ export function hasServantRosterFilters(filters: ServantRosterFilters) {
 export function servantMatchesRosterFilters(
   servant: FeaturedServant,
   filters: ServantRosterFilters,
+  parsedQuery?: ParsedSearchQuery | null,
 ) {
   const className =
     normaliseServantClassName(servant.className) || "Unknown class";
-  const query = normaliseSearchText(filters.query);
+  const resolvedQuery =
+    parsedQuery !== undefined
+      ? parsedQuery
+      : parseSearchQuery(filters.query, {
+          minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+        });
   const nameMatches =
-    !query ||
-    normaliseSearchText(`${servant.name} ${className}`).includes(query) ||
-    servantMatchesSearch({ ...servant, className }, query);
+    !resolvedQuery ||
+    matchServantSearch({ ...servant, className }, resolvedQuery) !==
+      searchMatchTier.none;
   return (
     nameMatches &&
     (!filters.className || className === filters.className) &&
