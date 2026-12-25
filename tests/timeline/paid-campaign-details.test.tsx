@@ -611,4 +611,44 @@ describe("PaidCampaignDetails", () => {
     expect(onSearchServant).toHaveBeenCalledWith("Ereshkigal Beast");
     expect(container.querySelector('a[href*="atlasacademy.io"]')).toBeNull();
   });
+
+  it("shows explicit empty-state recovery and Clear buttons in Destiny Order Browse and Build slot picker", () => {
+    render(
+      <PaidCampaignDetails
+        entry={{ ...beastOrder, format: "DESTINY_ORDER" }}
+        timeZone="UTC"
+        today="2026-12-04"
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Build slot picker empty state
+    fireEvent.click(screen.getByRole("button", { name: /Beast SSRs/i }));
+    const slotInput = screen.getByRole<HTMLInputElement>("searchbox", {
+      name: /Search Beast SSRs servants/i,
+    });
+    fireEvent.change(slotInput, { target: { value: "zzzzz" } });
+    expect(screen.getByText(/No Beast SSRs Servants match/i)).toBeTruthy();
+    // First Escape clears the search query without closing the slot picker
+    fireEvent.keyDown(slotInput, { key: "Escape" });
+    expect(slotInput.value).toBe("");
+    expect(
+      screen.getByRole("searchbox", { name: /Search Beast SSRs servants/i }),
+    ).toBeTruthy();
+    fireEvent.change(slotInput, { target: { value: "zzzzz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(slotInput.value).toBe("");
+
+    // Browse slots empty state + Clear button
+    fireEvent.click(screen.getByRole("tab", { name: /Browse slots/i }));
+    const browseInput = screen.getByRole<HTMLInputElement>("searchbox", {
+      name: "Find a servant",
+    });
+    fireEvent.change(browseInput, { target: { value: "zzzzz" } });
+    expect(screen.getByText(/No slots match/i)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear servant search" }),
+    );
+    expect(browseInput.value).toBe("");
+  });
 });

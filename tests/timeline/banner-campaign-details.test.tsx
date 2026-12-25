@@ -722,3 +722,53 @@ it("keeps the campaign reference separate from each pickup's wiki page", () => {
       .map((link) => link.getAttribute("href")),
   ).toEqual([campaignWikiUrl, a.wikiUrl, b.wikiUrl]);
 });
+
+it("honours an active servantFilter when clicking Plan summons, highlights matched rows, and supports Clear filter", async () => {
+  const ssr = {
+    id: 410,
+    name: "Aozaki Aoko",
+    className: "Foreigner",
+    rarity: 5,
+    thumbnailUrl: null,
+  };
+  const sr = {
+    id: 237,
+    name: "Miyu Edelfelt",
+    className: "Caster",
+    rarity: 4,
+    thumbnailUrl: null,
+  };
+  const a = pickup("aoko", "2026-11-07T12:00Z", [
+    { servant: ssr },
+    { servant: sr },
+  ]);
+  const b = pickup("other", "2026-11-25T04:00Z", featured.slice(0, 1));
+  const onPlan = view([a, b]);
+
+  const filterInput = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Filter schedule by servant",
+  });
+  fireEvent.change(filterInput, { target: { value: "miyu" } });
+
+  // Matched servant row receives data-matched="true" and Plan summons selects Miyu (237) over SSR Aoko (410)
+  const miyuRow = screen
+    .getByRole("link", { name: "Miyu Edelfelt: upcoming NA banners" })
+    .closest("li");
+  expect(miyuRow?.getAttribute("data-matched")).toBe("true");
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Plan summons on Campaign: aoko" }),
+  );
+  await waitFor(() => expect(onPlan).toHaveBeenCalledExactlyOnceWith(a, 237));
+
+  // Non-matching filter shows explicit recovery Clear filter button
+  fireEvent.change(filterInput, { target: { value: "nonexistent" } });
+  expect(screen.getByText(/No pickup rotations match/i)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  expect(filterInput.value).toBe("");
+
+  // Escape clears non-empty filter input without closing the drawer
+  fireEvent.change(filterInput, { target: { value: "miyu" } });
+  fireEvent.keyDown(filterInput, { key: "Escape" });
+  expect(filterInput.value).toBe("");
+});

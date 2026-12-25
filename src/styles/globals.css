@@ -8118,7 +8118,7 @@ button[aria-busy="true"],
     .timeline-pickup-servants
     > li.timeline-pickup-servant
     .timeline-pickup-servant-actions {
-    padding-inline-start: 46px;
+    padding-inline-start: 50px;
   }
 }
 
@@ -15616,7 +15616,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 .summon-target-row:focus-visible,
 .summon-listbox-trigger:focus-visible,
 .summon-listbox-options:focus-visible,
-.summon-listbox-filter-clear:focus-visible {
+.summon-listbox-filter-clear:focus-visible,
+.timeline-schedule-filter-clear:focus-visible {
   outline: 3px solid var(--md-primary);
   outline-offset: 1px;
 }
@@ -15914,9 +15915,65 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   margin: 0;
 }
 
+/* Search filter clear buttons & zero-result recovery states */
+.timeline-schedule-filter-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.timeline-schedule-filter-wrap input {
+  padding-right: 58px;
+}
+
+.timeline-schedule-filter-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--md-on-surface);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.timeline-schedule-filter-clear:hover,
 .summon-listbox-filter-clear:hover {
   background: var(--btn-secondary-hover-bg);
   border-color: var(--md-primary);
+}
+
+.timeline-detail-section
+  .timeline-pickup-servants
+  > li.timeline-pickup-servant[data-matched="true"] {
+  border-radius: var(--md-control-radius);
+  background: var(--btn-tonal-bg);
+  outline: 1px solid var(--btn-tonal-border);
+  padding: 4px 6px;
+  margin-inline: -6px;
+}
+
+.paid-filter-search-wrap {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
+
+.timeline-filter-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.timeline-filter-empty p {
+  margin: 0;
 }
 
 .timeline-search-filter-empty {

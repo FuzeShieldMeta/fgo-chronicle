@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { handleSearchInputEscape } from "~/app/_lib/use-search-shortcut";
 import {
   defaultPaidSqCost,
   formatPaidBannerCost,
@@ -49,6 +50,7 @@ import {
   exportDestinyOrderPng,
 } from "../_lib/destiny-order-export";
 import type { WishlistTier } from "../_lib/wishlist";
+import { servantThumbnailSizes } from "../_lib/timeline-layout-config";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { ExternalReferenceLinks } from "./external-reference-links";
 import { TimelinePanel } from "./timeline-panel";
@@ -159,7 +161,7 @@ function PaidPoolPortraitTile({
         <ServantThumbnail
           url={servant.thumbnailUrl}
           name={displayName}
-          size={48}
+          size={servantThumbnailSizes.tile}
         />
         {selected ? (
           <span className="paid-selected-check" aria-hidden="true">
@@ -245,11 +247,17 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
     entry.paidMaxSummons && entry.paidMaxSummons > 1 ? entry.paidMaxSummons : 1;
   const pools = useMemo(() => {
     const raw = entry.paidPools ?? [];
-    return [...raw].sort(
-      (a, b) =>
-        (a.slotIndex ?? a.sortOrder) - (b.slotIndex ?? b.sortOrder) ||
-        a.label.localeCompare(b.label),
-    );
+    return [...raw]
+      .sort(
+        (a, b) =>
+          (a.slotIndex ?? a.sortOrder) - (b.slotIndex ?? b.sortOrder) ||
+          a.label.localeCompare(b.label, "en") ||
+          a.id.localeCompare(b.id),
+      )
+      .map((pool) => ({
+        ...pool,
+        servants: sortFeaturedServants(pool.servants),
+      }));
   }, [entry.paidPools]);
 
   const canEvaluate = !isDestinyOrder && pools.length > 1;
@@ -583,10 +591,9 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   );
   const activeSlotCandidates = useMemo(() => {
     if (!activeSlot) return [];
-    const sorted = sortFeaturedServants(activeSlot.servants);
     const filtered = parsedSlotSearch
-      ? sorted.filter((s) => matchesServant(s, parsedSlotSearch))
-      : sorted;
+      ? activeSlot.servants.filter((s) => matchesServant(s, parsedSlotSearch))
+      : activeSlot.servants;
     return [...filtered].sort((a, b) => {
       const score = (id: number) =>
         ratings[id] === "want" ? 0 : ratings[id] === "okay" ? 1 : 2;
@@ -830,7 +837,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               <ServantThumbnail
                                 url={picked.thumbnailUrl}
                                 name={formatServantName(picked.name)}
-                                size={56}
+                                size={servantThumbnailSizes.feature}
                               />
                               <strong>{formatServantName(picked.name)}</strong>
                             </span>
@@ -896,7 +903,15 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               value={slotSearch}
                               aria-label={`Search ${activeSlot.label} servants`}
                               placeholder={`Search ${activeSlot.label} servants…`}
+                              maxLength={
+                                timelineSearchLimits.maximumQueryCharacters
+                              }
                               onChange={(e) => setSlotSearch(e.target.value)}
+                              onKeyDown={(event) =>
+                                handleSearchInputEscape(event, slotSearch, () =>
+                                  setSlotSearch(""),
+                                )
+                              }
                             />
                             {slotSearch ? (
                               <button
@@ -909,50 +924,68 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               </button>
                             ) : null}
                           </div>
-                          <div className="paid-portrait-grid">
-                            {activeSlotCandidates.map((servant) => {
-                              const isPicked =
-                                destinyPicks[activeSlot.sourceKey] ===
-                                servant.id;
-                              const isWant = ratings[servant.id] === "want";
-                              const displayName = formatServantName(
-                                servant.name,
-                              );
-                              return (
-                                <button
-                                  key={servant.id}
-                                  type="button"
-                                  className="paid-portrait-button"
-                                  data-selected={isPicked ? "true" : undefined}
-                                  data-rating={isWant ? "want" : undefined}
-                                  title={displayName}
-                                  onClick={() =>
-                                    pickDestinyServant(
-                                      activeSlot.sourceKey,
-                                      servant.id,
-                                    )
-                                  }
-                                >
-                                  <span className="paid-portrait-media">
-                                    <ServantThumbnail
-                                      url={servant.thumbnailUrl}
-                                      name={displayName}
-                                      size={48}
-                                    />
-                                    {isPicked ? (
-                                      <span
-                                        className="paid-selected-check"
-                                        aria-hidden="true"
-                                      >
-                                        ✓
-                                      </span>
-                                    ) : null}
-                                  </span>
-                                  <PortraitServantName name={displayName} />
-                                </button>
-                              );
-                            })}
-                          </div>
+                          {activeSlotCandidates.length === 0 ? (
+                            <div className="timeline-details-message timeline-filter-empty">
+                              <p>
+                                No {activeSlot.label} Servants match “
+                                {slotSearch.trim()}”.
+                              </p>
+                              <button
+                                type="button"
+                                className="timeline-tonal-button timeline-pickup-action-btn"
+                                onClick={() => setSlotSearch("")}
+                              >
+                                Clear filter
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="paid-portrait-grid">
+                              {activeSlotCandidates.map((servant) => {
+                                const isPicked =
+                                  destinyPicks[activeSlot.sourceKey] ===
+                                  servant.id;
+                                const isWant = ratings[servant.id] === "want";
+                                const displayName = formatServantName(
+                                  servant.name,
+                                );
+                                return (
+                                  <button
+                                    key={servant.id}
+                                    type="button"
+                                    className="paid-portrait-button"
+                                    data-selected={
+                                      isPicked ? "true" : undefined
+                                    }
+                                    data-rating={isWant ? "want" : undefined}
+                                    title={displayName}
+                                    onClick={() =>
+                                      pickDestinyServant(
+                                        activeSlot.sourceKey,
+                                        servant.id,
+                                      )
+                                    }
+                                  >
+                                    <span className="paid-portrait-media">
+                                      <ServantThumbnail
+                                        url={servant.thumbnailUrl}
+                                        name={displayName}
+                                        size={servantThumbnailSizes.tile}
+                                      />
+                                      {isPicked ? (
+                                        <span
+                                          className="paid-selected-check"
+                                          aria-hidden="true"
+                                        >
+                                          ✓
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    <PortraitServantName name={displayName} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       ) : null}
                     </Fragment>
@@ -963,47 +996,79 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           ) : (
             <>
               <div className="paid-filter-bar">
-                <input
-                  type="search"
-                  className="paid-filter-input"
-                  value={query}
-                  placeholder="Find a servant…"
-                  aria-label="Find a servant"
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-              <div className="paid-pool-list">
-                {filteredPools.map((pool) => {
-                  const pickedId = destinyPicks[pool.sourceKey];
-                  return (
-                    <details
-                      key={pool.id}
-                      className="paid-pool-card"
-                      open={Boolean(parsedQuery) || pools.length <= 7}
+                <div className="paid-slot-search-wrap paid-filter-search-wrap">
+                  <input
+                    type="search"
+                    className="paid-filter-input"
+                    value={query}
+                    placeholder="Find a servant…"
+                    aria-label="Find a servant"
+                    maxLength={timelineSearchLimits.maximumQueryCharacters}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(event) =>
+                      handleSearchInputEscape(event, query, () => setQuery(""))
+                    }
+                  />
+                  {query.length > 0 ? (
+                    <button
+                      type="button"
+                      className="paid-slot-search-clear"
+                      aria-label="Clear servant search"
+                      onClick={() => setQuery("")}
                     >
-                      <summary className="paid-pool-header">
-                        <strong>{pool.label}</strong>
-                        <span>{pool.servants.length} eligible SSRs</span>
-                      </summary>
-                      <div className="paid-portrait-grid">
-                        {sortFeaturedServants(pool.servants).map((servant) => {
-                          const matched = matchesServant(servant, parsedQuery);
-                          const isPicked = pickedId === servant.id;
-                          return (
-                            <PaidPoolPortraitTile
-                              key={servant.id}
-                              servant={servant}
-                              matched={matched}
-                              selected={isPicked}
-                              onSearchServant={onSearchServant}
-                            />
-                          );
-                        })}
-                      </div>
-                    </details>
-                  );
-                })}
+                      Clear
+                    </button>
+                  ) : null}
+                </div>
               </div>
+              {filteredPools.length === 0 ? (
+                <div className="timeline-details-message timeline-filter-empty">
+                  <p>No slots match “{query.trim()}”.</p>
+                  <button
+                    type="button"
+                    className="timeline-tonal-button timeline-pickup-action-btn"
+                    onClick={() => setQuery("")}
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              ) : (
+                <div className="paid-pool-list">
+                  {filteredPools.map((pool) => {
+                    const pickedId = destinyPicks[pool.sourceKey];
+                    return (
+                      <details
+                        key={pool.id}
+                        className="paid-pool-card"
+                        open={Boolean(parsedQuery) || pools.length <= 7}
+                      >
+                        <summary className="paid-pool-header">
+                          <strong>{pool.label}</strong>
+                          <span>{pool.servants.length} eligible SSRs</span>
+                        </summary>
+                        <div className="paid-portrait-grid">
+                          {pool.servants.map((servant) => {
+                            const matched = matchesServant(
+                              servant,
+                              parsedQuery,
+                            );
+                            const isPicked = pickedId === servant.id;
+                            return (
+                              <PaidPoolPortraitTile
+                                key={servant.id}
+                                servant={servant}
+                                matched={matched}
+                                selected={isPicked}
+                                onSearchServant={onSearchServant}
+                              />
+                            );
+                          })}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              )}
             </>
           )}
         </section>
@@ -1024,14 +1089,30 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
 
           {totalSsrCount > 12 || groupTags.length > 1 ? (
             <div className="paid-filter-bar">
-              <input
-                type="search"
-                className="paid-filter-input"
-                value={query}
-                placeholder="Find a servant…"
-                aria-label="Find a servant"
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              <div className="paid-slot-search-wrap paid-filter-search-wrap">
+                <input
+                  type="search"
+                  className="paid-filter-input"
+                  value={query}
+                  placeholder="Find a servant…"
+                  aria-label="Find a servant"
+                  maxLength={timelineSearchLimits.maximumQueryCharacters}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(event) =>
+                    handleSearchInputEscape(event, query, () => setQuery(""))
+                  }
+                />
+                {query.length > 0 ? (
+                  <button
+                    type="button"
+                    className="paid-slot-search-clear"
+                    aria-label="Clear servant search"
+                    onClick={() => setQuery("")}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
               {groupTags.length > 1 ? (
                 <select
                   aria-label="Filter pool group"
@@ -1139,87 +1220,126 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   </div>
                 ) : null}
               </div>
-              <div className="paid-pool-list">
-                {displayedEvalPools.map((pool) => {
-                  const { evaluation } = pool;
-                  return (
-                    <article key={pool.id} className="paid-pool-card">
-                      <div className="paid-pool-header">
-                        <strong>{pool.label}</strong>
-                        <span>
-                          {pool.servants.length} SSRs ·{" "}
-                          {formatPoolOddsPercent(pool.servants.length)} each
-                        </span>
-                      </div>
-                      <div className="paid-portrait-grid">
-                        {sortFeaturedServants(pool.servants).map((servant) => {
-                          const rating = ratings[servant.id];
-                          const matched = matchesServant(servant, parsedQuery);
-                          const displayName = formatServantName(servant.name);
-                          return (
-                            <button
-                              key={servant.id}
-                              type="button"
-                              className="paid-portrait-button"
-                              data-rating={rating}
-                              data-matched={matched ? "true" : undefined}
-                              aria-label={`${displayName}: ${rating ?? "unrated"}. Click to change rating.`}
-                              onClick={() => cycleServantRating(servant.id)}
-                            >
-                              <span className="paid-portrait-media">
-                                <ServantThumbnail
-                                  url={servant.thumbnailUrl}
-                                  name={displayName}
-                                  size={48}
-                                />
-                                {rating ? (
-                                  <span
-                                    className="paid-rating-tag"
-                                    data-rating={rating}
-                                  >
-                                    {RATING_LABELS[rating]}
-                                  </span>
-                                ) : null}
-                              </span>
-                              <PortraitServantName name={displayName} />
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="paid-eval-bar" aria-hidden="true">
-                        {evaluation.wantPct > 0 ? (
-                          <span
-                            className="paid-eval-bar-want"
-                            style={{ width: `${evaluation.wantPct}%` }}
-                          />
-                        ) : null}
-                        {evaluation.okayPct > 0 ? (
-                          <span
-                            className="paid-eval-bar-okay"
-                            style={{ width: `${evaluation.okayPct}%` }}
-                          />
-                        ) : null}
-                        {evaluation.skipPct > 0 ? (
-                          <span
-                            className="paid-eval-bar-skip"
-                            style={{ width: `${evaluation.skipPct}%` }}
-                          />
-                        ) : null}
-                      </div>
-                      <p className="paid-eval-readout">
-                        Want {evaluation.wantPct.toFixed(1)}% (
-                        {evaluation.wantCount}/{evaluation.total}) · Want + Okay{" "}
-                        {evaluation.acceptablePct.toFixed(1)}% · Skip{" "}
-                        {evaluation.skipPct.toFixed(1)}%
-                        {evaluation.unratedCount > 0
-                          ? ` · ${evaluation.unratedCount} unrated`
-                          : ""}
-                      </p>
-                    </article>
-                  );
-                })}
-              </div>
+              {displayedEvalPools.length === 0 ? (
+                <div className="timeline-details-message timeline-filter-empty">
+                  <p>
+                    No pools match the current filter
+                    {query.trim() ? ` (“${query.trim()}”)` : ""}.
+                  </p>
+                  <button
+                    type="button"
+                    className="timeline-tonal-button timeline-pickup-action-btn"
+                    onClick={() => {
+                      setQuery("");
+                      setGroupFilter("ALL");
+                    }}
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              ) : (
+                <div className="paid-pool-list">
+                  {displayedEvalPools.map((pool) => {
+                    const { evaluation } = pool;
+                    return (
+                      <article key={pool.id} className="paid-pool-card">
+                        <div className="paid-pool-header">
+                          <strong>{pool.label}</strong>
+                          <span>
+                            {pool.servants.length} SSRs ·{" "}
+                            {formatPoolOddsPercent(pool.servants.length)} each
+                          </span>
+                        </div>
+                        <div className="paid-portrait-grid">
+                          {pool.servants.map((servant) => {
+                            const rating = ratings[servant.id];
+                            const matched = matchesServant(
+                              servant,
+                              parsedQuery,
+                            );
+                            const displayName = formatServantName(servant.name);
+                            return (
+                              <button
+                                key={servant.id}
+                                type="button"
+                                className="paid-portrait-button"
+                                data-rating={rating}
+                                data-matched={matched ? "true" : undefined}
+                                aria-label={`${displayName}: ${rating ?? "unrated"}. Click to change rating.`}
+                                onClick={() => cycleServantRating(servant.id)}
+                              >
+                                <span className="paid-portrait-media">
+                                  <ServantThumbnail
+                                    url={servant.thumbnailUrl}
+                                    name={displayName}
+                                    size={servantThumbnailSizes.tile}
+                                  />
+                                  {rating ? (
+                                    <span
+                                      className="paid-rating-tag"
+                                      data-rating={rating}
+                                    >
+                                      {RATING_LABELS[rating]}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <PortraitServantName name={displayName} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="paid-eval-bar" aria-hidden="true">
+                          {evaluation.wantPct > 0 ? (
+                            <span
+                              className="paid-eval-bar-want"
+                              style={{ width: `${evaluation.wantPct}%` }}
+                            />
+                          ) : null}
+                          {evaluation.okayPct > 0 ? (
+                            <span
+                              className="paid-eval-bar-okay"
+                              style={{ width: `${evaluation.okayPct}%` }}
+                            />
+                          ) : null}
+                          {evaluation.skipPct > 0 ? (
+                            <span
+                              className="paid-eval-bar-skip"
+                              style={{ width: `${evaluation.skipPct}%` }}
+                            />
+                          ) : null}
+                        </div>
+                        <p className="paid-eval-readout">
+                          Want {evaluation.wantPct.toFixed(1)}% (
+                          {evaluation.wantCount}/{evaluation.total}) · Want +
+                          Okay {evaluation.acceptablePct.toFixed(1)}% · Skip{" "}
+                          {evaluation.skipPct.toFixed(1)}%
+                          {evaluation.unratedCount > 0
+                            ? ` · ${evaluation.unratedCount} unrated`
+                            : ""}
+                        </p>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </>
+          ) : filteredPools.length === 0 ? (
+            <div className="timeline-details-message timeline-filter-empty">
+              <p>
+                No pools match the current filter
+                {query.trim() ? ` (“${query.trim()}”)` : ""}.
+              </p>
+              <button
+                type="button"
+                className="timeline-tonal-button timeline-pickup-action-btn"
+                onClick={() => {
+                  setQuery("");
+                  setGroupFilter("ALL");
+                }}
+              >
+                Clear filter
+              </button>
+            </div>
           ) : (
             <div className="paid-pool-list">
               {filteredPools.map((pool) => (
@@ -1232,7 +1352,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                     </span>
                   </div>
                   <div className="paid-portrait-grid">
-                    {sortFeaturedServants(pool.servants).map((servant) => {
+                    {pool.servants.map((servant) => {
                       const matched = matchesServant(servant, parsedQuery);
                       return (
                         <PaidPoolPortraitTile

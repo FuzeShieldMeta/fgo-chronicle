@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
+import { handleSearchInputEscape } from "~/app/_lib/use-search-shortcut";
 import {
   normaliseServantClassName,
   servantExternalLink,
@@ -38,7 +39,7 @@ import { ExternalReferenceLinks } from "./external-reference-links";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
-import { timelineLayout } from "../_lib/timeline-layout-config";
+import { servantThumbnailSizes } from "../_lib/timeline-layout-config";
 import { getScheduleBadges } from "../_lib/schedule-badges";
 import type { WishlistTier } from "../_lib/wishlist";
 
@@ -118,7 +119,13 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   const { formatServantName } = useCommunitySpellings();
   const { preference: servantLinkPreference } = useServantLinkPreference();
   const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const selectedPickupRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    setServantFilter(searchQuery?.trim() ?? "");
+  }, [entry.key, searchQuery]);
+
   useEffect(() => {
     const pickup = selectedPickupRef.current;
     pickup?.focus({ preventScroll: true });
@@ -130,6 +137,18 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   const pickups = useMemo(
     () => (entry.pickups?.length ? entry.pickups : [entry]),
     [entry],
+  );
+  const sortedServantsByPickupId = useMemo(
+    () =>
+      new Map(
+        pickups.map((pickup) => [
+          pickup.id,
+          pickup.featuredServants?.length
+            ? sortFeaturedServants(pickup.featuredServants)
+            : [],
+        ]),
+      ),
+    [pickups],
   );
   const showScheduleFilter = pickups.length > 1;
   const campaignAvailability = useMemo(
@@ -229,23 +248,61 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
       }),
     [servantFilter],
   );
-  const shownPickups = useMemo(() => {
-    if (!showScheduleFilter || !parsedFilter) return pickups;
-    return pickups.filter(
-      (pickup) =>
-        matchTextSearch(pickup.name, parsedFilter) !== searchMatchTier.none ||
-        pickup.featuredServants?.some(
-          (servant) =>
-            matchServantSearch(
-              {
-                ...servant,
-                className: normaliseServantClassName(servant.className),
-              },
-              parsedFilter,
-            ) !== searchMatchTier.none,
-        ),
-    );
-  }, [parsedFilter, pickups, showScheduleFilter]);
+  const { shownPickups, pickupMatchInfo } = useMemo(() => {
+    const matchInfo = new Map<
+      string,
+      {
+        matchedIds: ReadonlySet<number>;
+        targetServantId: number | undefined;
+      }
+    >();
+    const filteredPickups: CampaignPickup[] = [];
+
+    for (const pickup of pickups) {
+      const sortedServants = sortedServantsByPickupId.get(pickup.id) ?? [];
+      if (!showScheduleFilter || !parsedFilter) {
+        matchInfo.set(pickup.id, {
+          matchedIds: new Set<number>(),
+          targetServantId: sortedServants[0]?.id,
+        });
+        filteredPickups.push(pickup);
+        continue;
+      }
+
+      const titleMatches =
+        matchTextSearch(pickup.name, parsedFilter) !== searchMatchTier.none;
+      const matchedIds = new Set<number>();
+      let bestMatchedServantId: number | undefined;
+      let bestMatchedTier: number = searchMatchTier.unranked;
+
+      for (const servant of sortedServants) {
+        const tier = matchServantSearch(
+          {
+            ...servant,
+            className: normaliseServantClassName(servant.className),
+          },
+          parsedFilter,
+        );
+        if (tier !== searchMatchTier.none) {
+          matchedIds.add(servant.id);
+          if (tier < bestMatchedTier) {
+            bestMatchedTier = tier;
+            bestMatchedServantId = servant.id;
+          }
+        }
+      }
+
+      if (titleMatches || matchedIds.size > 0) {
+        matchInfo.set(pickup.id, {
+          matchedIds,
+          targetServantId: bestMatchedServantId ?? sortedServants[0]?.id,
+        });
+        filteredPickups.push(pickup);
+      }
+    }
+
+    return { shownPickups: filteredPickups, pickupMatchInfo: matchInfo };
+  }, [parsedFilter, pickups, showScheduleFilter, sortedServantsByPickupId]);
 
   useEffect(() => {
     const activeKey =
@@ -404,21 +461,53 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         </div>
 
         {showScheduleFilter ? (
-          <label className="timeline-schedule-filter">
-            <span className="sr-only">Filter schedule by servant</span>
-            <input
-              type="search"
-              value={servantFilter}
-              placeholder="Filter schedule by servant…"
-              onChange={(event) => setServantFilter(event.target.value)}
-            />
-          </label>
+          <div className="timeline-schedule-filter">
+            <label className="timeline-schedule-filter-wrap">
+              <span className="sr-only">Filter schedule by servant</span>
+              <input
+                ref={filterInputRef}
+                type="search"
+                value={servantFilter}
+                placeholder="Filter schedule by servant…"
+                maxLength={timelineSearchLimits.maximumQueryCharacters}
+                onChange={(event) => setServantFilter(event.target.value)}
+                onKeyDown={(event) =>
+                  handleSearchInputEscape(event, servantFilter, () =>
+                    setServantFilter(""),
+                  )
+                }
+              />
+              {servantFilter.length > 0 ? (
+                <button
+                  type="button"
+                  className="timeline-schedule-filter-clear"
+                  aria-label="Clear schedule filter"
+                  onClick={() => {
+                    setServantFilter("");
+                    filterInputRef.current?.focus();
+                  }}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </label>
+          </div>
         ) : null}
 
         {shownPickups.length === 0 ? (
-          <p className="timeline-details-message">
-            No pickup rotations match “{servantFilter}”.
-          </p>
+          <div className="timeline-details-message timeline-filter-empty">
+            <p>No pickup rotations match “{servantFilter}”.</p>
+            <button
+              type="button"
+              className="timeline-tonal-button timeline-pickup-action-btn"
+              onClick={() => {
+                setServantFilter("");
+                filterInputRef.current?.focus();
+              }}
+            >
+              Clear filter
+            </button>
+          </div>
         ) : null}
 
         <ul className="timeline-campaign-pickups timeline-schedule-rows">
@@ -426,9 +515,8 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
             const title = pickup.name.startsWith(`${entry.name}: `)
               ? pickup.name.slice(entry.name.length + 2)
               : pickup.name;
-            const sortedServants = pickup.featuredServants?.length
-              ? sortFeaturedServants(pickup.featuredServants)
-              : [];
+            const sortedServants =
+              sortedServantsByPickupId.get(pickup.id) ?? [];
             const repeatsRoster =
               title ===
                 sortedServants.map((servant) => servant.name).join(" / ") ||
@@ -437,7 +525,10 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                   ?.map((servant) => servant.name)
                   .join(" / ");
             const rotationPulls = pullEstimateForPickup?.(pickup);
-            const firstServantId = sortedServants[0]?.id;
+            const matchEntry = pickupMatchInfo.get(pickup.id);
+            const matchedServantIds = matchEntry?.matchedIds;
+            const targetServantId =
+              matchEntry?.targetServantId ?? sortedServants[0]?.id;
             const pickupAvailability =
               pickups.length > 1
                 ? formatScheduleDayAvailability(pickup, today, timeZone)
@@ -528,7 +619,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                       className="timeline-primary-button timeline-pickup-action-btn"
                       data-planned={isPickupPlanned ? "true" : undefined}
                       disabled={opening || !canPlan(pickup)}
-                      onClick={() => void openPlan(pickup, firstServantId)}
+                      onClick={() => void openPlan(pickup, targetServantId)}
                       aria-label={
                         isPickupPlanned
                           ? `Edit summon plan on ${pickup.name}`
@@ -569,7 +660,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                           <ServantThumbnail
                             url={servant.thumbnailUrl}
                             name={displayName}
-                            size={timelineLayout.servantSearchThumbnailSize}
+                            size={servantThumbnailSizes.row}
                           />
                           <span className="timeline-pickup-servant-info">
                             <strong>{displayName}</strong>
@@ -593,6 +684,11 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                         <li
                           key={servant.id}
                           className="timeline-pickup-servant"
+                          data-matched={
+                            matchedServantIds?.has(servant.id)
+                              ? "true"
+                              : undefined
+                          }
                         >
                           {onSearchServant ? (
                             <button

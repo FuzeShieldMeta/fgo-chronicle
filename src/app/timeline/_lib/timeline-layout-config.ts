@@ -64,8 +64,6 @@ export const timelineLayout = {
   servantGridNarrowBorderAllowance: 4,
   servantGridDefaultTitleHeight: 18,
   servantGridViewportMargin: 24,
-  servantDetailsThumbnailSize: 48,
-  servantSearchThumbnailSize: 36,
   servantSearchPreviewCount: 3,
 } as const;
 
