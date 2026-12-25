@@ -28,8 +28,12 @@ import {
 import { servantPath } from "~/shared/servant-slug";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
-  timelineSearchLimits,
+  matchServantSearch,
+  parseSearchQuery,
+  searchMatchTier,
   servantMatchesSearch,
+  timelineSearchLimits,
+  type SearchMatchTier,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
 import { ServantThumbnail } from "./servant-thumbnail";
@@ -360,6 +364,7 @@ function computeRerunLabel(
 
 type MatchedServantSummary = {
   servant: TimelineSearchEntry["servants"][number];
+  matchTier: SearchMatchTier;
   count: number;
   firstIndex: number;
   nextStandardBanner: TimelineSearchEntry | null;
@@ -372,6 +377,8 @@ function collectMatchedServants(
   scheduleStartDay: string,
   timeZone: string,
 ): MatchedServantSummary[] {
+  const parsedQuery = parseSearchQuery(query);
+  if (!parsedQuery) return [];
   const byId = new Map<number, MatchedServantSummary>();
   let order = 0;
 
@@ -388,11 +395,13 @@ function collectMatchedServants(
     );
 
     for (const servant of entry.servants) {
-      if (!servantMatchesSearch(servant, query)) continue;
+      const matchTier = matchServantSearch(servant, parsedQuery);
+      if (matchTier === searchMatchTier.none) continue;
       let existing = byId.get(servant.id);
       if (!existing) {
         existing = {
           servant,
+          matchTier,
           count: 0,
           firstIndex: order++,
           nextStandardBanner: null,
@@ -400,6 +409,9 @@ function collectMatchedServants(
         };
         byId.set(servant.id, existing);
       } else {
+        if (matchTier < existing.matchTier) {
+          existing.matchTier = matchTier;
+        }
         if (existing.servant.rarity == null && servant.rarity != null) {
           existing.servant = { ...existing.servant, rarity: servant.rarity };
         }
@@ -435,6 +447,7 @@ function collectMatchedServants(
   }
 
   return [...byId.values()].sort((a, b) => {
+    if (a.matchTier !== b.matchTier) return a.matchTier - b.matchTier;
     const aTime =
       a.nextStandardBanner?.startsAt.getTime() ?? Number.POSITIVE_INFINITY;
     const bTime =
@@ -892,8 +905,9 @@ export function TimelineSearchResult({
   }, [showCurrencyBreakdown, showMatchingPools]);
 
   const { formatServantName } = useCommunitySpellings();
+  const parsedQuery = useMemo(() => parseSearchQuery(query), [query]);
   const matching = entry.servants.filter((servant) =>
-    servantMatchesSearch(servant, query),
+    servantMatchesSearch(servant, parsedQuery),
   );
   const matchingIds = new Set(matching.map((servant) => servant.id));
   const isPaid = entry.kind === "BANNER" && isPaidBannerFormat(entry.format);
@@ -1578,6 +1592,10 @@ export function TimelineSearchDetails({
       ) < scheduleStartDay,
     );
 
+  const parsedDebounced = useMemo(
+    () => parseSearchQuery(debounced),
+    [debounced],
+  );
   const allBanners = useMemo(
     () =>
       enabled && current && search.data
@@ -1855,10 +1873,10 @@ export function TimelineSearchDetails({
                       (servant) => servant.id === focusedServant.id,
                     ) ??
                     entry.servants.find((servant) =>
-                      servantMatchesSearch(servant, debounced),
+                      servantMatchesSearch(servant, parsedDebounced),
                     ))
                   : entry.servants.find((servant) =>
-                      servantMatchesSearch(servant, debounced),
+                      servantMatchesSearch(servant, parsedDebounced),
                     );
                 const rerunLabel = matchedServant
                   ? computeRerunLabel(
