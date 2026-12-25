@@ -11,6 +11,7 @@ import { unstable_cache } from "next/cache";
 import superjson from "superjson";
 import { db } from "~/server/db";
 import { isPaidBannerFormat } from "~/shared/banner-format";
+import { sortFeaturedServants } from "~/shared/featured-servants";
 import { resolveEffectiveEventWikiUrl } from "~/shared/fandom-wiki.mjs";
 import { isMirroredEventBannerUrl } from "~/shared/servant-assets-config.mjs";
 import { projectedScheduleTitle } from "~/shared/schedule-display-title";
@@ -194,13 +195,13 @@ export async function queryYearlyScheduleEntries(year: number) {
         english.get(identity?.campaignKey ?? ""),
       ),
     );
-    const roster = [
+    const roster = sortFeaturedServants([
       ...new Map(
         group.flatMap((b) =>
           b.featured.map(({ servant }) => [servant.id, servant] as const),
         ),
       ).values(),
-    ].sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0) || a.id - b.id);
+    ]);
     const fiveStarRoster = roster.filter((servant) => servant.rarity === 5);
     const anyTruncated = group.some(
       (b) => (counts.get(b.id) ?? 0) > previewLimit,
@@ -264,7 +265,10 @@ export async function queryYearlyScheduleEntries(year: number) {
         };
       }),
     ...pickups,
-  ].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  ].sort(
+    (a, b) =>
+      a.startsAt.getTime() - b.startsAt.getTime() || a.key.localeCompare(b.key),
+  );
 }
 
 const cachedYearlySchedule = unstable_cache(

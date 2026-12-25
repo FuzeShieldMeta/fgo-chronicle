@@ -49,22 +49,7 @@ function rateLabel(label: string, rate: number) {
   return `${label} · ${percentage}%`;
 }
 
-export function isEffectiveSoloRateUp(
-  item: { soloRateUp: boolean; servant: { rarity: number | null } },
-  featured: readonly {
-    soloRateUp: boolean;
-    servant: { rarity: number | null };
-  }[],
-): boolean {
-  if (item.soloRateUp) return true;
-  if (item.servant.rarity === 5) {
-    const sharedSsrCount = featured.filter(
-      (candidate) => !candidate.soloRateUp && candidate.servant.rarity === 5,
-    ).length;
-    if (sharedSsrCount >= 3) return true;
-  }
-  return false;
-}
+export { isEffectiveSoloRateUp } from "~/shared/featured-servants";
 
 export function resolveAutomaticSummonRate({
   rarity,

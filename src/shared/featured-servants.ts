@@ -134,12 +134,62 @@ export function servantExternalLink(
   };
 }
 
+export const UNKNOWN_RARITY_RANK = -1;
+const SHARED_SSR_SOLO_THRESHOLD = 3;
+
+export function isEffectiveSoloRateUp(
+  item: { soloRateUp: boolean; servant: { rarity: number | null } },
+  featured: readonly {
+    soloRateUp: boolean;
+    servant: { rarity: number | null };
+  }[],
+): boolean {
+  if (item.soloRateUp) return true;
+  if (item.servant.rarity === 5) {
+    const sharedSsrCount = featured.filter(
+      (candidate) => !candidate.soloRateUp && candidate.servant.rarity === 5,
+    ).length;
+    if (sharedSsrCount >= SHARED_SSR_SOLO_THRESHOLD) return true;
+  }
+  return false;
+}
+
+export function compareServantsByDisplayName(
+  a: { id: number; name: string },
+  b: { id: number; name: string },
+  formatName: (name: string) => string = (name) => name,
+): number {
+  return (
+    formatName(a.name).localeCompare(formatName(b.name), "en") || a.id - b.id
+  );
+}
+
 export function sortFeaturedServants<T extends FeaturedServant>(
   servants: readonly T[],
 ): T[] {
   return [...servants].sort(
-    (a, b) => (b.rarity ?? -1) - (a.rarity ?? -1) || a.id - b.id,
+    (a, b) =>
+      (b.rarity ?? UNKNOWN_RARITY_RANK) - (a.rarity ?? UNKNOWN_RARITY_RANK) ||
+      a.id - b.id,
   );
+}
+
+export function sortBannerFeaturedTargets<
+  T extends {
+    soloRateUp: boolean;
+    servant: Pick<FeaturedServant, "id" | "rarity">;
+  },
+>(featured: readonly T[]): T[] {
+  return [...featured].sort((a, b) => {
+    const rarityDiff =
+      (b.servant.rarity ?? UNKNOWN_RARITY_RANK) -
+      (a.servant.rarity ?? UNKNOWN_RARITY_RANK);
+    if (rarityDiff !== 0) return rarityDiff;
+    const aSolo = isEffectiveSoloRateUp(a, featured) ? 1 : 0;
+    const bSolo = isEffectiveSoloRateUp(b, featured) ? 1 : 0;
+    if (aSolo !== bSolo) return bSolo - aSolo;
+    return a.servant.id - b.servant.id;
+  });
 }
 
 export function fitServantThumbnails({

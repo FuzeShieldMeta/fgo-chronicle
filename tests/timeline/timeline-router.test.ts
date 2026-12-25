@@ -70,6 +70,7 @@ describe("timelineRouter.servants", () => {
         atlasNaAvailable: true,
         wikiUrl: true,
       },
+      orderBy: { id: "asc" },
     });
     expect(result[0]).toMatchObject({
       id: 1,

@@ -51,9 +51,9 @@ it("loads capped five-star previews and exact counts without sub-pools or reward
         ],
     ),
   ).toEqual([
-    [9, 9],
     [363, 0],
     [3, 0],
+    [9, 9],
   ]);
   expect(events.mock.calls[0]?.[0]).not.toHaveProperty("select.rewardSources");
   expect(events.mock.calls[0]?.[0]).toMatchObject({

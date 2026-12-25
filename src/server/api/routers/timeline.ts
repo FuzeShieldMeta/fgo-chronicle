@@ -544,6 +544,7 @@ export const timelineRouter = createTRPCRouter({
             : await ctx.db.servant.findMany({
                 where: { id: { in: [...uniqueIds] } },
                 select: publicServantCatalogueSelect,
+                orderBy: { id: "asc" },
               });
         return servants.map(withServantThumbnail);
       } catch {

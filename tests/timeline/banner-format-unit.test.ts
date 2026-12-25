@@ -108,6 +108,36 @@ describe("Lucky Bag pool evaluation and ranking", () => {
     ]);
   });
 
+  it("applies deterministic slotIndex/sortOrder, label, and id tie-breakers when pool scores match", () => {
+    const ranked = rankLuckyBagPools(
+      [
+        {
+          id: "pool-z",
+          label: "Saber B",
+          sortOrder: 2,
+          slotIndex: null,
+          ssrServantIds: [1, 2],
+        },
+        {
+          id: "pool-a",
+          label: "Archer A",
+          sortOrder: 1,
+          slotIndex: null,
+          ssrServantIds: [3, 4],
+        },
+        {
+          id: "pool-b",
+          label: "Saber A",
+          sortOrder: 2,
+          slotIndex: null,
+          ssrServantIds: [5, 6],
+        },
+      ],
+      {},
+    );
+    expect(ranked.map((p) => p.id)).toEqual(["pool-a", "pool-b", "pool-z"]);
+  });
+
   it("cycles GSSR ratings through undefined -> want -> okay -> skip -> undefined", () => {
     expect(nextGssrRating(undefined)).toBe("want");
     expect(nextGssrRating("want")).toBe("okay");

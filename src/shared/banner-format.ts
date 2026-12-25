@@ -132,7 +132,13 @@ export function evaluateLuckyBagPool(
 }
 
 export function rankLuckyBagPools<
-  T extends { id: string; ssrServantIds: readonly number[] },
+  T extends {
+    id: string;
+    ssrServantIds: readonly number[];
+    slotIndex?: number | null;
+    sortOrder?: number;
+    label?: string;
+  },
 >(
   pools: readonly T[],
   ratings: Readonly<Record<number, GssrServantRating>>,
@@ -149,7 +155,15 @@ export function rankLuckyBagPools<
       if (b.evaluation.acceptablePct !== a.evaluation.acceptablePct) {
         return b.evaluation.acceptablePct - a.evaluation.acceptablePct;
       }
-      return a.evaluation.total - b.evaluation.total;
+      if (a.evaluation.total !== b.evaluation.total) {
+        return a.evaluation.total - b.evaluation.total;
+      }
+      const aOrder = a.slotIndex ?? a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = b.slotIndex ?? b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+      if (aOrder !== bOrder) return aOrder - bOrder;
+      const labelDiff = (a.label ?? "").localeCompare(b.label ?? "", "en");
+      if (labelDiff !== 0) return labelDiff;
+      return a.id.localeCompare(b.id);
     });
 }
 
