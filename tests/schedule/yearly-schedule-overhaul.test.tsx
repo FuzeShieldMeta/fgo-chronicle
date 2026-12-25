@@ -180,10 +180,12 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
     // Timezone label appears once, right-aligned on the first section header only
     expect(container.querySelectorAll(".schedule-month-tz")).toHaveLength(1);
 
-    // Intent-driven action labels (Open / View pool / Plan) pointing to /#focus=<key>
+    // Intent-driven action labels (Rewards / View pool / Plan) pointing to /#focus=<key>
     expect(
       screen
-        .getByRole("link", { name: "Open New Year Campaign 2027 in planner" })
+        .getByRole("link", {
+          name: "View New Year Campaign 2027 rewards in planner",
+        })
         .getAttribute("href"),
     ).toBe("/#focus=event%3Any-2027");
     expect(
@@ -273,7 +275,9 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
     ).toBe("paid");
     expect(
       screen
-        .getByRole("link", { name: "Open New Year Campaign 2027 in planner" })
+        .getByRole("link", {
+          name: "View New Year Campaign 2027 rewards in planner",
+        })
         .getAttribute("data-action"),
     ).toBe("event");
 

@@ -11,6 +11,10 @@ import {
   serialiseScheduleTime,
 } from "~/app/timeline/_lib/schedule-date";
 import { getCachedYearlySchedule } from "~/server/services/yearly-schedule";
+import {
+  servantStorageOrigin,
+  servantThumbnailPublicPath,
+} from "~/server/services/servant-storage-config.mjs";
 import { isPaidBannerFormat } from "~/shared/banner-format";
 import {
   ScheduleLedgerClient,
@@ -32,6 +36,7 @@ function parseScheduleYear(raw: string): number | null {
 
 function buildScheduleRows(
   schedule: Awaited<ReturnType<typeof getCachedYearlySchedule>>,
+  artworkBase: string,
 ) {
   const portraits: SchedulePortraits = {};
   const rows: ScheduleRow[] = [];
@@ -64,8 +69,19 @@ function buildScheduleRows(
       status: entry.status,
       ids: inline.map((servant) => servant.id),
     };
-    if (entry.kind === "EVENT" && entry.hasLottery) {
-      row.hasLottery = true;
+    if (entry.kind === "EVENT") {
+      if (entry.hasLottery) {
+        row.hasLottery = true;
+      }
+      if ("artworkUrl" in entry && entry.artworkUrl) {
+        row.artwork =
+          artworkBase && entry.artworkUrl.startsWith(artworkBase)
+            ? entry.artworkUrl.slice(artworkBase.length)
+            : entry.artworkUrl;
+      }
+      if ("wikiUrl" in entry && entry.wikiUrl) {
+        row.wikiUrl = entry.wikiUrl;
+      }
     }
     if (paid || count > inlineFiveStarCount) {
       row.fiveStarCount = count;
@@ -97,7 +113,9 @@ export default async function YearlySchedulePage({
   const year = parseScheduleYear((await params).year);
   if (!year) notFound();
   const schedule = await loadYearlySchedule(year);
-  const { portraits, rows } = buildScheduleRows(schedule);
+  const origin = servantStorageOrigin(process.env.IMAGE_STORAGE_URL);
+  const artworkBase = origin ? origin + servantThumbnailPublicPath : "";
+  const { portraits, rows } = buildScheduleRows(schedule, artworkBase);
   const initialTodayUtc = new Date().toISOString().slice(0, 10);
   return (
     <main className="content-page">
@@ -123,6 +141,7 @@ export default async function YearlySchedulePage({
             year={year}
             portraits={portraits}
             rows={rows}
+            artworkBase={artworkBase}
             years={activeScheduleYears()}
             initialTodayUtc={initialTodayUtc}
           />

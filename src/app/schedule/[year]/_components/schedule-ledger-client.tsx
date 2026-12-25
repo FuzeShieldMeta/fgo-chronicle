@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
@@ -39,6 +40,8 @@ export type ScheduleRow = {
   official: boolean;
   status?: "OFFICIAL" | "CURATED" | "PROJECTED";
   hasLottery?: boolean;
+  artwork?: string;
+  wikiUrl?: string;
   ids: number[];
   fiveStarCount?: number;
 };
@@ -162,7 +165,37 @@ function rowActionCopy(kind: ScheduleRow["kind"], name: string) {
   if (kind === "Banner") {
     return { label: "Plan", ariaLabel: `Plan ${name}` };
   }
-  return { label: "Open", ariaLabel: `Open ${name} in planner` };
+  return { label: "Rewards", ariaLabel: `View ${name} rewards in planner` };
+}
+
+function ScheduleEventBanner({
+  artwork,
+  artworkBase,
+}: {
+  artwork: string;
+  artworkBase: string;
+}) {
+  const src = artwork.startsWith("https://")
+    ? artwork
+    : artworkBase && artwork.startsWith("/")
+      ? `${artworkBase}${artwork}`
+      : "";
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) return null;
+  return (
+    <div className="schedule-event-artwork" aria-hidden="true">
+      <Image
+        className="schedule-event-artwork-img"
+        src={src}
+        alt=""
+        width={456}
+        height={134}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedSrc(src)}
+      />
+    </div>
+  );
 }
 
 function matchesScheduleServant(
@@ -198,12 +231,14 @@ export function ScheduleLedgerClient({
   years,
   rows,
   portraits,
+  artworkBase = "",
   initialTodayUtc,
 }: {
   year: number;
   years: number[];
   rows: ScheduleRow[];
   portraits: SchedulePortraits;
+  artworkBase?: string;
   initialTodayUtc: string;
 }) {
   const [filter, setFilter] = useState<FilterOption>("All");
@@ -1024,18 +1059,38 @@ export function ScheduleLedgerClient({
                                 </div>
                               )}
                             </div>
-                            <Link
-                              prefetch={false}
-                              className="schedule-row-link"
-                              data-action={kind.toLowerCase()}
-                              href={buildFocusHref(row.key)}
-                              aria-label={action.ariaLabel}
-                            >
-                              {action.label}
-                            </Link>
+                            <div className="schedule-row-actions">
+                              {kind === "Event" && row.wikiUrl ? (
+                                <a
+                                  className="schedule-wiki-btn"
+                                  href={row.wikiUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`${name} - FGO Fandom Wiki (opens in a new tab)`}
+                                >
+                                  Fandom Wiki <span aria-hidden="true">↗</span>
+                                </a>
+                              ) : null}
+                              <Link
+                                prefetch={false}
+                                className="schedule-row-link"
+                                data-action={kind.toLowerCase()}
+                                href={buildFocusHref(row.key)}
+                                aria-label={action.ariaLabel}
+                              >
+                                {action.label}
+                              </Link>
+                            </div>
                           </div>
 
                           <p className="schedule-row-submeta">{durationMeta}</p>
+
+                          {kind === "Event" && row.artwork ? (
+                            <ScheduleEventBanner
+                              artwork={row.artwork}
+                              artworkBase={artworkBase}
+                            />
+                          ) : null}
 
                           {visibleIds.length > 0 ? (
                             <div
