@@ -5,6 +5,7 @@ import Image from "next/image";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { EventRewardSummary } from "./event-reward-summary";
+import { ExternalReferenceLinks } from "./external-reference-links";
 import {
   englishRewardLabel,
   hasJapaneseRewardText,
@@ -32,10 +33,7 @@ import {
   SpineStepRow,
   type SpineStep,
 } from "~/app/_components/spine";
-import {
-  timelineLayout,
-  timelineSchedule,
-} from "~/app/timeline/_lib/timeline-layout-config";
+import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
 import { getScheduleBadges } from "~/app/timeline/_lib/schedule-badges";
 import {
   artworkUrlAfterFailure,
@@ -751,6 +749,11 @@ export function TimelineEntryDetails({
     failedArtworkUrl,
   );
   const badges = getScheduleBadges(entry);
+  const resolvedWikiUrl = data?.kind === "EVENT" ? data.wikiUrl : entry.wikiUrl;
+  const resolvedOfficialSourceUrl =
+    data?.kind === "EVENT"
+      ? (data.globalSourceUrl ?? data.sourceUrl)
+      : (entry.globalSourceUrl ?? entry.sourceUrl);
 
   const content = (
     <>
@@ -819,20 +822,25 @@ export function TimelineEntryDetails({
 
       {reviewedArtworkUrl && family ? (
         <figure className="timeline-artwork-card">
-          <div className="timeline-artwork">
-            <Image
-              className="timeline-artwork-image"
-              src={reviewedArtworkUrl}
-              alt={family.artworkAlt ?? `${family.name} event artwork`}
-              fill
-              sizes={timelineLayout.eventDetailsArtworkSizes}
-              loading="lazy"
-              onError={() => setFailedArtworkUrl(reviewedArtworkUrl)}
-            />
-          </div>
-          <figcaption>{family.name}</figcaption>
+          <Image
+            className="timeline-artwork-image"
+            src={reviewedArtworkUrl}
+            alt={family.artworkAlt ?? `${family.name} event artwork`}
+            width={456}
+            height={134}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailedArtworkUrl(reviewedArtworkUrl)}
+          />
         </figure>
       ) : null}
+
+      <ExternalReferenceLinks
+        name={entry.name}
+        status={entry.status}
+        wikiUrl={resolvedWikiUrl}
+        officialSourceUrl={resolvedOfficialSourceUrl}
+      />
 
       {waitingForDetails ? (
         <p className="timeline-details-note" data-state="loading" role="status">
@@ -1087,7 +1095,7 @@ export function TimelineEntryDetails({
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
-          {data?.sourceUrl ? (
+          {data?.sourceUrl && data.sourceUrl !== resolvedWikiUrl ? (
             <a
               className="timeline-source-link"
               href={data.sourceUrl}

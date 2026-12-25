@@ -19,14 +19,15 @@ import {
   isPaidBannerFormat,
 } from "~/shared/banner-format";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import {
+  formatDisambiguatedServantLabel,
   normaliseServantClassName,
-  servantAtlasUrl,
+  servantExternalLink,
 } from "~/shared/featured-servants";
 import { servantPath } from "~/shared/servant-slug";
 import { hasJapaneseScheduleTitle } from "~/shared/schedule-display-title";
 import {
-  normaliseSearchText,
   timelineSearchLimits,
   servantMatchesSearch,
   type TimelineSearchEntry,
@@ -251,20 +252,6 @@ function formatServantPaidPoolNote(
   return `${matchedPool.label} (1 in ${n} · ${formatPoolOddsPercent(n)})`;
 }
 
-function formatDisambiguatedServantName(servant: {
-  name: string;
-  className?: string | null;
-}): string {
-  const classLabel = normaliseServantClassName(servant.className);
-  if (!classLabel) return servant.name;
-  if (
-    normaliseSearchText(servant.name).includes(normaliseSearchText(classLabel))
-  ) {
-    return servant.name;
-  }
-  return `${servant.name} (${classLabel})`;
-}
-
 function SearchServants({
   servants,
   entryName,
@@ -474,6 +461,7 @@ function MatchedServantSummaryBox({
   onToggleFocusServant: (servantId: number) => void;
 }) {
   const { formatServantName } = useCommunitySpellings();
+  const { preference: servantLinkPreference } = useServantLinkPreference();
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? servants : servants.slice(0, MATCHED_SERVANTS_CAP);
   const hasOverflow = servants.length > MATCHED_SERVANTS_CAP;
@@ -492,14 +480,15 @@ function MatchedServantSummaryBox({
       <div className="timeline-matched-servants-box">
         {visible.map(({ servant, nextStandardBanner, nextPaidBanner }) => {
           const classLabel = normaliseServantClassName(servant.className);
-          const disambiguatedName = formatDisambiguatedServantName({
-            name: formatServantName(servant.name),
-            className: servant.className,
-          });
-          const atlasUrl = servantAtlasUrl({
-            id: servant.id,
-            atlasNaAvailable: servant.atlasNaAvailable,
-          });
+          const disambiguatedName = formatDisambiguatedServantLabel(
+            formatServantName(servant.name),
+            servant.className,
+          );
+          const externalLink = servantExternalLink(
+            servant,
+            formatServantName(servant.name),
+            servantLinkPreference,
+          );
           const nowMs = now.getTime();
           const todayKey = calendarDayKey(now, "EXACT", timeZone);
           const nextStandardDate = nextStandardBanner
@@ -627,7 +616,7 @@ function MatchedServantSummaryBox({
                     rel="noopener noreferrer"
                     aria-label={`${disambiguatedName} profile (opens in a new tab)`}
                   >
-                    Profile <span aria-hidden="true">↗</span>
+                    Profile
                   </Link>
                   <ServantShareButton
                     servantId={servant.id}
@@ -639,12 +628,12 @@ function MatchedServantSummaryBox({
                   />
                   <a
                     className="timeline-matched-servant-btn"
-                    href={atlasUrl}
+                    href={externalLink.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${disambiguatedName} - Atlas Academy Servant Page (opens in a new tab)`}
+                    aria-label={externalLink.ariaLabel}
                   >
-                    Atlas <span aria-hidden="true">↗</span>
+                    {externalLink.label} <span aria-hidden="true">↗</span>
                   </a>
                 </div>
               </div>
@@ -1613,7 +1602,10 @@ export function TimelineSearchDetails({
     [focusedServantId, matchedServants],
   );
   const focusedServantLabel = focusedServant
-    ? formatDisambiguatedServantName(focusedServant)
+    ? formatDisambiguatedServantLabel(
+        focusedServant.name,
+        focusedServant.className,
+      )
     : null;
 
   const visibleBanners = useMemo(

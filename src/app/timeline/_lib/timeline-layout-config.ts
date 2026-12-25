@@ -34,7 +34,6 @@ export const timelineLayout = {
   eventBannerIntrinsicWidth: 456,
   eventBannerIntrinsicHeight: 134,
   eventRailArtworkSizes: "(max-width: 768px) 160px, 280px",
-  eventDetailsArtworkSizes: "(max-width: 768px) 100vw, 520px",
   stickyLabelInset: 4,
   tooltipMaxWidth: 280,
   tooltipViewportGutter: 12,

@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { ResourceIcon, ResourceLabel } from "./resource-label";
@@ -45,8 +46,9 @@ import {
 import type { RewardChoiceDetails } from "./use-reward-choice-details";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import {
+  formatDisambiguatedServantLabel,
   normaliseServantClassName,
-  servantAtlasUrl,
+  servantExternalLink,
   type FeaturedServant,
 } from "~/shared/featured-servants";
 import {
@@ -291,14 +293,6 @@ function formatShortfallSummary(after: {
   return parts.length > 0 ? `Shortfall (${parts.join(", ")})` : "Shortfall";
 }
 
-function formatDisambiguatedShareName(
-  name: string,
-  className?: string | null,
-): string {
-  const normalised = normaliseServantClassName(className);
-  return normalised ? `${name} (${normalised})` : name;
-}
-
 function SummonPlanRow({
   model,
   gap,
@@ -369,7 +363,15 @@ function SummonPlanRow({
   const pityCount = Math.floor(
     (cost.totalResults + session.startingGuaranteedCount) / summonPityThreshold,
   );
-  const servantUrl = servant ? servantAtlasUrl(servant) : null;
+  const { formatServantName } = useCommunitySpellings();
+  const { preference: servantLinkPreference } = useServantLinkPreference();
+  const externalLink = servant
+    ? servantExternalLink(
+        servant,
+        formatServantName(servant.name),
+        servantLinkPreference,
+      )
+    : null;
   const displayClassName = normaliseServantClassName(servant?.className);
   const rarity = servant?.rarity ?? null;
 
@@ -580,29 +582,30 @@ function SummonPlanRow({
                 </div>
               )}
 
-              {(session.target.servantId !== null && servant) || servantUrl ? (
+              {(session.target.servantId !== null && servant) ||
+              externalLink ? (
                 <div className="timeline-plans-servant-utils">
                   {session.target.servantId !== null && servant ? (
                     <ServantShareButton
                       servantId={servant.id}
                       servantName={servant.name}
-                      displayName={formatDisambiguatedShareName(
-                        servant.name,
+                      displayName={formatDisambiguatedServantLabel(
+                        formatServantName(servant.name),
                         servant.className,
                       )}
                       variant="pill"
                       className="timeline-plans-util-btn"
                     />
                   ) : null}
-                  {servantUrl ? (
+                  {externalLink ? (
                     <a
                       className="timeline-plans-util-btn"
-                      href={servantUrl}
+                      href={externalLink.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`${session.target.name} - Atlas Academy Servant Page (opens in a new tab)`}
+                      aria-label={externalLink.ariaLabel}
                     >
-                      Atlas <span aria-hidden="true">↗</span>
+                      {externalLink.label} <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
                 </div>

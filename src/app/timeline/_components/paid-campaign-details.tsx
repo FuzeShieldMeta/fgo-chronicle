@@ -13,6 +13,7 @@ import {
   type BannerFormat,
   type GssrServantRating,
 } from "~/shared/banner-format";
+import { normaliseFandomWikiUrl } from "~/shared/fandom-wiki.mjs";
 import {
   normaliseServantClassName,
   sortFeaturedServants,
@@ -44,6 +45,7 @@ import {
 } from "../_lib/destiny-order-export";
 import type { WishlistTier } from "../_lib/wishlist";
 import { ServantThumbnail } from "./servant-thumbnail";
+import { ExternalReferenceLinks } from "./external-reference-links";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { TimelineTabs } from "./timeline-tabs";
@@ -88,6 +90,8 @@ export interface PaidCampaignEntry {
   paidMaxSummons?: number | null;
   siblingGroupKey?: string | null;
   sourceUrl?: string | null;
+  globalSourceUrl?: string | null;
+  wikiUrl?: string | null;
   paidPools?: readonly PaidBannerPool[];
 }
 
@@ -657,6 +661,13 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </span>
       </p>
 
+      <ExternalReferenceLinks
+        name={entry.name}
+        status={entry.status}
+        wikiUrl={entry.wikiUrl}
+        officialSourceUrl={entry.globalSourceUrl ?? entry.sourceUrl}
+      />
+
       {siblingCampaign && onSelectSibling ? (
         <button
           type="button"
@@ -1225,7 +1236,8 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         </section>
       )}
 
-      {entry.sourceUrl ? (
+      {entry.sourceUrl &&
+      entry.sourceUrl !== normaliseFandomWikiUrl(entry.wikiUrl) ? (
         <section className="timeline-detail-section">
           <h3>Source</h3>
           <ul className="timeline-source-links">

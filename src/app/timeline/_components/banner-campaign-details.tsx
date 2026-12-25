@@ -3,10 +3,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import {
-  servantAtlasUrl,
+  servantExternalLink,
   sortFeaturedServants,
 } from "~/shared/featured-servants";
+import { officialNaNoticeUrl } from "~/shared/fandom-wiki.mjs";
 import { servantPath } from "~/shared/servant-slug";
 import {
   servantMatchesSearch,
@@ -27,6 +29,7 @@ import {
 import { pickupPlanningDay } from "../_lib/banner-campaign";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { ServantShareButton } from "./servant-share-button";
+import { ExternalReferenceLinks } from "./external-reference-links";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { PullEstimateFormatted } from "./timeline-pull-forecast";
@@ -108,6 +111,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
   plannedBannerKeys?: ReadonlySet<string>;
 }) {
   const { formatServantName } = useCommunitySpellings();
+  const { preference: servantLinkPreference } = useServantLinkPreference();
   const [servantFilter, setServantFilter] = useState(searchQuery?.trim() ?? "");
   const selectedPickupRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -239,11 +243,35 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
     }
   }, [clearPreview, shownPickups]);
 
+  const resolvedWikiUrl = entry.wikiUrl;
+  const resolvedOfficialSourceUrl = useMemo(() => {
+    const candidateFor = (item: {
+      sourceUrl?: string | null;
+      globalSourceUrl?: unknown;
+    }) =>
+      (typeof item.globalSourceUrl === "string"
+        ? item.globalSourceUrl
+        : null) ?? item.sourceUrl;
+
+    const entryCandidate = candidateFor(entry);
+    if (officialNaNoticeUrl(entryCandidate)) return entryCandidate;
+    for (const pickup of pickups) {
+      const candidate = candidateFor(pickup);
+      if (officialNaNoticeUrl(candidate)) return candidate;
+    }
+    return null;
+  }, [entry, pickups]);
+
   const uniqueSources = useMemo(() => {
     const seen = new Set<string>();
     const links: { url: string; label: string }[] = [];
     for (const pickup of pickups) {
-      if (!pickup.sourceUrl || seen.has(pickup.sourceUrl)) continue;
+      if (
+        !pickup.sourceUrl ||
+        seen.has(pickup.sourceUrl) ||
+        pickup.sourceUrl === resolvedWikiUrl
+      )
+        continue;
       seen.add(pickup.sourceUrl);
       links.push({
         url: pickup.sourceUrl,
@@ -256,7 +284,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
       });
     }
     return links;
-  }, [entry.name, pickups]);
+  }, [entry.name, pickups, resolvedWikiUrl]);
 
   return (
     <TimelinePanel
@@ -341,6 +369,12 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
           <PullEstimateFormatted text={pullEstimate} />
         </p>
       ) : null}
+      <ExternalReferenceLinks
+        name={entry.name}
+        status={entry.status}
+        wikiUrl={resolvedWikiUrl}
+        officialSourceUrl={resolvedOfficialSourceUrl}
+      />
       {opening ? <p role="status">Opening plan…</p> : null}
       {planError ? (
         <p role="alert">Could not open the summon planner. Try again.</p>
@@ -498,11 +532,22 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                   <h4 className="timeline-pickup-row-title">{title}</h4>
                 ) : null}
 
+                {pickup.wikiUrl && pickup.wikiUrl !== resolvedWikiUrl ? (
+                  <ExternalReferenceLinks
+                    name={pickup.name}
+                    status={pickup.status}
+                    wikiUrl={pickup.wikiUrl}
+                  />
+                ) : null}
                 {sortedServants.length > 0 ? (
                   <ul className="timeline-pickup-servants">
                     {sortedServants.map((servant) => {
                       const displayName = formatServantName(servant.name);
-                      const atlasUrl = servantAtlasUrl(servant);
+                      const externalLink = servantExternalLink(
+                        servant,
+                        displayName,
+                        servantLinkPreference,
+                      );
                       const bannerPageHref = servantPath(
                         servant.id,
                         servant.name,
@@ -564,17 +609,16 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                               displayName={displayName}
                               variant="pill"
                             />
-                            {atlasUrl ? (
-                              <a
-                                className="timeline-pickup-atlas-link"
-                                href={atlasUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`${displayName} - Atlas Academy Servant Page (opens in a new tab)`}
-                              >
-                                Atlas <span aria-hidden="true">↗</span>
-                              </a>
-                            ) : null}
+                            <a
+                              className="timeline-pickup-atlas-link"
+                              href={externalLink.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={externalLink.ariaLabel}
+                            >
+                              {externalLink.label}{" "}
+                              <span aria-hidden="true">↗</span>
+                            </a>
                           </div>
                         </li>
                       );

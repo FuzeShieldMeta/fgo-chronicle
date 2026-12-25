@@ -453,7 +453,7 @@ it("shows each pickup roster with Atlas links while retaining distinct pickup st
   ).toBeTruthy();
   expect(
     within(first).getByRole("link", {
-      name: "Servant 1 - Atlas Academy Servant Page (opens in a new tab)",
+      name: "Servant 1 (Saber) - Atlas Academy (opens in a new tab)",
     }),
   ).toBeTruthy();
   expect(
@@ -700,4 +700,25 @@ it("uses the app’s servant aliases in campaign filtering and supports unknown 
       )
       .map((s) => s.id),
   ).toEqual([999999]);
+});
+
+it("keeps the campaign reference separate from each pickup's wiki page", () => {
+  const campaignWikiUrl =
+    "https://fategrandorder.fandom.com/wiki/Wings_of_Lacrimation";
+  const a = {
+    ...pickup("first", "2026-11-07T12:00Z"),
+    campaignWikiUrl,
+    wikiUrl: campaignWikiUrl + "_Summoning_Campaign",
+  };
+  const b = {
+    ...pickup("second", "2026-11-25T04:00Z"),
+    campaignWikiUrl,
+    wikiUrl: campaignWikiUrl + "_Summoning_Campaign_2",
+  };
+  view([a, b]);
+  expect(
+    screen
+      .getAllByRole("link", { name: /FGO Fandom Wiki/ })
+      .map((link) => link.getAttribute("href")),
+  ).toEqual([campaignWikiUrl, a.wikiUrl, b.wikiUrl]);
 });

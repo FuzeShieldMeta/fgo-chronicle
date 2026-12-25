@@ -3381,25 +3381,16 @@ button[aria-busy="true"],
   margin: 0 0 20px;
   overflow: hidden;
   border: 1px solid var(--md-outline-variant);
-  border-radius: 4px;
-  background: var(--md-surface-low);
-}
-
-.timeline-artwork {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 7;
-  background-color: var(--md-surface-high);
+  border-radius: var(--md-control-radius);
+  background: transparent;
 }
 
 .timeline-artwork-image {
-  object-fit: cover;
-}
-
-.timeline-artwork-card figcaption {
-  padding: 10px 12px;
-  color: var(--md-on-surface-variant);
-  font-size: var(--timeline-type-label);
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 456 / 134;
+  object-fit: contain;
 }
 
 .timeline-detail-facts {
@@ -3477,6 +3468,48 @@ button[aria-busy="true"],
 
 .timeline-entry-facts + .timeline-artwork-card {
   margin-block: 20px 0;
+}
+
+.timeline-external-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.timeline-external-ref-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--md-on-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.timeline-external-ref-link:hover {
+  border-color: var(--md-primary);
+  background: var(--btn-secondary-hover-bg);
+  text-decoration: none;
+}
+
+.timeline-external-ref-link:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 2px;
 }
 
 .timeline-status-chip {
@@ -13171,6 +13204,7 @@ div.timeline-plans-servant-trigger .timeline-plans-servant-name {
 
 .timeline-plans-servant-utils {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
@@ -13675,7 +13709,9 @@ div.timeline-plans-servant-trigger .timeline-plans-servant-name {
 }
 
 @media (pointer: coarse) {
-  .timeline-plans-filter-bar .timeline-plans-chip {
+  .timeline-plans-filter-bar .timeline-plans-chip,
+  .timeline-plans-util-btn,
+  .timeline-plans-servant-utils .servant-share-button.timeline-plans-util-btn {
     min-height: 44px;
   }
 }
@@ -14426,6 +14462,73 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+}
+
+.schedule-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.schedule-wiki-btn {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--md-on-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.schedule-wiki-btn:hover {
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--md-primary);
+  text-decoration: none;
+}
+
+.schedule-wiki-btn:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 2px;
+}
+
+.schedule-event-artwork {
+  margin-top: 8px;
+  width: 100%;
+  max-width: min(272px, 100%);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  overflow: hidden;
+  background: transparent;
+}
+
+.schedule-event-artwork-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 456 / 134;
+  object-fit: contain;
+}
+
+.schedule-spine-row[data-ended="true"] .schedule-event-artwork-img {
+  opacity: 0.6;
+  filter: saturate(0.65);
 }
 
 .schedule-row-badges {
@@ -15496,7 +15599,9 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   .schedule-rarity-btn,
   .schedule-year-tab,
   .schedule-key-date-link,
+  .schedule-wiki-btn,
   .schedule-row-link,
+  .timeline-external-ref-link,
   .schedule-row-title,
   .schedule-spine-row,
   .schedule-spine-dot,

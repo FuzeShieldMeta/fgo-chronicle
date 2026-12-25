@@ -255,8 +255,9 @@ describe("search servant previews", () => {
     expect(html).toContain('class="timeline-rarity-tag" data-rarity="5">★5');
     expect(html).toContain("<span>Saber</span>");
     expect(html).toContain("Next pickup:");
-    expect(html).toContain('Profile <span aria-hidden="true">↗</span>');
+    expect(html).toContain(">Profile</a>");
     expect(html).not.toContain("Profile →");
+    expect(html).not.toContain('Profile <span aria-hidden="true">↗</span>');
     expect(html).toContain('Atlas <span aria-hidden="true">↗</span>');
     expect(html).toContain("Back");
     expect(html).not.toContain("Free SQ");
@@ -761,7 +762,7 @@ describe("search servant previews", () => {
       'aria-label="Copy link to Altria Pendragon (Saber) upcoming banners"',
     );
     expect(html).toContain(
-      'aria-label="Altria Pendragon (Saber) - Atlas Academy Servant Page (opens in a new tab)"',
+      'aria-label="Altria Pendragon (Saber) - Atlas Academy (opens in a new tab)"',
     );
     expect(html).not.toContain("(Archer) (Archer)");
     expect(html).toContain(">Clear<");

@@ -10,6 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import { CommunitySpellingsCheckbox } from "~/app/_components/community-spellings-provider";
+import { ServantLinkPreferenceCheckbox } from "~/app/_components/servant-link-preference-provider";
 import type { FeaturedServant } from "~/shared/featured-servants";
 import type { TimelineSearchEntry } from "~/shared/timeline-search";
 import type { TimelineEntry } from "../_lib/timeline-types";
@@ -466,6 +467,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                 <h4>Display options</h4>
                 <div className="timeline-settings-checkbox-list">
                   <CommunitySpellingsCheckbox />
+                  <ServantLinkPreferenceCheckbox />
                   <label className="summon-checkbox-field">
                     <input
                       type="checkbox"
