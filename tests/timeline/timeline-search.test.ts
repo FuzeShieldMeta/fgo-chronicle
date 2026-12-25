@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   getServantDisplayAliases,
+  matchServantSearch,
+  matchTextSearch,
   normaliseSearchText,
+  parseSearchQuery,
+  searchMatchTier,
   searchTimelineEntries,
   servantMatchesSearch,
   servantSearchQuery,
+  timelineSearchLimits,
   type TimelineSearchEntry,
 } from "~/shared/timeline-search";
 import { communityServantSpellings } from "~/shared/community-spellings";
@@ -716,5 +721,196 @@ describe("timeline-search edge cases", () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("collapses dotted acronyms, intra-word apostrophes, and hyphenated compounds without false positives", () => {
+    expect(normaliseSearchText("Mysterious Executor C.I.E.L")).toBe(
+      "mysterious executor ciel",
+    );
+    expect(normaliseSearchText("c.i.e.l")).toBe("ciel");
+    expect(normaliseSearchText("c.i.e")).toBe("cie");
+    expect(normaliseSearchText("B.B.")).toBe("bb");
+    expect(normaliseSearchText("M.H.X.A")).toBe("mhxa");
+    expect(normaliseSearchText("Dr. Jekyll")).toBe("dr jekyll");
+    expect(normaliseSearchText("Lostbelt No.7")).toBe("lostbelt no 7");
+    expect(normaliseSearchText("Chevalier d'Eon")).toBe("chevalier deon");
+    expect(normaliseSearchText("Jeanne d'Arc")).toBe("jeanne darc");
+    expect(normaliseSearchText("Sodom's Beast/Draco")).toBe(
+      "sodoms beast draco",
+    );
+
+    const ciel = {
+      id: 416,
+      name: "Mysterious Executor C.I.E.L",
+      className: "Moon Cancer",
+      rarity: 5,
+    };
+    const deon = {
+      id: 10,
+      name: "Chevalier d'Eon",
+      className: "Saber",
+      rarity: 4,
+    };
+    const donQuixote = {
+      id: 345,
+      name: "Don Quixote",
+      className: "Lancer",
+      rarity: 4,
+    };
+    const nero = {
+      id: 5,
+      name: "Nero Claudius",
+      className: "Saber",
+      rarity: 4,
+    };
+    const bb = { id: 166, name: "BB", className: "Moon Cancer", rarity: 4 };
+    const bbSummer = {
+      id: 220,
+      name: "BB (Summer)",
+      className: "Moon Cancer",
+      rarity: 5,
+    };
+    const bbDubai = {
+      id: 417,
+      name: "BB Dubai",
+      className: "Moon Cancer",
+      rarity: 5,
+    };
+    const babbage = {
+      id: 80,
+      name: "Charles Babbage",
+      className: "Caster",
+      rarity: 3,
+    };
+    const abigail = {
+      id: 195,
+      name: "Abigail Williams",
+      className: "Foreigner",
+      rarity: 5,
+    };
+    const jeanne = {
+      id: 59,
+      name: "Jeanne d'Arc",
+      className: "Ruler",
+      rarity: 5,
+    };
+    const archetype = {
+      id: 351,
+      name: "Archetype: Earth",
+      className: "Moon Cancer",
+      rarity: 5,
+    };
+    const uOlga = {
+      id: 444,
+      name: "U-Olga Marie",
+      className: "UnBeast",
+      rarity: 5,
+    };
+    const mhx = {
+      id: 86,
+      name: "Mysterious Heroine X",
+      className: "Assassin",
+      rarity: 5,
+    };
+    const mhxx = {
+      id: 224,
+      name: "Mysterious Heroine XX",
+      className: "Foreigner",
+      rarity: 4,
+    };
+    const alexander = {
+      id: 26,
+      name: "Alexander",
+      className: "Rider",
+      rarity: 3,
+    };
+    const altriaCaster = {
+      id: 284,
+      name: "Altria Caster",
+      className: "Caster",
+      rarity: 5,
+    };
+    const altriaLancer = {
+      id: 119,
+      name: "Altria Pendragon (Lancer)",
+      className: "Lancer",
+      rarity: 5,
+    };
+
+    // Dotted acronyms: c.i.e.l / c.i.e / ciel
+    expect(matchServantSearch(ciel, "c.i.e.l")).toBe(searchMatchTier.exact);
+    expect(matchServantSearch(ciel, "ciel")).toBe(searchMatchTier.exact);
+    expect(matchServantSearch(ciel, "c.i.e")).toBe(searchMatchTier.prefix);
+    expect(servantMatchesSearch(deon, "c.i.e.l")).toBe(false);
+    expect(servantMatchesSearch(donQuixote, "c.i.e.l")).toBe(false);
+    expect(servantMatchesSearch(nero, "c.i.e.l")).toBe(false);
+
+    // Dotted 2-char acronym: b.b. / bb
+    expect(matchServantSearch(bb, "b.b.")).toBe(searchMatchTier.exact);
+    expect(matchServantSearch(bbSummer, "b.b.")).toBe(
+      searchMatchTier.wholeWord,
+    );
+    expect(matchServantSearch(bbDubai, "bb")).toBe(searchMatchTier.wholeWord);
+    expect(servantMatchesSearch(babbage, "b.b.")).toBe(false);
+    expect(servantMatchesSearch(babbage, "bb")).toBe(false);
+    expect(servantMatchesSearch(abigail, "b.b.")).toBe(false);
+
+    // Intra-word apostrophes
+    expect(servantMatchesSearch(deon, "d'eon")).toBe(true);
+    expect(servantMatchesSearch(deon, "deon")).toBe(true);
+    expect(servantMatchesSearch(jeanne, "d'arc")).toBe(true);
+    expect(servantMatchesSearch(jeanne, "darc")).toBe(true);
+    expect(servantMatchesSearch(archetype, "d'arc")).toBe(false);
+
+    // Hyphenated compounds
+    expect(servantMatchesSearch(uOlga, "u-olga")).toBe(true);
+    expect(servantMatchesSearch(uOlga, "u olga")).toBe(true);
+    expect(servantMatchesSearch(uOlga, "uolga")).toBe(true);
+
+    // Length-aware 1-char trailing vs non-final tokens
+    expect(servantMatchesSearch(mhx, "heroine x")).toBe(true);
+    expect(servantMatchesSearch(mhxx, "heroine x")).toBe(true);
+    expect(servantMatchesSearch(alexander, "heroine x")).toBe(false);
+    expect(servantMatchesSearch(donQuixote, "heroine x")).toBe(false);
+    expect(servantMatchesSearch(ciel, "heroine x")).toBe(false);
+
+    expect(servantMatchesSearch(altriaCaster, "artoria c")).toBe(true);
+    expect(servantMatchesSearch(altriaLancer, "artoria c")).toBe(false);
+
+    // Non-final 1-char token exact whole-word match & out-of-order titles
+    expect(
+      matchTextSearch(
+        "Ordeal Call I Clear Support Campaign",
+        "ordeal call i clear",
+      ),
+    ).toBe(searchMatchTier.wholeWord);
+    expect(
+      matchTextSearch(
+        "Ordeal Call II Clear Support Campaign",
+        "ordeal call i clear",
+      ),
+    ).toBe(searchMatchTier.none);
+    expect(
+      matchTextSearch(
+        "Ordeal Call IV Clear Support Campaign",
+        "ordeal call i clear",
+      ),
+    ).toBe(searchMatchTier.none);
+    expect(matchTextSearch("New Year Campaign 2027", "2027 new year")).toBe(
+      searchMatchTier.wholeWord,
+    );
+
+    // Relevance tier ordering: Ordeal Call I ranks ahead of Ordeal Call II
+    expect(matchTextSearch("Ordeal Call I", "ordeal call i")).toBeLessThan(
+      matchTextSearch("Ordeal Call II", "ordeal call i"),
+    );
+
+    // Explicit inPageMinimumQueryCharacters support for in-page filters
+    expect(
+      parseSearchQuery("b", {
+        minLength: timelineSearchLimits.inPageMinimumQueryCharacters,
+      })?.tokens,
+    ).toEqual(["b"]);
+    expect(parseSearchQuery("b")).toBeNull();
   });
 });
