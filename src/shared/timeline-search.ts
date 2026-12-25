@@ -144,11 +144,21 @@ function appendIndexedForms(
   }
 }
 
+const TEXT_INDEX_CACHE_LIMIT = 4000;
+const textIndexCache = new Map<string, IndexedText>();
+
 export function indexSearchText(value: string): IndexedText {
+  const cached = textIndexCache.get(value);
+  if (cached) return cached;
   const forms: IndexedTextForm[] = [];
   const seen = new Set<string>();
   appendIndexedForms(forms, seen, value);
-  return { forms };
+  const indexed: IndexedText = { forms };
+  if (textIndexCache.size >= TEXT_INDEX_CACHE_LIMIT) {
+    textIndexCache.clear();
+  }
+  textIndexCache.set(value, indexed);
+  return indexed;
 }
 
 function matchTokenAgainstForm(
@@ -348,7 +358,10 @@ const servantIndexCache = new Map<string, IndexedServant>();
 
 function getIndexedServant(servant: SearchServant): IndexedServant {
   const rawClassName = servant.className?.trim() ?? "";
-  const cacheKey = `${servant.id}|${servant.name}|${rawClassName}|${servant.rarity ?? ""}`;
+  const normalisedClassLabel = rawClassName
+    ? servantClassLabel(rawClassName)
+    : "";
+  const cacheKey = `${servant.id}|${servant.name}|${normalisedClassLabel}|${servant.rarity ?? ""}`;
   const cached = servantIndexCache.get(cacheKey);
   if (cached) return cached;
 
@@ -357,8 +370,8 @@ function getIndexedServant(servant: SearchServant): IndexedServant {
   appendIndexedForms(nameForms, seen, servant.name);
 
   const name = nameForms[0]?.text ?? "";
-  const className = rawClassName
-    ? normaliseSearchText(servantClassLabel(rawClassName))
+  const className = normalisedClassLabel
+    ? normaliseSearchText(normalisedClassLabel)
     : "";
 
   // Padding enforces whole name-phrase boundaries without dynamic regexes.
