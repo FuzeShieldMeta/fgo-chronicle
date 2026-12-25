@@ -101,12 +101,6 @@ function parseWholeNumber(raw: string): number | null {
   return parsed;
 }
 
-function formatRatePercent(rate: number): string {
-  const pct = rate * 100;
-  if (Number.isInteger(pct)) return `${pct}%`;
-  return `${Number(pct.toFixed(2))}%`;
-}
-
 function SpendStepper({
   id,
   label,
@@ -464,7 +458,6 @@ export function SummonPlanPanel({
   );
 
   const activeRate = target?.rate ?? standardSoloSsrRate;
-  const isNonStandardRate = Math.abs(activeRate - standardSoloSsrRate) > 1e-6;
   const guaranteedEligible = target?.guaranteedEligible ?? true;
   const remainingPityPulls = Math.max(
     0,
@@ -876,11 +869,6 @@ export function SummonPlanPanel({
       >
         <div className="summon-odds-presets-header">
           <h4 id="summon-odds-presets-heading">Target odds</h4>
-          {isNonStandardRate ? (
-            <span className="summon-readonly-tag">
-              {formatRatePercent(activeRate)}
-            </span>
-          ) : null}
         </div>
         <div className="summon-preset-actions">
           {oddsPresets.map(({ label, targetPulls }) => {

@@ -78,7 +78,8 @@ it("preselects the requested servant and their active lineup rather than the fir
   expect(html).toContain("Target Servant");
   expect(html).toContain("Oct 17, 2026");
   expect(html).toContain("Pickup");
-  expect(html).toContain('<option value="lineup:1" selected="">Target Servant');
+  expect(html).toContain('aria-haspopup="listbox"');
+  expect(html).toContain('data-value="lineup:1"');
   expect(html).not.toContain("· solo");
   expect(html).not.toContain("Session status");
   expect(html).not.toContain("Save spent session");

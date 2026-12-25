@@ -206,7 +206,7 @@ describe("SummonPlanPanel Swiss steppers & rate-aware presets", () => {
         .querySelector(".summon-plan-summary")
         ?.getAttribute("aria-live"),
     ).toBeNull();
-    expect(screen.getByText("2.1%")).toBeTruthy();
+    expect(screen.queryByText("2.1%")).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: "Increase fragments" }),

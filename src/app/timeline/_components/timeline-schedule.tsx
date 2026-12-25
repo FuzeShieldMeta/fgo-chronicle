@@ -3,6 +3,7 @@ import {
   isPaidBannerFormat,
   isStandardPlannableBanner,
 } from "~/shared/banner-format";
+import { sortFeaturedServants } from "~/shared/featured-servants";
 import {
   getScheduleBadges,
   isPaidScheduleTitle,
@@ -2475,6 +2476,11 @@ function TimelineScheduleContent({
                     name: entry.name,
                     familyId: entry.family?.id ?? null,
                     campaignKey: entry.campaignKey ?? null,
+                    campaignGroupLabel:
+                      entry.campaignName ?? entry.family?.name ?? null,
+                    featuredServants: entry.featuredServants?.length
+                      ? sortFeaturedServants(entry.featuredServants)
+                      : undefined,
                     startDay: start,
                     endDay: end,
                   },

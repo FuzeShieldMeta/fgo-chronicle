@@ -1,12 +1,32 @@
 "use client";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import {
+  normaliseServantClassName,
+  sortBannerFeaturedTargets,
+  type FeaturedServant,
+} from "~/shared/featured-servants";
 import { DecimalRangeInput } from "./decimal-range-input";
+import {
+  CAMPAIGN_THUMBNAIL_STACK_MAX,
+  formatServantRosterLabel,
+  groupCampaignBanners,
+  INLINE_TARGET_RADIO_MAX,
+  MAX_CAMPAIGN_ROSTER_LABEL_SERVANTS,
+  PlanCampaignListbox,
+  PlanTargetListbox,
+  PlanTargetRadioGroup,
+  stripTrailingRosterSuffix,
+  type PlanCampaignOption,
+  type PlanTargetOption,
+} from "./plan-selector";
+import { normaliseSearchText } from "~/shared/timeline-search";
 import { ServantThumbnail } from "./servant-thumbnail";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import {
   formatCalendarDay,
   formatPlannerDayCountdown,
+  formatScheduleDayRange,
   formatSignedDelta,
 } from "../_lib/schedule-date";
 
@@ -46,7 +66,10 @@ import {
 } from "~/app/timeline/_lib/summon-cost";
 import type { SummonSession } from "~/app/timeline/_lib/summon-session";
 import { pickupIncludesDay } from "../_lib/banner-campaign";
-import { timelineSchedule } from "~/app/timeline/_lib/timeline-layout-config";
+import {
+  servantThumbnailSizes,
+  timelineSchedule,
+} from "~/app/timeline/_lib/timeline-layout-config";
 import { api } from "~/trpc/react";
 
 export type TimelineDayBanner = {
@@ -54,6 +77,8 @@ export type TimelineDayBanner = {
   name: string;
   familyId?: string | null;
   campaignKey?: string | null;
+  campaignGroupLabel?: string | null;
+  featuredServants?: readonly FeaturedServant[];
   startDay?: string;
   endDay?: string;
 };
@@ -339,13 +364,20 @@ export function TimelineDayDetails({
   const waitingForBanner =
     Boolean(selectedBannerId) && !data && !details.isError;
   const bannerFeatured = useMemo(() => data?.featured ?? [], [data?.featured]);
-  const lineups = data?.summonLineups ?? [];
-  const activeLineups = lineups.filter((lineup) =>
-    pickupIncludesDay(
-      { ...lineup, startsAtPrecision: "EXACT", endsAtPrecision: "EXACT" },
-      day,
-      timeZone,
-    ),
+  const lineups = useMemo(
+    () => data?.summonLineups ?? [],
+    [data?.summonLineups],
+  );
+  const activeLineups = useMemo(
+    () =>
+      lineups.filter((lineup) =>
+        pickupIncludesDay(
+          { ...lineup, startsAtPrecision: "EXACT", endsAtPrecision: "EXACT" },
+          day,
+          timeZone,
+        ),
+      ),
+    [day, lineups, timeZone],
   );
   const savedLineupKey =
     editingSession?.banner.id === selectedBannerId
@@ -368,7 +400,11 @@ export function TimelineDayDetails({
           ),
         ) ??
         activeLineups[0]));
-  const featured = selectedLineup?.featured ?? bannerFeatured;
+  const rawFeatured = selectedLineup?.featured ?? bannerFeatured;
+  const featured = useMemo(
+    () => sortBannerFeaturedTargets(rawFeatured),
+    [rawFeatured],
+  );
   const matchedFeatured = featured.find(
     ({ servant }) => String(servant.id) === selectedServantId,
   );
@@ -384,6 +420,7 @@ export function TimelineDayDetails({
     editingSession.banner.id === selectedBannerId,
   );
   const targetName = selectedServant?.name ?? customTargetName.trim();
+  const displayTargetName = targetName ? formatServantName(targetName) : "";
   const targetServantId =
     selectedServant?.id ??
     (selectedServantId && Number.isSafeInteger(Number(selectedServantId))
@@ -392,11 +429,18 @@ export function TimelineDayDetails({
 
   const thumbnailByServantId = useMemo(() => {
     const map = new Map<number, string | null>();
+    for (const banner of banners) {
+      for (const servant of banner.featuredServants ?? []) {
+        if (!map.has(servant.id)) {
+          map.set(servant.id, servant.thumbnailUrl ?? null);
+        }
+      }
+    }
     for (const item of bannerFeatured) {
       map.set(item.servant.id, item.servant.thumbnailUrl ?? null);
     }
     return map;
-  }, [bannerFeatured]);
+  }, [bannerFeatured, banners]);
 
   const availabilityError =
     !selectedBanner && selectedBannerId
@@ -444,7 +488,6 @@ export function TimelineDayDetails({
       : null;
   const rate =
     savedRate?.rate ?? selectedAutomaticRate?.rate ?? customRatePercent / 100;
-  const isNonStandardRate = Math.abs(rate - standardSoloSsrRate) > 1e-6;
   const guaranteedEligible =
     savedRate?.guaranteedEligible ??
     selectedAutomaticRate?.guaranteedEligible ??
@@ -722,11 +765,14 @@ export function TimelineDayDetails({
 
   function editSession(session: SummonSession) {
     if (editingSessionId === session.id) return;
-    guardDirtyAction(`switch to ${session.target.name}`, () => {
-      resetDraftTo(session);
-      setStatusToast(null);
-      if (panelRef.current) panelRef.current.scrollTop = 0;
-    });
+    guardDirtyAction(
+      `switch to ${formatServantName(session.target.name)}`,
+      () => {
+        resetDraftTo(session);
+        setStatusToast(null);
+        if (panelRef.current) panelRef.current.scrollTop = 0;
+      },
+    );
   }
 
   function startNewPlan() {
@@ -765,7 +811,7 @@ export function TimelineDayDetails({
     }
     showToast({
       tone: "success",
-      message: `Moved ${session.target.name} to ${formatCalendarDay(nextDay)}.`,
+      message: `Moved ${formatServantName(session.target.name)} to ${formatCalendarDay(nextDay)}.`,
       viewDay:
         onOpenDay && nextDay !== day
           ? {
@@ -796,7 +842,7 @@ export function TimelineDayDetails({
     setPendingDeleteId(null);
     showToast({
       tone: "success",
-      message: `Deleted ${session.target.name} plan.`,
+      message: `Deleted ${formatServantName(session.target.name)} plan.`,
       undo: onRestoreSession
         ? () => {
             const ok = onRestoreSession(session);
@@ -846,6 +892,212 @@ export function TimelineDayDetails({
     tabRefs.current[nextTab]?.focus();
   }
 
+  const campaignOptions: PlanCampaignOption[] = useMemo(() => {
+    const options: PlanCampaignOption[] = [];
+    if (savedBannerIsOutsideSchedule && editingSession) {
+      const savedTargetDisplay = editingSession.target.name.trim()
+        ? formatServantName(editingSession.target.name.trim())
+        : "";
+      const savedCampaignTitle = compactBannerTitle(
+        editingSession.banner.name,
+        editingSession.target.name,
+      );
+      const snapshotLabel = savedTargetDisplay || editingSession.banner.name;
+      const snapshotSubtitle =
+        savedTargetDisplay &&
+        normaliseSearchText(savedCampaignTitle) !==
+          normaliseSearchText(savedTargetDisplay)
+          ? `${savedCampaignTitle} · saved snapshot`
+          : "Saved snapshot · not active on this date";
+      options.push({
+        value: editingSession.banner.id,
+        label: snapshotLabel,
+        fullLabel: `${editingSession.banner.name} · saved snapshot`,
+        sublabel: snapshotSubtitle,
+        triggerSublabel: snapshotSubtitle,
+        thumbnails:
+          editingSession.target.servantId !== null
+            ? [
+                {
+                  id: editingSession.target.servantId,
+                  name: savedTargetDisplay || editingSession.banner.name,
+                  thumbnailUrl:
+                    thumbnailByServantId.get(editingSession.target.servantId) ??
+                    null,
+                },
+              ]
+            : undefined,
+      });
+    }
+    for (const item of groupCampaignBanners(banners, formatServantName)) {
+      const thumbnails = item.banner.featuredServants
+        ?.slice(0, CAMPAIGN_THUMBNAIL_STACK_MAX)
+        .map((servant) => ({
+          id: servant.id,
+          name: formatServantName(servant.name),
+          thumbnailUrl: servant.thumbnailUrl,
+        }));
+      options.push({
+        value: item.banner.id,
+        label: item.shortLabel,
+        fullLabel: item.banner.name,
+        groupLabel: item.groupLabel,
+        sublabel: item.optionSubtitle,
+        triggerSublabel: item.subtitle,
+        thumbnails,
+        searchServants: item.banner.featuredServants,
+      });
+    }
+    return options;
+  }, [
+    banners,
+    editingSession,
+    formatServantName,
+    savedBannerIsOutsideSchedule,
+    thumbnailByServantId,
+  ]);
+
+  const lineupOptions: PlanCampaignOption[] = useMemo(() => {
+    const prepared = activeLineups.map((lineup) => {
+      const sortedLineupFeatured = sortBannerFeaturedTargets(lineup.featured);
+      const servants = sortedLineupFeatured.map(({ servant }) => servant);
+      const rosterLabel =
+        servants.length > 0 &&
+        servants.length <= MAX_CAMPAIGN_ROSTER_LABEL_SERVANTS
+          ? formatServantRosterLabel(servants, formatServantName)
+          : "";
+      return { lineup, servants, rosterLabel };
+    });
+    const nonEmptyRosters = prepared
+      .map((item) => normaliseSearchText(item.rosterLabel))
+      .filter(Boolean);
+    const hasDistinctRosters =
+      nonEmptyRosters.length === prepared.length &&
+      new Set(nonEmptyRosters).size === prepared.length;
+
+    return prepared.map(({ lineup, servants, rosterLabel }) => {
+      const dateRange = formatScheduleDayRange(
+        {
+          startsAt: lineup.startsAt,
+          startsAtPrecision: "EXACT",
+          endsAt: lineup.endsAt,
+          endsAtPrecision: "EXACT",
+        },
+        timeZone,
+      );
+      const useServantFirst = hasDistinctRosters && Boolean(rosterLabel);
+      const primaryLabel = useServantFirst ? rosterLabel : lineup.name;
+      const rotationNote =
+        useServantFirst &&
+        normaliseSearchText(lineup.name) !== normaliseSearchText(rosterLabel)
+          ? lineup.name
+          : null;
+      const sublabel = [rotationNote, dateRange].filter(Boolean).join(" · ");
+      return {
+        value: lineup.id,
+        label: primaryLabel,
+        fullLabel: lineup.name,
+        sublabel,
+        triggerSublabel: sublabel,
+        thumbnails: servants
+          .slice(0, CAMPAIGN_THUMBNAIL_STACK_MAX)
+          .map((servant) => ({
+            id: servant.id,
+            name: formatServantName(servant.name),
+            thumbnailUrl: thumbnailByServantId.get(servant.id) ?? null,
+          })),
+        searchServants: servants,
+      };
+    });
+  }, [activeLineups, formatServantName, thumbnailByServantId, timeZone]);
+
+  const targetOptions: PlanTargetOption[] = useMemo(() => {
+    const options: PlanTargetOption[] = [];
+    if (savedTargetIsOutsideLineup) {
+      options.push({
+        value: selectedServantId,
+        name: formatServantName(customTargetName.trim()),
+        thumbnailUrl:
+          targetServantId !== null
+            ? (thumbnailByServantId.get(targetServantId) ?? null)
+            : null,
+        note: "Not in current lineup",
+      });
+    } else if (selectedServantId && !matchedFeatured) {
+      options.push({
+        value: selectedServantId,
+        name: "Selected servant unavailable in this lineup",
+        disabled: true,
+      });
+    }
+    for (const candidate of featured) {
+      const isSolo = isEffectiveSoloRateUp(candidate, featured);
+      const candidateSharedCount = isSolo
+        ? 1
+        : Math.max(
+            2,
+            featured.filter(
+              (other) =>
+                !isEffectiveSoloRateUp(other, featured) &&
+                other.servant.rarity === candidate.servant.rarity,
+            ).length,
+          );
+      const candidateRate = resolveAutomaticSummonRate({
+        rarity: candidate.servant.rarity,
+        soloRateUp: isSolo,
+        sharedCount: candidateSharedCount,
+      });
+      options.push({
+        value: String(candidate.servant.id),
+        name: formatServantName(candidate.servant.name),
+        searchServant: candidate.servant,
+        thumbnailUrl: thumbnailByServantId.get(candidate.servant.id) ?? null,
+        rarity: candidate.servant.rarity,
+        classLabel: normaliseServantClassName(candidate.servant.className),
+        rateLabel: candidateRate
+          ? formatRateLabel(candidateRate.rate)
+          : "Custom rate",
+        isShared: !isSolo,
+      });
+    }
+    return options;
+  }, [
+    customTargetName,
+    featured,
+    formatServantName,
+    matchedFeatured,
+    savedTargetIsOutsideLineup,
+    selectedServantId,
+    targetServantId,
+    thumbnailByServantId,
+  ]);
+
+  const subtitleBanner = useMemo(() => {
+    if (!selectedBanner || !targetName) return null;
+    const rosterServants = featured.length
+      ? featured.map(({ servant }) => servant)
+      : (selectedBanner.featuredServants ?? []);
+    const stripped =
+      rosterServants.length > 0
+        ? stripTrailingRosterSuffix(
+            selectedBanner.name,
+            rosterServants,
+            formatServantName,
+          )
+        : null;
+    const label =
+      stripped ?? compactBannerTitle(selectedBanner.name, targetName);
+    return normaliseSearchText(label) !== normaliseSearchText(displayTargetName)
+      ? label
+      : null;
+  }, [
+    displayTargetName,
+    featured,
+    formatServantName,
+    selectedBanner,
+    targetName,
+  ]);
+
   if (editingSessionId && !editingSession) {
     return (
       <TimelinePanel
@@ -882,17 +1134,14 @@ export function TimelineDayDetails({
     : null;
 
   const formattedDay = formatCalendarDay(day);
-  const headerTitle = targetName || (selectedBanner?.name ?? formattedDay);
+  const headerTitle =
+    displayTargetName || (selectedBanner?.name ?? formattedDay);
   const headerEyebrow =
     targetName || selectedBanner?.name
       ? editingSession
         ? "Editing plan"
         : "New plan"
       : "Summon planning";
-  const subtitleBanner =
-    selectedBanner && targetName
-      ? compactBannerTitle(selectedBanner.name, targetName)
-      : null;
   const showCampaignSelector =
     banners.length > 1 || savedBannerIsOutsideSchedule || banners.length === 0;
   const showLineupSelector = activeLineups.length > 1 || savedLineupMissing;
@@ -900,6 +1149,9 @@ export function TimelineDayDetails({
     featured.length > 1 ||
     savedTargetIsOutsideLineup ||
     (Boolean(selectedBannerId) && !waitingForBanner && featured.length === 0);
+  const showRateFallbackFields =
+    !waitingForBanner &&
+    (effectiveRateSelection === "ENTERED" || !automaticRate);
   const showInlineSelectors =
     showCampaignSelector ||
     showLineupSelector ||
@@ -907,8 +1159,7 @@ export function TimelineDayDetails({
     waitingForBanner ||
     Boolean(details.isFetching) ||
     Boolean(details.isError) ||
-    effectiveRateSelection === "ENTERED" ||
-    !automaticRate;
+    showRateFallbackFields;
 
   const loadingDetails = waitingForBanner;
   const canSaveDraft =
@@ -949,7 +1200,7 @@ export function TimelineDayDetails({
                 : null
             }
             name={headerTitle}
-            size={36}
+            size={servantThumbnailSizes.header}
           />
           <div className="summon-identity-copy">
             <div className="summon-identity-eyebrow-row">
@@ -962,11 +1213,6 @@ export function TimelineDayDetails({
                   data-state={dayCountdown.state}
                 >
                   {dayCountdown.label}
-                </span>
-              ) : null}
-              {isNonStandardRate ? (
-                <span className="summon-readonly-tag">
-                  {formatRateLabel(rate)}
                 </span>
               ) : null}
             </div>
@@ -1040,7 +1286,7 @@ export function TimelineDayDetails({
                 onClick={() => editSession(session)}
               >
                 <span className="summon-switcher-name">
-                  {session.target.name}
+                  {formatServantName(session.target.name)}
                 </span>
                 <span className="summon-switcher-pulls">
                   {pulls.toLocaleString("en-NZ")}{" "}
@@ -1075,12 +1321,19 @@ export function TimelineDayDetails({
           </h3>
           {showCampaignSelector ? (
             banners.length > 0 ? (
-              <label className="summon-field">
-                Summoning campaign
-                <select
-                  value={selectedBannerId}
-                  onChange={(event) => {
-                    setSelectedBannerId(event.target.value);
+              <div className="summon-field">
+                <span id="summon-campaign-label" className="summon-field-label">
+                  Summoning campaign
+                </span>
+                <PlanCampaignListbox
+                  labelId="summon-campaign-label"
+                  options={campaignOptions}
+                  selectedValue={selectedBannerId}
+                  placeholder="Choose a campaign"
+                  filterPlaceholder="Filter campaigns or Servants…"
+                  emptyFilterMessage="No active campaigns match this filter."
+                  onSelect={(nextBannerId) => {
+                    setSelectedBannerId(nextBannerId);
                     setSelectedServantId("");
                     setCustomTargetName("");
                     setSelectedLineupId("");
@@ -1088,22 +1341,11 @@ export function TimelineDayDetails({
                     setRateChanged(true);
                     setStatusToast(null);
                   }}
-                >
-                  {savedBannerIsOutsideSchedule && editingSession ? (
-                    <option value={editingSession.banner.id}>
-                      {editingSession.banner.name} · saved snapshot
-                    </option>
-                  ) : null}
-                  {banners.map((banner) => (
-                    <option key={banner.id} value={banner.id}>
-                      {banner.name}
-                    </option>
-                  ))}
-                </select>
+                />
                 {savedBannerIsOutsideSchedule ? (
                   <small>This saved campaign is not active on this date.</small>
                 ) : null}
-              </label>
+              </div>
             ) : (
               <p className="timeline-details-note">
                 No banner is active on this date.
@@ -1112,12 +1354,18 @@ export function TimelineDayDetails({
           ) : null}
 
           {showLineupSelector ? (
-            <label className="summon-field">
-              Summon lineup
-              <select
-                value={selectedLineup?.id ?? ""}
-                onChange={(event) => {
-                  const nextLineupId = event.target.value;
+            <div className="summon-field">
+              <span id="summon-lineup-label" className="summon-field-label">
+                Summon lineup
+              </span>
+              <PlanCampaignListbox
+                labelId="summon-lineup-label"
+                options={lineupOptions}
+                selectedValue={selectedLineup?.id ?? ""}
+                placeholder="Choose a lineup"
+                filterPlaceholder="Filter lineups or Servants…"
+                emptyFilterMessage="No active lineups match this filter."
+                onSelect={(nextLineupId) => {
                   setSelectedLineupId(nextLineupId);
                   const nextLineup = activeLineups.find(
                     (lineup) => lineup.id === nextLineupId,
@@ -1138,19 +1386,8 @@ export function TimelineDayDetails({
                   setRateChanged(true);
                   setStatusToast(null);
                 }}
-              >
-                {activeLineups.map((lineup) => (
-                  <option key={lineup.id} value={lineup.id}>
-                    {lineup.name}
-                  </option>
-                ))}
-                {selectedLineup ? null : (
-                  <option value="" disabled>
-                    Choose a lineup
-                  </option>
-                )}
-              </select>
-            </label>
+              />
+            </div>
           ) : null}
           {waitingForBanner ? (
             <p
@@ -1191,49 +1428,43 @@ export function TimelineDayDetails({
 
           {showServantSelector ? (
             featured.length > 0 ? (
-              <label className="summon-field">
-                Target Servant
-                <select
-                  value={selectedServantId || String(selectedServant?.id ?? "")}
-                  onChange={(event) => {
-                    setSelectedServantId(event.target.value);
-                    setRateSelection(null);
-                    setRateChanged(true);
-                  }}
-                >
-                  {savedTargetIsOutsideLineup ? (
-                    <option value={selectedServantId}>
-                      {customTargetName}
-                    </option>
-                  ) : null}
-                  {selectedServantId &&
-                  !matchedFeatured &&
-                  !savedTargetIsOutsideLineup ? (
-                    <option value={selectedServantId} disabled>
-                      Selected servant unavailable in this lineup
-                    </option>
-                  ) : null}
-                  {featured.map((candidate) => (
-                    <option
-                      key={candidate.servant.id}
-                      value={candidate.servant.id}
-                    >
-                      {formatServantName(candidate.servant.name)}
-                      {candidate.servant.rarity
-                        ? ` · ★${candidate.servant.rarity}`
-                        : ""}
-                      {!isEffectiveSoloRateUp(candidate, featured)
-                        ? " · shared"
-                        : ""}
-                    </option>
-                  ))}
-                </select>
+              <div className="summon-field">
+                <span id="summon-target-label" className="summon-field-label">
+                  Target Servant
+                </span>
+                {targetOptions.length <= INLINE_TARGET_RADIO_MAX ? (
+                  <PlanTargetRadioGroup
+                    labelId="summon-target-label"
+                    options={targetOptions}
+                    selectedValue={
+                      selectedServantId || String(selectedServant?.id ?? "")
+                    }
+                    onSelect={(nextServantId) => {
+                      setSelectedServantId(nextServantId);
+                      setRateSelection(null);
+                      setRateChanged(true);
+                    }}
+                  />
+                ) : (
+                  <PlanTargetListbox
+                    labelId="summon-target-label"
+                    options={targetOptions}
+                    selectedValue={
+                      selectedServantId || String(selectedServant?.id ?? "")
+                    }
+                    onSelect={(nextServantId) => {
+                      setSelectedServantId(nextServantId);
+                      setRateSelection(null);
+                      setRateChanged(true);
+                    }}
+                  />
+                )}
                 {savedTargetIsOutsideLineup ? (
                   <small>
                     This saved target is not in the current lineup data.
                   </small>
                 ) : null}
-              </label>
+              </div>
             ) : selectedBannerId && !waitingForBanner ? (
               <label className="summon-field">
                 Target Servant
@@ -1251,7 +1482,7 @@ export function TimelineDayDetails({
             ) : null
           ) : null}
 
-          {effectiveRateSelection === "ENTERED" || !automaticRate ? (
+          {showRateFallbackFields ? (
             <div className="summon-field-grid summon-shared-settings">
               <label className="summon-field">
                 Target rate
@@ -1495,11 +1726,11 @@ export function TimelineDayDetails({
                     <div className="summon-session-identity">
                       <ServantThumbnail
                         url={sessionThumb}
-                        name={session.target.name}
-                        size={24}
+                        name={formatServantName(session.target.name)}
+                        size={servantThumbnailSizes.compact}
                       />
                       <strong className="summon-session-name">
-                        {session.target.name}
+                        {formatServantName(session.target.name)}
                         {duplicateOrdinal !== null
                           ? ` #${duplicateOrdinal}`
                           : ""}
@@ -1536,7 +1767,7 @@ export function TimelineDayDetails({
                           showToast({ tone: "error", message: err });
                         } else {
                           setSrAnnouncement(
-                            `Duplicated ${session.target.name} plan.`,
+                            `Duplicated ${formatServantName(session.target.name)} plan.`,
                           );
                         }
                       }}

@@ -15570,6 +15570,355 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   }
 }
 
+/* Plan screen custom selectors (Target Servant radio rows & grouped listboxes) */
+.summon-field-label {
+  display: block;
+}
+
+.summon-target-radiogroup {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summon-target-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--md-control-height, 44px);
+  padding: 6px 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.summon-target-row:hover:not(:disabled) {
+  border-color: var(--md-primary);
+  background: var(--btn-secondary-hover-bg);
+}
+
+.summon-target-row[aria-checked="true"],
+.summon-target-row[data-selected="true"] {
+  border-color: var(--btn-tonal-border);
+  background: var(--btn-tonal-bg);
+  color: var(--md-on-primary-container);
+}
+
+.summon-target-row:focus-visible,
+.summon-listbox-trigger:focus-visible,
+.summon-listbox-options:focus-visible,
+.summon-listbox-filter-clear:focus-visible {
+  outline: 3px solid var(--md-primary);
+  outline-offset: 1px;
+}
+
+.summon-target-row:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.summon-target-row-copy,
+.summon-listbox-trigger-copy,
+.summon-listbox-option-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.summon-target-row-name,
+.summon-listbox-trigger-title,
+.summon-listbox-option-title {
+  color: inherit;
+  font-size: var(--timeline-type-label);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summon-target-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+  font-weight: 500;
+}
+
+.summon-target-row[aria-checked="true"] .summon-target-meta,
+.summon-listbox-option[aria-selected="true"] .summon-target-meta {
+  color: inherit;
+  opacity: 0.9;
+}
+
+.summon-target-rate {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.summon-target-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 4px;
+  background: var(--md-surface-low);
+  color: var(--md-on-surface-variant);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.summon-target-note {
+  color: var(--md-on-surface-variant);
+}
+
+.summon-selector-check {
+  flex: 0 0 auto;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--md-primary);
+}
+
+.summon-selector-avatars {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+
+.summon-listbox-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.summon-listbox-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--md-control-height, 44px);
+  padding: 6px 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.summon-listbox-trigger:hover,
+.summon-listbox-trigger[aria-expanded="true"] {
+  border-color: var(--md-primary);
+  background: var(--btn-secondary-hover-bg);
+}
+
+.summon-listbox-trigger-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.summon-listbox-trigger-servant,
+.summon-listbox-trigger-campaign {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.summon-listbox-trigger-sub,
+.summon-listbox-option-sub {
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-micro);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summon-listbox-placeholder {
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-label);
+  font-weight: 500;
+}
+
+.summon-listbox-chevron {
+  flex: 0 0 auto;
+  color: var(--md-on-surface-variant);
+  font-size: 0.75rem;
+}
+
+.summon-listbox-popover {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(320px, 50dvh);
+  overflow: hidden;
+  border: 1px solid var(--md-border-strong);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  box-shadow: var(--md-shadow-elevated, 0 8px 24px rgb(15 23 42 / 0.16));
+}
+
+.summon-listbox-filter-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
+}
+
+.summon-listbox-filter-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 56px 6px 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: var(--md-field-text-size, 1rem);
+  font-weight: 400;
+}
+
+.summon-listbox-filter-input:focus-visible {
+  border-color: var(--md-primary);
+  outline: 2px solid var(--md-primary);
+  outline-offset: -1px;
+}
+
+.summon-listbox-filter-clear {
+  position: absolute;
+  right: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--md-on-surface);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summon-listbox-options {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  padding: 4px;
+  gap: 2px;
+}
+
+.summon-listbox-group {
+  display: grid;
+  gap: 2px;
+}
+
+.summon-listbox-group + .summon-listbox-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.summon-listbox-group-label {
+  padding: 4px 8px 2px;
+  color: var(--md-on-surface-variant);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summon-listbox-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--md-control-height, 44px);
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--md-control-radius) - 2px);
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.summon-listbox-option[data-active="true"]:not([data-disabled="true"]) {
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--md-outline);
+}
+
+.summon-listbox-option[aria-selected="true"] {
+  background: var(--btn-tonal-bg);
+  border-color: var(--btn-tonal-border);
+  color: var(--md-on-primary-container);
+}
+
+.summon-listbox-option[aria-selected="true"] .summon-listbox-option-sub {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.summon-listbox-option[data-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.summon-listbox-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 10px 8px;
+  color: var(--md-on-surface-variant);
+  font-size: var(--timeline-type-label);
+}
+
+.summon-listbox-empty p {
+  margin: 0;
+}
+
+.summon-listbox-filter-clear:hover {
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--md-primary);
+}
+
 /* Unified quiet external reference button (Fandom Wiki, Atlas, Official notice) */
 .btn-external-quiet,
 .timeline-external-ref-link,
@@ -15597,6 +15946,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 
 @media (prefers-reduced-motion: reduce) {
   button,
+  .summon-target-row,
+  .summon-listbox-trigger,
   .btn-external-quiet,
   .content-back-link,
   .content-app-bar .appearance-setting select,
