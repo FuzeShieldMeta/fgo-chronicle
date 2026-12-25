@@ -67,6 +67,29 @@ async function importFamily(family) {
 }
 
 async function importEvent(event, familyIds) {
+  const existing = await db.event.findUnique({
+    where: { sourceKey: event.sourceKey },
+    select: {
+      wikiUrl: true,
+      wikiUrlReviewedAt: true,
+      wikiUrlLocked: true,
+    },
+  });
+  const preserveWikiUrl = Boolean(
+    existing && (existing.wikiUrlReviewedAt != null || existing.wikiUrlLocked),
+  );
+  const wikiFields =
+    event.wikiUrl !== undefined
+      ? {
+          wikiUrl: event.wikiUrl,
+          ...(event.wikiUrlReviewedAt !== undefined
+            ? { wikiUrlReviewedAt: toDate(event.wikiUrlReviewedAt) }
+            : {}),
+          ...(event.wikiUrlLocked !== undefined
+            ? { wikiUrlLocked: Boolean(event.wikiUrlLocked) }
+            : {}),
+        }
+      : {};
   const data = {
     name: event.name,
     type: event.type,
@@ -93,8 +116,11 @@ async function importEvent(event, familyIds) {
 
   return db.event.upsert({
     where: { sourceKey: event.sourceKey },
-    create: { sourceKey: event.sourceKey, ...data },
-    update: data,
+    create: { sourceKey: event.sourceKey, ...data, ...wikiFields },
+    update: {
+      ...data,
+      ...(preserveWikiUrl ? {} : wikiFields),
+    },
   });
 }
 

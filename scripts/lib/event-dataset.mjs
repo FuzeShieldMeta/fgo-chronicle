@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidFandomWikiUrl } from "../../src/shared/fandom-wiki.mjs";
 
 const nullableDate = z.iso.datetime().nullable();
 const sourceKey = z.string().trim().min(1);
@@ -66,6 +67,16 @@ const eventSchema = z
     sourceContentHash: z.string().trim().min(1).nullable().optional(),
     hasLottery: z.boolean().optional().default(false),
     hasRaid: z.boolean().optional().default(false),
+    wikiUrl: z
+      .string()
+      .trim()
+      .refine((value) => isValidFandomWikiUrl(value), {
+        message: "wikiUrl must be a valid HTTPS FGO Fandom Wiki URL.",
+      })
+      .nullable()
+      .optional(),
+    wikiUrlReviewedAt: nullableDate.optional(),
+    wikiUrlLocked: z.boolean().optional(),
   })
   .refine(
     ({ startsAt, endsAt }) =>

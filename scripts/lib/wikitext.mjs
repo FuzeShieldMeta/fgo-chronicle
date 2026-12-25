@@ -82,6 +82,7 @@ export function extractNestedTemplates(wikitext, expectedName) {
 
 /** @param {string} templateBody */
 export function parseTemplateParameters(templateBody) {
+  /** @type {Map<string, string>} */
   const values = new Map();
   let depth = 0;
   let segment = "";
