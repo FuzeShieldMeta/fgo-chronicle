@@ -4,6 +4,7 @@ import { useCommunitySpellings } from "~/app/_components/community-spellings-pro
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
+import { servantThumbnailSizes } from "../_lib/timeline-layout-config";
 import { ResourceIcon, ResourceLabel } from "./resource-label";
 import { SummonBalanceRows } from "./summon-balance-rows";
 import {
@@ -365,6 +366,7 @@ function SummonPlanRow({
   );
   const { formatServantName } = useCommunitySpellings();
   const { preference: servantLinkPreference } = useServantLinkPreference();
+  const displayTargetName = formatServantName(session.target.name);
   const externalLink = servant
     ? servantExternalLink(
         servant,
@@ -379,14 +381,12 @@ function SummonPlanRow({
     <>
       <ServantThumbnail
         url={servant?.thumbnailUrl}
-        name={session.target.name}
-        size={64}
+        name={displayTargetName}
+        size={servantThumbnailSizes.card}
         responsive
       />
       <span className="timeline-plans-servant-body">
-        <span className="timeline-plans-servant-name">
-          {session.target.name}
-        </span>
+        <span className="timeline-plans-servant-name">{displayTargetName}</span>
         {rarity !== null || displayClassName ? (
           <span className="timeline-plans-servant-meta">
             {rarity !== null ? (
@@ -572,7 +572,7 @@ function SummonPlanRow({
                   className="timeline-plans-servant-trigger"
                   disabled={opening}
                   onClick={() => onOpenSessionBanner(session)}
-                  aria-label={`Jump to ${session.banner.name} (${session.target.name})`}
+                  aria-label={`Jump to ${session.banner.name} (${displayTargetName})`}
                 >
                   {servantIdentityContent}
                 </button>
@@ -629,7 +629,7 @@ function SummonPlanRow({
                   before={balances.before}
                   after={balances.after}
                   cost={cost}
-                  ariaLabel={`Resources for ${session.target.name}`}
+                  ariaLabel={`Resources for ${displayTargetName}`}
                   includeSrLabels
                 />
               ) : unavailable ? (
@@ -642,7 +642,7 @@ function SummonPlanRow({
                       type="button"
                       className="timeline-plans-action-btn"
                       disabled={opening}
-                      aria-label={`Jump to next available pickup for ${session.target.name} on ${nextPickup.day}`}
+                      aria-label={`Jump to next available pickup for ${displayTargetName} on ${nextPickup.day}`}
                       onClick={() => onOpenNextPickup(session)}
                     >
                       Next pickup ({formatCalendarDay(nextPickup.day)})
@@ -680,7 +680,7 @@ function SummonPlanRow({
                   <input
                     type="checkbox"
                     checked={!session.muted}
-                    aria-label={`Count ${session.target.name} plan on ${session.day} in forecast`}
+                    aria-label={`Count ${displayTargetName} plan on ${session.day} in forecast`}
                     onChange={(event) =>
                       onToggleMuted(session, !event.target.checked)
                     }
@@ -697,7 +697,7 @@ function SummonPlanRow({
                       type="button"
                       className="timeline-plans-action-btn timeline-danger-button"
                       data-confirm-danger="true"
-                      aria-label={`Confirm remove plan for ${session.target.name} on ${session.day}`}
+                      aria-label={`Confirm remove plan for ${displayTargetName} on ${session.day}`}
                       onClick={() => {
                         onDeleteSession(session.id);
                         onCancelDelete();
@@ -717,7 +717,7 @@ function SummonPlanRow({
                   <button
                     type="button"
                     className="timeline-plans-action-btn timeline-danger-button"
-                    aria-label={`Remove plan for ${session.target.name} on ${session.day}`}
+                    aria-label={`Remove plan for ${displayTargetName} on ${session.day}`}
                     onClick={() => onArmDelete(session.id)}
                   >
                     Remove
@@ -729,7 +729,7 @@ function SummonPlanRow({
                     type="button"
                     className="timeline-plans-action-btn timeline-danger-button"
                     data-confirm-danger="true"
-                    aria-label={`Confirm delete plan for ${session.target.name} on ${session.day}`}
+                    aria-label={`Confirm delete plan for ${displayTargetName} on ${session.day}`}
                     onClick={() => {
                       onDeleteSession(session.id);
                       onCancelDelete();
@@ -751,7 +751,7 @@ function SummonPlanRow({
                     type="button"
                     className="timeline-plans-action-btn timeline-plans-action-primary"
                     disabled={opening || outsideTimeline}
-                    aria-label={`Edit plan for ${session.target.name} on ${session.day}`}
+                    aria-label={`Edit plan for ${displayTargetName} on ${session.day}`}
                     onClick={() => onOpenSession(session)}
                   >
                     Edit plan
@@ -760,7 +760,7 @@ function SummonPlanRow({
                     <button
                       type="button"
                       className="timeline-plans-action-btn timeline-danger-button"
-                      aria-label={`Delete plan for ${session.target.name} on ${session.day}`}
+                      aria-label={`Delete plan for ${displayTargetName} on ${session.day}`}
                       onClick={() => onArmDelete(session.id)}
                     >
                       Delete
@@ -871,7 +871,7 @@ function WishlistPlanRow({
                   <ServantThumbnail
                     url={servant.thumbnailUrl}
                     name={displayName}
-                    size={40}
+                    size={servantThumbnailSizes.row}
                   />
                   <span className="timeline-plans-wishlist-servant-body">
                     <span className="timeline-plans-wishlist-servant-name">
@@ -1085,6 +1085,7 @@ export function PlannerChangesDetails({
   onSearchServant?: (query: string) => void;
   onClose: () => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const [sectionFilter, setSectionFilter] = useState<PlansSectionFilter>("all");
   const [bodyScrolled, setBodyScrolled] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -1464,7 +1465,7 @@ export function PlannerChangesDetails({
               : ("Odds" as const);
           return {
             day: session.day,
-            targetName: session.target.name,
+            targetName: formatServantName(session.target.name),
             targetRarity: servant?.rarity,
             targetNextNp: Math.min(6, session.target.startingNp + 1),
             servantClass: servant?.className,

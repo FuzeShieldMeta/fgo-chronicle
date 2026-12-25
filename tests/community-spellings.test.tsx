@@ -21,6 +21,9 @@ import {
 import { ServantDirectoryClient } from "~/app/servants/_components/servant-directory-client";
 import { ServantBannerList } from "~/app/servants/[slug]/_components/servant-banner-list";
 import { ServantDisplayHeading } from "~/app/servants/[slug]/_components/servant-display-heading";
+import { PlannerChangesDetails } from "~/app/timeline/_components/planner-changes-details";
+import { createRewardPreferences } from "~/app/timeline/_lib/reward-preferences";
+import { createSummonSession } from "~/app/timeline/_lib/summon-session";
 import {
   buildServantAliasSubtitle,
   communitySpellingsStorageKey,
@@ -51,13 +54,21 @@ function installMemoryLocalStorage() {
   return store;
 }
 
+class MockResizeObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+
 beforeEach(() => {
   installMemoryLocalStorage();
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("formatServantDisplayName", () => {
@@ -367,6 +378,77 @@ describe("CommunitySpellingsProvider & UI integration", () => {
       screen.getByText(
         "Altria & Tam Lin Pool (10 SSRs, 10% odds) · Excluded from SQ forecast.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("formats saved plan target names and labels in PlannerChangesDetails when community spellings are enabled", async () => {
+    window.localStorage.setItem(communitySpellingsStorageKey, "1");
+    const session = createSummonSession(
+      {
+        day: "2027-02-01",
+        status: "PLANNED",
+        banner: {
+          id: "banner-artoria",
+          name: "Altria Pendragon Pickup",
+          lineupKey: "banner:banner-artoria",
+        },
+        target: {
+          servantId: 2,
+          name: "Altria Pendragon",
+          startingNp: 0,
+          rate: 0.008,
+          rateKind: "STANDARD_PRESET",
+          rateEvidenceUrl: null,
+          guaranteedEligible: true,
+        },
+        startingGuaranteedCount: 0,
+        startingBonusCount: 0,
+        spending: {
+          multis: 1,
+          quartzSingles: 0,
+          tickets: 0,
+          fragmentsConverted: 0,
+        },
+        result: null,
+      },
+      { id: "session-artoria", now: "2026-12-01T00:00:00Z" },
+    );
+
+    render(
+      <CommunitySpellingsProvider>
+        <PlannerChangesDetails
+          sessions={[session]}
+          preferences={createRewardPreferences()}
+          rewards={[]}
+          ledgerCells={new Map()}
+          servants={[
+            {
+              id: 2,
+              name: "Altria Pendragon",
+              className: "Saber",
+              rarity: 5,
+            },
+          ]}
+          status="ready"
+          timeZone="UTC"
+          fromDay="2027-01-01"
+          throughDay="2027-12-31"
+          onRetry={vi.fn()}
+          onOpenSession={vi.fn().mockResolvedValue(undefined)}
+          onOpenReward={vi.fn().mockResolvedValue(undefined)}
+          onResetReward={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </CommunitySpellingsProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Artoria Pendragon")).toBeTruthy();
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Edit plan for Artoria Pendragon on 2027-02-01",
+      }),
     ).toBeTruthy();
   });
 });
