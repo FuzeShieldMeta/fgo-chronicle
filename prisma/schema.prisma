@@ -184,6 +184,9 @@ model Event {
   sourceContentHash       String?
   hasLottery              Boolean                   @default(false)
   hasRaid                 Boolean                   @default(false)
+  wikiUrl                 String?
+  wikiUrlReviewedAt       DateTime?
+  wikiUrlLocked           Boolean                   @default(false)
   family                  EventFamily?              @relation(fields: [familyId], references: [id], onDelete: SetNull)
   rewardSources           RewardSource[]
   curation                EventCuration?
@@ -526,6 +529,8 @@ model Banner {
   paidMaxSummons    Int?
   siblingGroupKey   String?
   hidden            Boolean                @default(false)
+  wikiUrl           String?
+  wikiUrlReviewedAt DateTime?
   family            EventFamily?           @relation(fields: [familyId], references: [id], onDelete: SetNull)
   featured          BannerServant[]
   summonLineups     SummonLineup[]
@@ -548,6 +553,8 @@ model BannerCampaign {
   sourceKey    String                 @id
   name         String
   sourceRegion String
+  wikiUrl      String?
+  wikiUrlReviewedAt DateTime?
   pickups      BannerSourceIdentity[]
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
@@ -618,6 +625,8 @@ model Servant {
   faceId    Int?
   thumbnailPath String?
   atlasNaAvailable Boolean?
+  wikiUrl       String?
+  wikiUrlReviewedAt DateTime?
   banners   BannerServant[]
   lineups   SummonLineupServant[]
 }
