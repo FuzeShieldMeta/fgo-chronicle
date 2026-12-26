@@ -58,10 +58,12 @@ function renderTooltipLine(line: string) {
 export function TimelineTooltipHost({
   frameRef,
   scrollRef,
+  categoryRailCompact = false,
   children,
 }: {
   frameRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
+  categoryRailCompact?: boolean;
   children: ReactNode;
 }) {
   const [tooltip, setTooltip] = useState<TimelineTooltip | null>(null);
@@ -217,6 +219,7 @@ export function TimelineTooltipHost({
     <div
       ref={frameRef}
       className="timeline-scroll-frame"
+      data-rail-compact={categoryRailCompact ? "true" : undefined}
       onScrollCapture={() => {
         if (hasTooltipRef.current || openTimerRef.current !== null) {
           dismissTooltip();

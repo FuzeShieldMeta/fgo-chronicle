@@ -45,6 +45,7 @@ const plannerDataStorageKeys: ReadonlySet<string> = new Set([
 const plannerWatchedStorageKeys: ReadonlySet<string> = new Set([
   ...plannerDataStorageKeys,
   timelineDisplayStorageKeys.resourceDetails,
+  timelineDisplayStorageKeys.categoryRailCompact,
   timelineDisplayStorageKeys.pullFragments,
   timelineDisplayStorageKeys.classicStacking,
   ...forecastResourceTypes.map((resource) =>

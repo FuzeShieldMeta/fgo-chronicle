@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { isPlannerStorageKey } from "~/app/timeline/_lib/planner-storage-mirror";
 import {
   defaultTimelineDisplaySettings,
+  loadCategoryRailCompactPreference,
   loadClassicStackingPreference,
   loadHiddenResourcesPreference,
   loadPullFragmentsPreference,
@@ -43,6 +45,30 @@ describe("timeline-display-defaults", () => {
       loadResourceDetailsPreference(
         storageOf({ [timelineDisplayStorageKeys.resourceDetails]: "true" }),
       ),
+    ).toBe(true);
+  });
+
+  it("resolves categoryRailCompact preference from localStorage and defaults to expanded", () => {
+    expect(loadCategoryRailCompactPreference(storageOf())).toBe(
+      defaultTimelineDisplaySettings.categoryRailCompact,
+    );
+    expect(loadCategoryRailCompactPreference(storageOf())).toBe(false);
+    expect(
+      loadCategoryRailCompactPreference(
+        storageOf({
+          [timelineDisplayStorageKeys.categoryRailCompact]: "true",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      loadCategoryRailCompactPreference(
+        storageOf({
+          [timelineDisplayStorageKeys.categoryRailCompact]: "false",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      isPlannerStorageKey(timelineDisplayStorageKeys.categoryRailCompact),
     ).toBe(true);
   });
 

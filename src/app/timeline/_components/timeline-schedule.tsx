@@ -162,6 +162,7 @@ import {
 } from "~/app/timeline/_lib/timeline-layout-config";
 import {
   defaultTimelineDisplaySettings,
+  loadCategoryRailCompactPreference,
   loadClassicStackingPreference,
   loadHiddenResourcesPreference,
   loadPullFragmentsPreference,
@@ -345,6 +346,11 @@ function TimelineScheduleContent({
   const [resourceDetails, setResourceDetails] = useState<boolean>(
     defaultTimelineDisplaySettings.resourceDetailsExpanded,
   );
+  const [categoryRailCompact, setCategoryRailCompact] = useState<boolean>(
+    defaultTimelineDisplaySettings.categoryRailCompact,
+  );
+  const categoryRailCompactRef = useRef(categoryRailCompact);
+  categoryRailCompactRef.current = categoryRailCompact;
   const [hiddenResources, setHiddenResources] = useState<
     ForecastResourceType[]
   >(() => [...defaultTimelineDisplaySettings.hiddenResources]);
@@ -768,6 +774,9 @@ function TimelineScheduleContent({
 
   const hydrateFromLocalStorage = useCallback(() => {
     setResourceDetails(loadResourceDetailsPreference(window.localStorage));
+    setCategoryRailCompact(
+      loadCategoryRailCompactPreference(window.localStorage),
+    );
     setHiddenResources(loadHiddenResourcesPreference(window.localStorage));
     const rawProfile = window.localStorage.getItem(playerForecastStorageKey);
     const profile = loadPlayerForecastProfile(window.localStorage);
@@ -1381,6 +1390,10 @@ function TimelineScheduleContent({
       ledgerRef.current?.offsetLeft ?? timelineLayout.mobileStartColumnWidth;
     updateDayViewport();
   }, [updateDayViewport]);
+
+  useLayoutEffect(() => {
+    updateDayViewport();
+  }, [categoryRailCompact, updateDayViewport]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -2862,6 +2875,15 @@ function TimelineScheduleContent({
     );
   }
 
+  const toggleCategoryRailCompact = useCallback(() => {
+    const next = !categoryRailCompactRef.current;
+    setCategoryRailCompact(next);
+    saveTimelinePreference(
+      timelineDisplayStorageKeys.categoryRailCompact,
+      next,
+    );
+  }, [saveTimelinePreference]);
+
   const handleToggleResourceDetails = useCallback(
     (enabled: boolean) => {
       setResourceDetails(enabled);
@@ -3010,12 +3032,14 @@ function TimelineScheduleContent({
     openSearch: focusOrOpenSearch,
     today: returnToToday,
     close: closeActiveDetails,
+    toggleCategoryRail: toggleCategoryRailCompact,
     hasDetailsSelection,
   });
   keyboardActions.current = {
     openSearch: focusOrOpenSearch,
     today: returnToToday,
     close: closeActiveDetails,
+    toggleCategoryRail: toggleCategoryRailCompact,
     hasDetailsSelection,
   };
   useEffect(() => {
@@ -3042,6 +3066,9 @@ function TimelineScheduleContent({
       if (event.key === "/") {
         event.preventDefault();
         keyboardActions.current.openSearch();
+      } else if (event.key === "[" && !event.shiftKey) {
+        event.preventDefault();
+        keyboardActions.current.toggleCategoryRail();
       } else if (event.key.toLowerCase() === "t") {
         event.preventDefault();
         clearInitialFocus();
@@ -3317,6 +3344,8 @@ function TimelineScheduleContent({
           onSelectIncomeCell={selectIncomeCell}
           visibleMonth={visibleMonth}
           wishlistByKey={wishlistByKey}
+          categoryRailCompact={categoryRailCompact}
+          onToggleCategoryRailCompact={toggleCategoryRailCompact}
           onToggleResourceDetails={handleToggleResourceDetails}
         />
 

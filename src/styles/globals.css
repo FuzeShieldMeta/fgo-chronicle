@@ -1485,18 +1485,66 @@ a.timeline-tonal-button {
   top: 0;
   left: 0;
   display: flex;
+  flex-direction: column;
   width: var(--timeline-category-label-width);
   height: var(--timeline-date-axis-height);
-  align-items: center;
-  padding: 8px 12px;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
   border-right: 1px solid var(--md-outline-variant);
   border-bottom: 1px solid var(--md-outline-variant);
   background: var(--md-surface);
   color: var(--md-primary);
-  font-size: var(--timeline-type-label);
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.timeline-frozen-date-label {
+  display: block;
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.timeline-rail-compact-btn {
+  appearance: none;
+  display: inline-flex;
+  width: 100%;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-control-radius);
+  background: var(--md-surface-low);
+  color: var(--md-on-surface-variant);
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.1;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.timeline-rail-compact-btn:hover {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary-container);
+}
+
+.timeline-rail-compact-btn:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 1px;
 }
 
 .timeline-frozen-categories {
@@ -9887,8 +9935,21 @@ button[aria-busy="true"],
   }
 
   .timeline-frozen-date {
-    font-size: 0;
-    color: transparent;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+  }
+
+  .timeline-frozen-date-label {
+    display: none;
+  }
+
+  .timeline-rail-compact-btn {
+    width: 100%;
+    min-height: 30px;
+    padding: 2px 4px;
+    gap: 3px;
+    font-size: 0.6875rem;
   }
 
   .timeline-category-label {
@@ -15997,6 +16058,135 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   }
 }
 
+.timeline-scroll-frame[data-rail-compact="true"] {
+  --timeline-category-label-width: 36px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-frozen-date {
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-frozen-date-label {
+  display: none;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-rail-compact-btn {
+  width: 28px;
+  min-width: 28px;
+  min-height: 32px;
+  padding: 0;
+  border-color: var(--md-primary);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-rail-compact-btn
+  svg {
+  width: 14px;
+  height: 14px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-label[data-category="EVENT"],
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-label[data-category="SUMMONING_CAMPAIGN"] {
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px 2px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-heading-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--md-on-surface-variant);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-heading-text[data-short-label] {
+  font-size: 0;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-heading-text[data-short-label]::after {
+  content: attr(data-short-label);
+  font-size: 0.625rem;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-category-label[data-category="TOTAL_PULLS"] {
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-pull-rail-label {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-pull-rail-heading {
+  display: none;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-rail-resources-toggle {
+  width: 28px;
+  min-width: 28px;
+  min-height: 32px;
+  justify-content: center;
+  padding: 0;
+  border-color: var(--md-outline);
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-rail-resources-toggle
+  span {
+  display: none;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-income-labels span {
+  justify-content: center;
+  padding: 2px;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"] .timeline-income-labels b,
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-income-labels
+  b[data-short-label] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.timeline-scroll-frame[data-rail-compact="true"]
+  .timeline-income-resource-icon {
+  width: 20px;
+  height: 20px;
+}
+
+@media (pointer: coarse) {
+  .timeline-scroll-frame[data-rail-compact="true"] .timeline-rail-compact-btn,
+  .timeline-scroll-frame[data-rail-compact="true"]
+    .timeline-rail-resources-toggle {
+    min-height: 36px;
+  }
+}
+
 .timeline-detail-section
   .timeline-pickup-servants
   > li.timeline-pickup-servant[data-matched="true"] {
@@ -16094,6 +16284,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   .timeline-rail-resources-chevron,
   .timeline-sidebar-tabs button,
   .timeline-start-resource input,
+  .timeline-rail-compact-btn,
   .timeline-idle-edit-btn,
   .timeline-idle-backup-dismiss,
   .timeline-idle-backup-export,

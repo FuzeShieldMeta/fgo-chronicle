@@ -1265,6 +1265,8 @@ export interface TimelineGridProps {
   onSelectIncomeCell: (cell: IncomeLedgerCell) => void;
   visibleMonth: string;
   onToggleResourceDetails: (enabled: boolean) => void;
+  categoryRailCompact?: boolean;
+  onToggleCategoryRailCompact?: () => void;
   wishlistByKey?: ReadonlyMap<string, WishlistTier>;
 }
 
@@ -1327,6 +1329,8 @@ export const TimelineGrid = memo(function TimelineGrid({
   onSelectIncomeCell,
   visibleMonth,
   onToggleResourceDetails,
+  categoryRailCompact = false,
+  onToggleCategoryRailCompact,
   wishlistByKey,
 }: TimelineGridProps) {
   const stickyRibbonsRef = useRef<Map<string, StickyRibbonRegistration>>(
@@ -1512,7 +1516,7 @@ export const TimelineGrid = memo(function TimelineGrid({
       reg.dirty = true;
     }
     scheduleStickySync();
-  }, [ribbonLayouts, scheduleStickySync]);
+  }, [categoryRailCompact, ribbonLayouts, scheduleStickySync]);
 
   useEffect(() => {
     const scroll = scrollRef.current;
@@ -1571,7 +1575,11 @@ export const TimelineGrid = memo(function TimelineGrid({
   };
 
   return (
-    <TimelineTooltipHost frameRef={scrollFrameRef} scrollRef={scrollRef}>
+    <TimelineTooltipHost
+      frameRef={scrollFrameRef}
+      scrollRef={scrollRef}
+      categoryRailCompact={categoryRailCompact}
+    >
       <div
         ref={scrollRef}
         className="timeline-scroll"
@@ -1804,8 +1812,50 @@ export const TimelineGrid = memo(function TimelineGrid({
         </div>
       </div>
 
-      <div className="timeline-frozen-date" aria-hidden="true">
-        {monthYearFormat.format(new Date(`${visibleMonth}-01T12:00:00Z`))}
+      <div className="timeline-frozen-date">
+        <span className="timeline-frozen-date-label" aria-hidden="true">
+          {monthYearFormat.format(new Date(`${visibleMonth}-01T12:00:00Z`))}
+        </span>
+        {onToggleCategoryRailCompact ? (
+          <button
+            id="timeline-rail-toggle"
+            type="button"
+            className="timeline-rail-compact-btn"
+            aria-label={
+              categoryRailCompact
+                ? "Expand row labels sidebar"
+                : "Compact row labels sidebar"
+            }
+            aria-expanded={!categoryRailCompact}
+            data-timeline-tooltip={
+              categoryRailCompact
+                ? "Expand sidebar\nShow full row labels. Shortcut: ["
+                : "Compact sidebar\nFree up space for dates. Shortcut: ["
+            }
+            onClick={onToggleCategoryRailCompact}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+              <path d="M6 2.5v11" />
+              {categoryRailCompact ? (
+                <path d="M9.25 6.25 11 8 9.25 9.75" />
+              ) : (
+                <path d="M11 6.25 9.25 8 11 9.75" />
+              )}
+            </svg>
+            {!categoryRailCompact ? <span>Compact</span> : null}
+          </button>
+        ) : null}
       </div>
       <div className="timeline-frozen-categories">
         <div
@@ -1870,6 +1920,13 @@ export const TimelineGrid = memo(function TimelineGrid({
                         ? "Hide resource details"
                         : "Show resource details"
                     }
+                    data-timeline-tooltip={
+                      categoryRailCompact
+                        ? visibleResources.length > 0
+                          ? "Hide resource rows"
+                          : "Show resource rows"
+                        : undefined
+                    }
                     onClick={() =>
                       onToggleResourceDetails(visibleResources.length === 0)
                     }
@@ -1910,6 +1967,7 @@ export const TimelineGrid = memo(function TimelineGrid({
                 </div>
               ) : (
                 <span
+                  className="timeline-category-heading-text"
                   data-short-label={
                     category === "SUMMONING_CAMPAIGN" ? "Banners" : undefined
                   }

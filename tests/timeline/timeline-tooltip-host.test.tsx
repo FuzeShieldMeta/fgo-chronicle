@@ -194,4 +194,31 @@ describe("TimelineTooltipHost", () => {
       Number.parseFloat(initialLeft),
     );
   });
+
+  it("toggles data-rail-compact on the scroll frame when categoryRailCompact changes", () => {
+    const frameRef = createRef<HTMLDivElement>();
+    const scrollRef = createRef<HTMLDivElement>();
+
+    const { rerender } = render(
+      <TimelineTooltipHost
+        frameRef={frameRef}
+        scrollRef={scrollRef}
+        categoryRailCompact={false}
+      >
+        <div />
+      </TimelineTooltipHost>,
+    );
+    expect(frameRef.current?.getAttribute("data-rail-compact")).toBeNull();
+
+    rerender(
+      <TimelineTooltipHost
+        frameRef={frameRef}
+        scrollRef={scrollRef}
+        categoryRailCompact={true}
+      >
+        <div />
+      </TimelineTooltipHost>,
+    );
+    expect(frameRef.current?.getAttribute("data-rail-compact")).toBe("true");
+  });
 });

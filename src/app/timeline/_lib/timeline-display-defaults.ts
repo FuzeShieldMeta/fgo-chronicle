@@ -5,6 +5,7 @@ import {
 
 export const timelineDisplayStorageKeys = {
   resourceDetails: "fgo-chronicle:timeline-resources",
+  categoryRailCompact: "fgo-chronicle:timeline-rail-compact",
   resourceVisibility: (resource: ForecastResourceType) =>
     `fgo-chronicle:timeline-resources:${resource}`,
   pullFragments: "fgo-chronicle:forecast-pull-fragments",
@@ -28,6 +29,7 @@ export const defaultHiddenResources: readonly ForecastResourceType[] =
 
 export const defaultTimelineDisplaySettings = {
   resourceDetailsExpanded: true,
+  categoryRailCompact: false,
   visibleResources: defaultVisibleResources,
   hiddenResources: defaultHiddenResources,
   includeFragmentsInPulls: true,
@@ -49,6 +51,14 @@ export function loadResourceDetailsPreference(storage: Storage): boolean {
     storage,
     timelineDisplayStorageKeys.resourceDetails,
     defaultTimelineDisplaySettings.resourceDetailsExpanded,
+  );
+}
+
+export function loadCategoryRailCompactPreference(storage: Storage): boolean {
+  return loadBooleanPreference(
+    storage,
+    timelineDisplayStorageKeys.categoryRailCompact,
+    defaultTimelineDisplaySettings.categoryRailCompact,
   );
 }
 
