@@ -24,7 +24,10 @@ import {
   ServantBannerList,
   type ServantBannerRow,
 } from "./_components/servant-banner-list";
-import { ServantDisplayHeading } from "./_components/servant-display-heading";
+import {
+  ServantDisplayHeading,
+  ServantDisplayName,
+} from "./_components/servant-display-heading";
 import { ServantForecastStrip } from "./_components/servant-forecast-strip";
 import { ServantShareButton } from "~/app/timeline/_components/servant-share-button";
 import { ServantThumbnail } from "~/app/timeline/_components/servant-thumbnail";
@@ -421,7 +424,8 @@ export default async function ServantBannerPage({
             <div className="servant-inline-note">
               <p>
                 Only Paid SQ campaigns (Lucky Bag / Destiny Order) are scheduled
-                for {data.servant.name} in the next two years. Browse the{" "}
+                for <ServantDisplayName officialName={data.servant.name} /> in
+                the next two years. Browse the{" "}
                 <Link className="schedule-planner-nudge-link" href="/servants">
                   Servant directory
                 </Link>{" "}
@@ -445,8 +449,9 @@ export default async function ServantBannerPage({
           ) : (
             <div className="servant-inline-note">
               <p>
-                No upcoming NA banners are scheduled for {data.servant.name} in
-                the next two years. Browse the{" "}
+                No upcoming NA banners are scheduled for{" "}
+                <ServantDisplayName officialName={data.servant.name} /> in the
+                next two years. Browse the{" "}
                 <Link className="schedule-planner-nudge-link" href="/servants">
                   Servant directory
                 </Link>{" "}

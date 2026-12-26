@@ -96,4 +96,24 @@ describe("ServantShareButton", () => {
       "Koyanskaya of Light banners link",
     );
   });
+
+  it("formats accessible share labels with CommunitySpellingsProvider when enabled", async () => {
+    const { CommunitySpellingsProvider } =
+      await import("~/app/_components/community-spellings-provider");
+
+    render(
+      <CommunitySpellingsProvider>
+        <ServantShareButton
+          servantId={2}
+          servantName="Altria Pendragon"
+          variant="icon"
+        />
+      </CommunitySpellingsProvider>,
+    );
+
+    const button = await screen.findByRole("button", {
+      name: "Copy link to Artoria Pendragon upcoming banners",
+    });
+    expect(button).toBeTruthy();
+  });
 });

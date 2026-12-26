@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { normaliseServantClassName } from "~/shared/featured-servants";
 
 function servantInitials(name?: string | null): string {
@@ -14,6 +15,16 @@ function servantInitials(name?: string | null): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+}
+
+function ServantThumbnailFallback({ name }: { name?: string | null }) {
+  const { formatServantName } = useCommunitySpellings();
+  const displayName = name ? formatServantName(name) : name;
+  return (
+    <span className="servant-thumbnail-fallback">
+      {servantInitials(displayName)}
+    </span>
+  );
 }
 
 export function ServantThumbnail({
@@ -57,9 +68,7 @@ export function ServantThumbnail({
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <span className="servant-thumbnail-fallback">
-          {servantInitials(name)}
-        </span>
+        <ServantThumbnailFallback name={name} />
       )}
     </span>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { copyTextWithFallback } from "~/app/_lib/clipboard";
 import { servantPath } from "~/shared/servant-slug";
 
@@ -45,9 +46,10 @@ export function ServantShareButton({
   label = "Share",
   className,
 }: ServantShareButtonProps) {
+  const { formatServantName } = useCommunitySpellings();
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const accessibleName = displayName ?? servantName;
+  const accessibleName = displayName ?? formatServantName(servantName);
 
   useEffect(() => {
     return () => {

@@ -1113,6 +1113,7 @@ const DateAxisTrack = memo(function DateAxisTrack({
   onReanchorBalances?: () => void;
   onSelectDay: (day: string) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   return (
     <header className="timeline-date-axis">
       <div className="timeline-start-cell timeline-start-heading">
@@ -1147,7 +1148,7 @@ const DateAxisTrack = memo(function DateAxisTrack({
           if (hasSessions) {
             tooltipLines.push(
               daySessions.length === 1
-                ? `Saved plan: ${daySessions[0]!.target.name}`
+                ? `Saved plan: ${formatServantName(daySessions[0]!.target.name)}`
                 : `${daySessions.length} saved plans`,
             );
           }

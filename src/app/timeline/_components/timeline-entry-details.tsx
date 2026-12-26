@@ -2,6 +2,7 @@
 import { useStoryCatalogue } from "./story-catalogue-provider";
 
 import Image from "next/image";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
 import { EventRewardSummary } from "./event-reward-summary";
@@ -473,6 +474,7 @@ export function TimelineIncomeDetails({
   onClose: () => void;
   onBack?: () => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const excludedCount = cell.contributions.filter(
     (reward) => !reward.included && reward.inclusionResolved,
   ).length;
@@ -653,7 +655,7 @@ export function TimelineIncomeDetails({
           {cell.sessionChanges.map((change) => (
             <li key={change.id}>
               <span className="timeline-resource-breakdown-head">
-                <span>{change.targetName}</span>
+                <span>{formatServantName(change.targetName)}</span>
                 <strong>{signedAmount(change.amount)}</strong>
               </span>
               <small>

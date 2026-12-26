@@ -105,13 +105,21 @@ function formatRateLabel(rate: number): string {
   return Number.isInteger(pct) ? `${pct}%` : `${Number(pct.toFixed(2))}%`;
 }
 
-function compactBannerTitle(bannerName: string, servantName: string): string {
-  if (!servantName) return bannerName;
-  const escaped = servantName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const trimmed = bannerName
-    .replace(new RegExp(`\\s*[:\\-–—]\\s*${escaped}\\s*$`, "i"), "")
-    .trim();
-  return trimmed || bannerName;
+function compactBannerTitle(
+  bannerName: string,
+  servantNames: string | readonly string[],
+): string {
+  const candidates = (
+    typeof servantNames === "string" ? [servantNames] : servantNames
+  ).filter(Boolean);
+  for (const servantName of candidates) {
+    const escaped = servantName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const trimmed = bannerName
+      .replace(new RegExp(`\\s*[:\\-–—]\\s*${escaped}\\s*$`, "i"), "")
+      .trim();
+    if (trimmed && trimmed !== bannerName) return trimmed;
+  }
+  return bannerName;
 }
 
 type StatusToast = {
@@ -900,7 +908,7 @@ export function TimelineDayDetails({
         : "";
       const savedCampaignTitle = compactBannerTitle(
         editingSession.banner.name,
-        editingSession.target.name,
+        [savedTargetDisplay, editingSession.target.name],
       );
       const snapshotLabel = savedTargetDisplay || editingSession.banner.name;
       const snapshotSubtitle =
@@ -1086,7 +1094,8 @@ export function TimelineDayDetails({
           )
         : null;
     const label =
-      stripped ?? compactBannerTitle(selectedBanner.name, targetName);
+      stripped ??
+      compactBannerTitle(selectedBanner.name, [displayTargetName, targetName]);
     return normaliseSearchText(label) !== normaliseSearchText(displayTargetName)
       ? label
       : null;

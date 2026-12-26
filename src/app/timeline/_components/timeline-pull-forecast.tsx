@@ -8,6 +8,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import type { PersonalChangeMarker } from "../_lib/planner-change-markers";
 import { personalChangeKind } from "./personal-change-markers";
 import {
@@ -203,6 +204,7 @@ function buildSavedPlanPinTooltip(
   plans: readonly SummonSession[],
   sessionBalances?: ReadonlyMap<string, SummonSessionBalance>,
   shortfallIds?: ReadonlySet<string>,
+  formatServantName: (name: string) => string = (name) => name,
 ) {
   let totalPulls = 0;
   let quartz = 0;
@@ -222,12 +224,19 @@ function buildSavedPlanPinTooltip(
   const lines: string[] = [];
   if (plans.length === 1) {
     const plan = plans[0]!;
-    lines.push(plan.target.name);
-    if (plan.banner.name && plan.banner.name !== plan.target.name) {
+    const displayName = formatServantName(plan.target.name);
+    lines.push(displayName);
+    if (
+      plan.banner.name &&
+      plan.banner.name !== plan.target.name &&
+      plan.banner.name !== displayName
+    ) {
       lines.push(plan.banner.name);
     }
   } else {
-    const names = plans.slice(0, 2).map((plan) => plan.target.name);
+    const names = plans
+      .slice(0, 2)
+      .map((plan) => formatServantName(plan.target.name));
     const extra = plans.length - names.length;
     lines.push(
       `${plans.length} saved plans: ${names.join(", ")}${extra > 0 ? ` +${extra} more` : ""}`,
@@ -419,6 +428,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
   reserveWarningDays?: ReadonlySet<string>;
   onOpenPlan?: (session: SummonSession) => void;
 }) {
+  const { formatServantName } = useCommunitySpellings();
   const dailySnapshots = useMemo(
     () => buildDailyClosingSnapshots(days, incomeCells, startingBalances),
     [days, incomeCells, startingBalances],
@@ -511,6 +521,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
                   plans,
                   sessionBalances,
                   shortfallIds,
+                  formatServantName,
                 )}
                 aria-label={`${plans.length} saved ${plans.length === 1 ? "plan" : "plans"} for ${formatCalendarDay(day)}${shortfall ? ". Resource shortfall." : ""}`}
                 popoverTarget={
@@ -547,7 +558,7 @@ export const TimelinePullForecast = memo(function TimelinePullForecast({
                       onOpenPlan(plan);
                     }}
                   >
-                    {plan.target.name}
+                    {formatServantName(plan.target.name)}
                     {shortfallIds?.has(plan.id) ? " · Shortfall" : ""}
                   </button>
                 ))}

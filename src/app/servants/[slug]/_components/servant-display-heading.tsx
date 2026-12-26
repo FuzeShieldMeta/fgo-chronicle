@@ -30,3 +30,8 @@ export function ServantDisplayHeading({
     </div>
   );
 }
+
+export function ServantDisplayName({ officialName }: { officialName: string }) {
+  const { formatServantName } = useCommunitySpellings();
+  return <>{formatServantName(officialName)}</>;
+}
