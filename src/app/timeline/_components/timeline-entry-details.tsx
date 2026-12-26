@@ -42,6 +42,7 @@ import {
 } from "~/app/timeline/_lib/timeline-rail-artwork";
 import Link from "next/link";
 import { kofiSupportUrl } from "~/app/_lib/support";
+import { officialNaNoticeUrl } from "~/shared/fandom-wiki.mjs";
 import { api } from "~/trpc/react";
 import { formatSignedDelta } from "../_lib/schedule-date";
 import type { TimelineEntry } from "../_lib/timeline-types";
@@ -898,7 +899,7 @@ export function TimelineEntryDetails({
                 {deadline.note ? <small>{deadline.note}</small> : null}
                 {deadline.sourceUrl ? (
                   <a
-                    className="timeline-source-link"
+                    className="timeline-source-link btn-external-quiet"
                     href={deadline.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1088,23 +1089,31 @@ export function TimelineEntryDetails({
           </dl>
           {data?.kind === "EVENT" && data.globalSourceUrl ? (
             <a
-              className="timeline-source-link"
+              className="timeline-source-link btn-external-quiet"
               href={data.globalSourceUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
-              Global source <span aria-hidden="true">↗</span>
+              {officialNaNoticeUrl(data.globalSourceUrl)
+                ? "Official notice"
+                : "Global source"}{" "}
+              <span aria-hidden="true">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
-          {data?.sourceUrl && data.sourceUrl !== resolvedWikiUrl ? (
+          {data?.sourceUrl &&
+          data.sourceUrl !== resolvedWikiUrl &&
+          (data.kind !== "EVENT" || data.sourceUrl !== data.globalSourceUrl) ? (
             <a
-              className="timeline-source-link"
+              className="timeline-source-link btn-external-quiet"
               href={data.sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
-              View source <span aria-hidden="true">↗</span>
+              {officialNaNoticeUrl(data.sourceUrl)
+                ? "Official notice"
+                : "Reference source"}{" "}
+              <span aria-hidden="true">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}

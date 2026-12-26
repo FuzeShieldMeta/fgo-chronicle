@@ -2169,7 +2169,7 @@ export function TimelineSearchDetails({
         ) : null}
 
         {enabled && current && search.data && !search.data.results.length ? (
-          <p className="timeline-search-empty">
+          <p className="timeline-search-empty" role="status">
             No matching banners or events. Try a servant name or a shorter
             title.
           </p>
@@ -2178,7 +2178,10 @@ export function TimelineSearchDetails({
           search.data &&
           search.data.results.length > 0 &&
           totalVisibleCount === 0 ? (
-          <div className="timeline-search-empty timeline-search-filter-empty">
+          <div
+            className="timeline-search-empty timeline-search-filter-empty"
+            role="status"
+          >
             <p>
               No{" "}
               {formatFilter === "paid"

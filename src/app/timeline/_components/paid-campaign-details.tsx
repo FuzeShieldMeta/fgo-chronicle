@@ -2,7 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
 import { handleSearchInputEscape } from "~/app/_lib/use-search-shortcut";
 import {
@@ -284,6 +292,17 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
   const [exportError, setExportError] = useState<string | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const slotButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const slotSearchInputRef = useRef<HTMLInputElement>(null);
+  const filterSearchInputRef = useRef<HTMLInputElement>(null);
+  const clearSlotSearch = useCallback(() => {
+    setSlotSearch("");
+    slotSearchInputRef.current?.focus();
+  }, []);
+  const clearFilterSearch = useCallback((resetGroup = false) => {
+    setQuery("");
+    if (resetGroup) setGroupFilter("ALL");
+    filterSearchInputRef.current?.focus();
+  }, []);
 
   const storageCampaignKey = entry.campaignKey ?? entry.key;
   const ratings = controlledRatings ?? uncontrolledRatings;
@@ -710,7 +729,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
         <section className="timeline-detail-section">
           <p className="timeline-details-message">
             Pool lineup not yet curated for this campaign. Check the official
-            announcement link below for full details.
+            announcement link above for full details.
           </p>
         </section>
       ) : isDestinyOrder ? (
@@ -880,52 +899,60 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                             });
                           }}
                         >
-                          <div className="paid-slot-picker-header">
-                            <h3>Select {activeSlot.label}</h3>
-                            <button
-                              type="button"
-                              className="timeline-tonal-button timeline-pickup-action-btn"
-                              onClick={() => {
-                                const returnKey = activeSlot.sourceKey;
-                                setActiveSlotKey(null);
-                                requestAnimationFrame(() => {
-                                  slotButtonRefs.current[returnKey]?.focus();
-                                });
-                              }}
-                            >
-                              Done
-                            </button>
-                          </div>
-                          <div className="paid-slot-search-wrap">
-                            <input
-                              type="search"
-                              className="paid-filter-input"
-                              value={slotSearch}
-                              aria-label={`Search ${activeSlot.label} servants`}
-                              placeholder={`Search ${activeSlot.label} servants…`}
-                              maxLength={
-                                timelineSearchLimits.maximumQueryCharacters
-                              }
-                              onChange={(e) => setSlotSearch(e.target.value)}
-                              onKeyDown={(event) =>
-                                handleSearchInputEscape(event, slotSearch, () =>
-                                  setSlotSearch(""),
-                                )
-                              }
-                            />
-                            {slotSearch ? (
+                          <div className="paid-slot-picker-sticky">
+                            <div className="paid-slot-picker-header">
+                              <h3>Select {activeSlot.label}</h3>
                               <button
                                 type="button"
-                                className="paid-slot-search-clear"
-                                aria-label={`Clear ${activeSlot.label} search`}
-                                onClick={() => setSlotSearch("")}
+                                className="timeline-tonal-button timeline-pickup-action-btn"
+                                onClick={() => {
+                                  const returnKey = activeSlot.sourceKey;
+                                  setActiveSlotKey(null);
+                                  requestAnimationFrame(() => {
+                                    slotButtonRefs.current[returnKey]?.focus();
+                                  });
+                                }}
                               >
-                                Clear
+                                Done
                               </button>
-                            ) : null}
+                            </div>
+                            <div className="paid-slot-search-wrap">
+                              <input
+                                ref={slotSearchInputRef}
+                                type="search"
+                                className="paid-filter-input"
+                                value={slotSearch}
+                                aria-label={`Search ${activeSlot.label} servants`}
+                                placeholder={`Search ${activeSlot.label} servants…`}
+                                maxLength={
+                                  timelineSearchLimits.maximumQueryCharacters
+                                }
+                                onChange={(e) => setSlotSearch(e.target.value)}
+                                onKeyDown={(event) =>
+                                  handleSearchInputEscape(
+                                    event,
+                                    slotSearch,
+                                    () => setSlotSearch(""),
+                                  )
+                                }
+                              />
+                              {slotSearch ? (
+                                <button
+                                  type="button"
+                                  className="paid-slot-search-clear"
+                                  aria-label={`Clear ${activeSlot.label} search`}
+                                  onClick={clearSlotSearch}
+                                >
+                                  Clear
+                                </button>
+                              ) : null}
+                            </div>
                           </div>
                           {activeSlotCandidates.length === 0 ? (
-                            <div className="timeline-details-message timeline-filter-empty">
+                            <div
+                              className="timeline-details-message timeline-filter-empty"
+                              role="status"
+                            >
                               <p>
                                 No {activeSlot.label} Servants match “
                                 {slotSearch.trim()}”.
@@ -933,7 +960,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                               <button
                                 type="button"
                                 className="timeline-tonal-button timeline-pickup-action-btn"
-                                onClick={() => setSlotSearch("")}
+                                onClick={clearSlotSearch}
                               >
                                 Clear filter
                               </button>
@@ -998,6 +1025,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
               <div className="paid-filter-bar">
                 <div className="paid-slot-search-wrap paid-filter-search-wrap">
                   <input
+                    ref={filterSearchInputRef}
                     type="search"
                     className="paid-filter-input"
                     value={query}
@@ -1014,7 +1042,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                       type="button"
                       className="paid-slot-search-clear"
                       aria-label="Clear servant search"
-                      onClick={() => setQuery("")}
+                      onClick={() => clearFilterSearch()}
                     >
                       Clear
                     </button>
@@ -1022,12 +1050,15 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 </div>
               </div>
               {filteredPools.length === 0 ? (
-                <div className="timeline-details-message timeline-filter-empty">
+                <div
+                  className="timeline-details-message timeline-filter-empty"
+                  role="status"
+                >
                   <p>No slots match “{query.trim()}”.</p>
                   <button
                     type="button"
                     className="timeline-tonal-button timeline-pickup-action-btn"
-                    onClick={() => setQuery("")}
+                    onClick={() => clearFilterSearch()}
                   >
                     Clear filter
                   </button>
@@ -1091,6 +1122,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
             <div className="paid-filter-bar">
               <div className="paid-slot-search-wrap paid-filter-search-wrap">
                 <input
+                  ref={filterSearchInputRef}
                   type="search"
                   className="paid-filter-input"
                   value={query}
@@ -1107,7 +1139,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                     type="button"
                     className="paid-slot-search-clear"
                     aria-label="Clear servant search"
-                    onClick={() => setQuery("")}
+                    onClick={() => clearFilterSearch()}
                   >
                     Clear
                   </button>
@@ -1221,7 +1253,10 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 ) : null}
               </div>
               {displayedEvalPools.length === 0 ? (
-                <div className="timeline-details-message timeline-filter-empty">
+                <div
+                  className="timeline-details-message timeline-filter-empty"
+                  role="status"
+                >
                   <p>
                     No pools match the current filter
                     {query.trim() ? ` (“${query.trim()}”)` : ""}.
@@ -1229,10 +1264,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                   <button
                     type="button"
                     className="timeline-tonal-button timeline-pickup-action-btn"
-                    onClick={() => {
-                      setQuery("");
-                      setGroupFilter("ALL");
-                    }}
+                    onClick={() => clearFilterSearch(true)}
                   >
                     Clear filter
                   </button>
@@ -1324,7 +1356,10 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
               )}
             </>
           ) : filteredPools.length === 0 ? (
-            <div className="timeline-details-message timeline-filter-empty">
+            <div
+              className="timeline-details-message timeline-filter-empty"
+              role="status"
+            >
               <p>
                 No pools match the current filter
                 {query.trim() ? ` (“${query.trim()}”)` : ""}.
@@ -1335,6 +1370,7 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
                 onClick={() => {
                   setQuery("");
                   setGroupFilter("ALL");
+                  filterSearchInputRef.current?.focus();
                 }}
               >
                 Clear filter
@@ -1378,13 +1414,13 @@ export const PaidCampaignDetails = memo(function PaidCampaignDetails({
           <ul className="timeline-source-links">
             <li>
               <a
-                className="timeline-pickup-source paid-source-row"
+                className="timeline-pickup-source paid-source-row btn-external-quiet"
                 href={entry.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 {entry.status === "OFFICIAL"
-                  ? "Official announcement"
+                  ? "Official notice"
                   : "Reference source"}{" "}
                 <span aria-hidden="true">↗</span>
                 <span className="sr-only"> (opens in a new tab)</span>

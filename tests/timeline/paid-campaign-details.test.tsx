@@ -638,6 +638,7 @@ describe("PaidCampaignDetails", () => {
     fireEvent.change(slotInput, { target: { value: "zzzzz" } });
     fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(slotInput.value).toBe("");
+    expect(document.activeElement).toBe(slotInput);
 
     // Browse slots empty state + Clear button
     fireEvent.click(screen.getByRole("tab", { name: /Browse slots/i }));
@@ -650,5 +651,6 @@ describe("PaidCampaignDetails", () => {
       screen.getByRole("button", { name: "Clear servant search" }),
     );
     expect(browseInput.value).toBe("");
+    expect(document.activeElement).toBe(browseInput);
   });
 });

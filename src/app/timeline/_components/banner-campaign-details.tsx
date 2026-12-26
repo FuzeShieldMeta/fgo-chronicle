@@ -346,7 +346,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         url: pickup.sourceUrl,
         label:
           pickups.length === 1
-            ? "Official announcement"
+            ? "Official notice"
             : pickup.name.startsWith(`${entry.name}: `)
               ? pickup.name.slice(entry.name.length + 2)
               : pickup.name,
@@ -756,7 +756,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
             {uniqueSources.map((source) => (
               <li key={source.url}>
                 <a
-                  className="timeline-pickup-source"
+                  className="timeline-pickup-source btn-external-quiet"
                   href={source.url}
                   target="_blank"
                   rel="noopener noreferrer"

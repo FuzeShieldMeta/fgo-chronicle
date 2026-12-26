@@ -108,6 +108,7 @@
   --md-personal-summon: var(--md-income-ticket);
   --timeline-income-change-marker-size: 10px;
   --md-shadow: rgb(24 28 35 / 20%);
+  --md-shadow-elevated: 0 8px 24px rgb(15 23 42 / 16%);
   --md-control-height: 44px;
   --md-control-radius: 4px;
   --md-control-label-size: 0.8125rem;
@@ -242,6 +243,7 @@
   --md-reserve-warning-surface: #3b161b;
   --md-reserve-warning-ink: #fca5a5;
   --md-shadow: rgb(0 0 0 / 45%);
+  --md-shadow-elevated: 0 10px 28px rgb(0 0 0 / 55%);
   --md-resource-hover-base: 90%;
   --swiss-row-hover-bg: color-mix(
     in srgb,
@@ -2524,9 +2526,22 @@ a.timeline-tonal-button {
 }
 
 .timeline-pickup-source {
-  display: inline-block;
-  margin-top: 12px;
-  font-size: var(--timeline-type-label);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--md-border-strong);
+  border-radius: var(--md-control-radius);
+  font-size: var(--timeline-type-dense);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.timeline-pickup-source:focus-visible {
+  outline: var(--md-focus-ring);
+  outline-offset: 2px;
 }
 
 .timeline-servant-group h4 {
@@ -9273,9 +9288,6 @@ button[aria-busy="true"],
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 @media (max-width: 359px) {
@@ -9319,7 +9331,10 @@ button[aria-busy="true"],
 
 .paid-slot-picker {
   grid-column: 1 / -1;
-  padding: 10px 12px;
+  max-height: min(60dvh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 10px;
   border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
   background: var(--md-surface);
@@ -9332,6 +9347,20 @@ button[aria-busy="true"],
 .paid-slot-picker:focus-visible {
   outline: var(--md-focus-ring);
   outline-offset: 2px;
+}
+
+.paid-slot-picker-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0 6px;
+  margin-block-end: 8px;
+  border-bottom: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
+}
+
+.paid-slot-picker-sticky .paid-slot-search-wrap {
+  margin-bottom: 0;
 }
 
 .paid-slot-picker-header {
@@ -9667,6 +9696,10 @@ button[aria-busy="true"],
     font-size: 16px;
   }
 
+  .timeline-details input[type="search"] {
+    min-height: 44px;
+  }
+
   .timeline-pickup-atlas-link,
   .servant-share-button,
   .timeline-matched-servant-btn,
@@ -9692,7 +9725,16 @@ button[aria-busy="true"],
     font-size: 16px;
   }
 
-  .timeline-details :is(button, summary),
+  .timeline-details
+    :is(
+      button:not(
+        .summon-listbox-filter-clear,
+        .timeline-schedule-filter-clear,
+        .timeline-search-clear-btn,
+        .paid-slot-search-clear
+      ),
+      summary
+    ),
   .timeline-toolbar button {
     min-height: 44px;
   }
@@ -11323,30 +11365,30 @@ button[aria-busy="true"],
 
 .timeline-matched-servants-box {
   display: grid;
-  border: 1px solid var(--search-hairline);
+  border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
-  background: var(--search-l1-surface);
-  box-shadow: var(--search-l1-shadow);
+  background: var(--md-surface-low);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   overflow: hidden;
 }
 
 .timeline-matched-servant-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--search-primary-avatar-gap, 12px);
+  gap: 12px;
   padding: 10px 12px;
   min-width: 0;
 }
 
 .timeline-matched-servant-row .servant-thumbnail {
-  width: var(--search-matched-avatar-size, 74px);
-  height: var(--search-matched-avatar-size, 74px);
+  width: 74px;
+  height: 74px;
   aspect-ratio: 1 / 1;
   flex-shrink: 0;
 }
 
 .timeline-matched-servant-row + .timeline-matched-servant-row {
-  border-top: 1px solid var(--search-hairline-subtle);
+  border-top: 1px solid var(--md-outline-variant);
 }
 
 .timeline-matched-servant-info {
@@ -11363,7 +11405,7 @@ button[aria-busy="true"],
 
 .timeline-matched-servant-name {
   color: var(--md-on-surface);
-  font-size: var(--search-primary-name-size, 1.125rem);
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: break-word;
@@ -11374,22 +11416,22 @@ button[aria-busy="true"],
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: var(--search-muted);
-  font-size: var(--search-primary-class-size, 0.90625rem);
+  color: var(--md-on-surface-variant);
+  font-size: 0.90625rem;
   font-weight: 400;
   line-height: 1.25;
 }
 
 .timeline-matched-servant-meta {
   margin: 0;
-  color: var(--search-muted);
+  color: var(--md-on-surface-variant);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
 }
 
 .timeline-search-gold-note {
-  color: var(--search-gold-ink);
+  color: var(--paid-tag-ink);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -11483,9 +11525,9 @@ button[aria-busy="true"],
   min-height: 32px;
   padding: 6px 12px;
   border: 0;
-  border-top: 1px solid var(--search-hairline-subtle);
+  border-top: 1px solid var(--md-outline-variant);
   background: transparent;
-  color: var(--search-link);
+  color: var(--md-primary);
   font-size: 0.75rem;
   font-weight: 600;
   text-align: center;
@@ -11607,11 +11649,6 @@ button[aria-busy="true"],
   background: var(--search-l1-surface);
   color: var(--md-on-surface);
   font-size: 0.875rem;
-}
-
-.timeline-search-input-wrap input[type="search"]::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  appearance: none;
 }
 
 .timeline-search-input-wrap input[type="search"]:focus-visible {
@@ -15852,7 +15889,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   border: 1px solid var(--md-border-strong);
   border-radius: var(--md-control-radius);
   background: var(--md-surface);
-  box-shadow: var(--md-shadow-elevated, 0 8px 24px rgb(15 23 42 / 0.16));
+  box-shadow: var(--md-shadow-elevated);
 }
 
 .summon-listbox-filter-wrap {
@@ -16041,9 +16078,24 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 
 .timeline-search-clear-btn:focus-visible,
 .schedule-search-clear:focus-visible,
-.paid-slot-search-clear:focus-visible {
+.paid-slot-search-clear:focus-visible,
+.timeline-schedule-filter-clear:focus-visible,
+.directory-search-clear:focus-visible,
+.summon-listbox-filter-clear:focus-visible {
   outline: var(--md-focus-ring);
   outline-offset: 1px;
+}
+
+:is(
+  .timeline-search-input-wrap input,
+  .timeline-schedule-filter-wrap input,
+  .summon-listbox-filter-input,
+  .paid-filter-input,
+  .schedule-search-input,
+  .directory-search-wrap .sheet-input
+)::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 @media (pointer: coarse), (max-width: 639px) {
@@ -16244,6 +16296,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 .btn-external-quiet,
 .timeline-external-ref-link,
 .timeline-pickup-atlas-link,
+.timeline-pickup-source,
+.timeline-source-link,
 .schedule-wiki-btn {
   background: transparent;
   border-color: var(--md-border-strong);
@@ -16258,6 +16312,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 .timeline-matched-servant-btn.btn-external-quiet:hover,
 .timeline-external-ref-link:hover,
 .timeline-pickup-atlas-link:hover,
+.timeline-pickup-source:hover,
+.timeline-source-link:hover,
 .schedule-wiki-btn:hover {
   background: var(--btn-secondary-hover-bg);
   border-color: var(--md-outline);
