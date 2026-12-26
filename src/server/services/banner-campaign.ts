@@ -7,6 +7,7 @@ import { normaliseBannerTitle } from "./banner-family-association";
 import { jpServantClass } from "./servant-name-lookup";
 import { servantClassLabel } from "~/shared/servant-class.mjs";
 import { isJpBannerPickupUrl } from "./jp-banner-source-url";
+import { UNKNOWN_RARITY_RANK } from "~/shared/featured-servants";
 import { projectedScheduleTitle } from "~/shared/schedule-display-title";
 
 const japaneseScript =
@@ -135,7 +136,7 @@ export function publicBannerLabel(
     sourceStartsAt?: Date | null;
     campaignName?: string | null;
   },
-  servants: readonly { name: string; rarity: number | null }[],
+  servants: readonly { id?: number; name: string; rarity: number | null }[],
 ) {
   if (!japaneseScript.test(banner.name)) {
     return projectedScheduleTitle(banner.name, banner);
@@ -151,7 +152,14 @@ export function publicBannerLabel(
     servants.length > 0 && servants.every(({ name }) => usesEnglishLabel(name));
   const englishServantList = hasEnglishServants
     ? [...servants]
-        .sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0))
+        .sort(
+          (a, b) =>
+            (b.rarity ?? UNKNOWN_RARITY_RANK) -
+              (a.rarity ?? UNKNOWN_RARITY_RANK) ||
+            (a.id !== undefined && b.id !== undefined
+              ? a.id - b.id
+              : a.name.localeCompare(b.name, "en")),
+        )
         .map(({ name }) => name)
         .join(" / ")
     : "";

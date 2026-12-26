@@ -265,7 +265,7 @@ export const bannerRouter = createTRPCRouter({
         const servants = await getCachedServantCatalogue();
         return servants
           .filter((servant) => servant.name.toLowerCase().includes(needle))
-          .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+          .sort((a, b) => a.name.localeCompare(b.name, "en") || a.id - b.id)
           .slice(0, input.limit)
           .map(({ id, name, className }) => ({ id, name, className }));
       }

@@ -136,6 +136,38 @@ describe("Lucky Bag pool evaluation and ranking", () => {
       {},
     );
     expect(ranked.map((p) => p.id)).toEqual(["pool-a", "pool-b", "pool-z"]);
+
+    const mixedSlotRanked = rankLuckyBagPools(
+      [
+        {
+          id: "null-slot-early-sort",
+          label: "Fallback Pool",
+          sortOrder: 0,
+          slotIndex: null,
+          ssrServantIds: [1, 2],
+        },
+        {
+          id: "slot-two",
+          label: "Slot Two",
+          sortOrder: 5,
+          slotIndex: 2,
+          ssrServantIds: [3, 4],
+        },
+        {
+          id: "slot-one",
+          label: "Slot One",
+          sortOrder: 9,
+          slotIndex: 1,
+          ssrServantIds: [5, 6],
+        },
+      ],
+      {},
+    );
+    expect(mixedSlotRanked.map((p) => p.id)).toEqual([
+      "null-slot-early-sort",
+      "slot-one",
+      "slot-two",
+    ]);
   });
 
   it("cycles GSSR ratings through undefined -> want -> okay -> skip -> undefined", () => {

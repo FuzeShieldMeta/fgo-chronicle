@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  atlasAcademyServantUrl,
+  compareServantsByDisplayName,
   emptyServantRosterFilters,
   fitServantThumbnailGrid,
   fitServantThumbnails,
@@ -9,6 +11,7 @@ import {
   normaliseServantClassName,
   servantAtlasUrl,
   servantMatchesRosterFilters,
+  sortBannerFeaturedTargets,
   sortFeaturedServants,
   type FeaturedServant,
 } from "~/shared/featured-servants";
@@ -101,6 +104,18 @@ describe("featured-servants helpers", () => {
   });
 
   it("builds NA vs JP Atlas Academy URLs and sorts by rarity desc then ID asc", () => {
+    expect(atlasAcademyServantUrl(284, true)).toBe(
+      "https://apps.atlasacademy.io/db/NA/servant/284",
+    );
+    expect(atlasAcademyServantUrl(316, false)).toBe(
+      "https://apps.atlasacademy.io/db/JP/servant/316",
+    );
+    expect(atlasAcademyServantUrl(99, null)).toBe(
+      "https://apps.atlasacademy.io/db/JP/servant/99",
+    );
+    expect(atlasAcademyServantUrl(99, undefined)).toBe(
+      "https://apps.atlasacademy.io/db/JP/servant/99",
+    );
     expect(servantAtlasUrl(castoria)).toBe(
       "https://apps.atlasacademy.io/db/NA/servant/284/skill-1",
     );
@@ -118,6 +133,34 @@ describe("featured-servants helpers", () => {
       castoria,
     ]);
     expect(sorted.map((s) => s.id)).toEqual([284, 316, 10, 5]);
+  });
+
+  it("sorts banner featured targets by rarity desc, solo rate-up first, then servant ID asc", () => {
+    const targets = [
+      { soloRateUp: false, servant: { id: 316, rarity: 5 } },
+      { soloRateUp: true, servant: { id: 10, rarity: 3 } },
+      { soloRateUp: true, servant: { id: 284, rarity: 5 } },
+      { soloRateUp: false, servant: { id: 150, rarity: 5 } },
+      { soloRateUp: false, servant: { id: 5, rarity: null } },
+    ];
+    expect(sortBannerFeaturedTargets(targets).map((t) => t.servant.id)).toEqual(
+      [284, 150, 316, 10, 5],
+    );
+  });
+
+  it("compares servants by formatted display name with deterministic ID tie-breaker", () => {
+    const altria = { id: 2, name: "Altria Pendragon" };
+    const astolfo = { id: 94, name: "Astolfo" };
+    const dupA = { id: 20, name: "Nero Claudius" };
+    const dupB = { id: 5, name: "Nero Claudius" };
+
+    expect(compareServantsByDisplayName(altria, astolfo)).toBeLessThan(0);
+    expect(
+      compareServantsByDisplayName(altria, astolfo, (name) =>
+        name.replace("Altria", "Artoria"),
+      ),
+    ).toBeLessThan(0);
+    expect(compareServantsByDisplayName(dupA, dupB)).toBeGreaterThan(0);
   });
 });
 
