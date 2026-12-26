@@ -21,6 +21,7 @@ import {
   isPaidBannerFormat,
 } from "~/shared/banner-format";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { SpineDotRail, SpineGapRail } from "~/app/_components/spine";
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import {
   compareServantsByDisplayName,
@@ -1206,9 +1207,11 @@ export const TimelineSearchResult = memo(function TimelineSearchResult({
         </span>
       </div>
 
-      <div className="timeline-search-spine-col" aria-hidden="true">
-        <span className="timeline-search-spine-dot" data-spine={spineState} />
-      </div>
+      <SpineDotRail
+        tone={spineState}
+        colClassName="timeline-search-spine-col"
+        dotClassName="timeline-search-spine-dot"
+      />
 
       <div className="timeline-search-content-col">
         <button
@@ -2302,12 +2305,11 @@ export function TimelineSearchDetails({
                         aria-hidden="true"
                       >
                         <span />
-                        <span className="timeline-search-spine-col">
-                          <span
-                            className="timeline-search-gap-dot"
-                            data-gap-kind={gapStrip.kind}
-                          />
-                        </span>
+                        <SpineGapRail
+                          colClassName="timeline-search-spine-col"
+                          dotClassName="timeline-search-gap-dot"
+                          gapKind={gapStrip.kind}
+                        />
                         <span className="timeline-search-gap-label">
                           {gapStrip.text}
                         </span>

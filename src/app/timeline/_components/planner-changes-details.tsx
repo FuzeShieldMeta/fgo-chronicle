@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { SpineDotRail, SpineGapRail } from "~/app/_components/spine";
 import { useServantLinkPreference } from "~/app/_components/servant-link-preference-provider";
 import { TimelinePanel } from "./timeline-panel";
 import { TimelinePanelHeader } from "./timeline-panel-header";
@@ -410,12 +411,11 @@ function SummonPlanRow({
       {gap ? (
         <li className="timeline-plans-gap-row" data-gap-kind={gap.kind}>
           <div aria-hidden="true" />
-          <div className="timeline-plans-spine-col" aria-hidden="true">
-            <span
-              className="timeline-plans-gap-dot"
-              data-gap-kind={gap.kind === "overlap" ? "overlap" : undefined}
-            />
-          </div>
+          <SpineGapRail
+            colClassName="timeline-plans-spine-col"
+            dotClassName="timeline-plans-gap-dot"
+            gapKind={gap.kind === "overlap" ? "overlap" : undefined}
+          />
           <div className="timeline-plans-gap-label">
             {gap.kind === "overlap"
               ? "Same day"
@@ -440,9 +440,11 @@ function SummonPlanRow({
           <span className="timeline-plans-rail-year">{rail.year}</span>
           <span className="timeline-plans-rail-rel">{rail.relative}</span>
         </div>
-        <div className="timeline-plans-spine-col" aria-hidden="true">
-          <span className="timeline-plans-spine-dot" data-spine={spine} />
-        </div>
+        <SpineDotRail
+          tone={spine}
+          colClassName="timeline-plans-spine-col"
+          dotClassName="timeline-plans-spine-dot"
+        />
         <div className="timeline-plans-content-col">
           <div className="timeline-plans-card-body">
             <div className="timeline-plans-card-header">
@@ -837,12 +839,11 @@ function WishlistPlanRow({
         <span className="timeline-plans-rail-year">{rail.year}</span>
         <span className="timeline-plans-rail-rel">{rail.relative}</span>
       </div>
-      <div className="timeline-plans-spine-col" aria-hidden="true">
-        <span
-          className="timeline-plans-spine-dot"
-          data-spine={isPaidWishlist ? "paid" : "on-track"}
-        />
-      </div>
+      <SpineDotRail
+        tone={isPaidWishlist ? "paid" : "on-track"}
+        colClassName="timeline-plans-spine-col"
+        dotClassName="timeline-plans-spine-dot"
+      />
       <div className="timeline-plans-content-col">
         <div className="timeline-plans-card-header">
           {onOpenWishlistItem ? (

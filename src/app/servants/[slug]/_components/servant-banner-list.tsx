@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { SpineDotRail, SpineGapRail } from "~/app/_components/spine";
 
 import {
   formatCalendarDurationLabel,
@@ -237,9 +238,11 @@ export function ServantBannerList({
                 {gap ? (
                   <li className="servant-gap-row" aria-label={gap.text}>
                     <div className="servant-gap-rail" aria-hidden="true" />
-                    <div className="servant-spine-col" aria-hidden="true">
-                      <span className="servant-gap-dot" data-tone={gap.tone} />
-                    </div>
+                    <SpineGapRail
+                      colClassName="servant-spine-col"
+                      dotClassName="servant-gap-dot"
+                      tone={gap.tone}
+                    />
                     <div className="servant-gap-content" data-tone={gap.tone}>
                       {gap.text}
                     </div>
@@ -265,12 +268,11 @@ export function ServantBannerList({
                     ) : null}
                   </div>
 
-                  <div className="servant-spine-col" aria-hidden="true">
-                    <span
-                      className="servant-spine-dot"
-                      data-spine={spineTone}
-                    />
-                  </div>
+                  <SpineDotRail
+                    tone={spineTone}
+                    colClassName="servant-spine-col"
+                    dotClassName="servant-spine-dot"
+                  />
 
                   <div className="schedule-content-col">
                     <div className="schedule-row-head">

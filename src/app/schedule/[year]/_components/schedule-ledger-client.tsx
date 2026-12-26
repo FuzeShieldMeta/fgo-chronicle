@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { useCommunitySpellings } from "~/app/_components/community-spellings-provider";
+import { SpineDotRail } from "~/app/_components/spine";
 import {
   handleSearchInputEscape,
   useSearchShortcut,
@@ -1078,12 +1079,11 @@ export function ScheduleLedgerClient({
                           ) : null}
                         </div>
 
-                        <div className="schedule-spine-col" aria-hidden="true">
-                          <span
-                            className="schedule-spine-dot"
-                            data-spine={spineTone}
-                          />
-                        </div>
+                        <SpineDotRail
+                          tone={spineTone}
+                          colClassName="schedule-spine-col"
+                          dotClassName="schedule-spine-dot"
+                        />
 
                         <div className="schedule-content-col">
                           <div className="schedule-row-head">

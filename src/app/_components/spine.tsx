@@ -7,6 +7,43 @@ export type SpineStep = {
   description: string;
 };
 
+export function SpineDotRail({
+  tone,
+  colClassName,
+  dotClassName,
+}: {
+  tone: string;
+  colClassName: string;
+  dotClassName: string;
+}) {
+  return (
+    <div className={`swiss-spine-col ${colClassName}`} aria-hidden="true">
+      <span className={`swiss-spine-dot ${dotClassName}`} data-spine={tone} />
+    </div>
+  );
+}
+
+export function SpineGapRail({
+  colClassName,
+  dotClassName,
+  gapKind,
+  tone,
+}: {
+  colClassName: string;
+  dotClassName: string;
+  gapKind?: string;
+  tone?: string;
+}) {
+  return (
+    <div
+      className={`swiss-spine-col swiss-spine-gap-col ${colClassName}`}
+      aria-hidden="true"
+    >
+      <span className={dotClassName} data-gap-kind={gapKind} data-tone={tone} />
+    </div>
+  );
+}
+
 export function SpineList({ children }: { children: ReactNode }) {
   return <ol className="spine">{children}</ol>;
 }

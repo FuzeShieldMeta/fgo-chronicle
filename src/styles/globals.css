@@ -113,8 +113,17 @@
   --md-control-label-size: 0.8125rem;
   --md-field-text-size: 1rem;
   --md-focus-ring: 3px solid var(--md-primary);
+  --motion-fast: 120ms ease;
   --md-state-hover: color-mix(in srgb, var(--md-primary) 8%, transparent);
   --md-state-pressed: color-mix(in srgb, var(--md-primary) 16%, transparent);
+  --swiss-row-hover-bg: var(--md-surface-low);
+  --swiss-spine-standard: var(--md-primary);
+  --swiss-spine-paid: var(--paid-border);
+  --swiss-spine-event: var(--md-event);
+  --swiss-spine-ended: #64748b;
+  --paid-tag-bg: rgba(212, 169, 78, 0.16);
+  --paid-tag-hover-bg: rgba(212, 169, 78, 0.28);
+  --paid-tag-ink: #92400e;
   --md-elevation-control: 0 1px 3px var(--md-shadow);
   --md-elevation-panel: 0 2px 8px var(--md-shadow);
   --app-bar-height: 48px;
@@ -234,6 +243,22 @@
   --md-reserve-warning-ink: #fca5a5;
   --md-shadow: rgb(0 0 0 / 45%);
   --md-resource-hover-base: 90%;
+  --swiss-row-hover-bg: color-mix(
+    in srgb,
+    var(--md-primary) 7%,
+    var(--md-surface)
+  );
+  --swiss-spine-standard: color-mix(
+    in srgb,
+    var(--md-brand-action) 45%,
+    var(--md-primary)
+  );
+  --swiss-spine-paid: #d4a94e;
+  --swiss-spine-event: var(--md-event);
+  --swiss-spine-ended: #64748b;
+  --paid-tag-bg: rgba(212, 169, 78, 0.16);
+  --paid-tag-hover-bg: rgba(212, 169, 78, 0.3);
+  --paid-tag-ink: #f3d284;
 }
 
 * {
@@ -6716,6 +6741,9 @@ button[aria-busy="true"],
   color: var(--md-on-surface-variant);
   font-size: var(--timeline-type-label);
   cursor: pointer;
+  transition:
+    color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .timeline-tab-badge {
@@ -13723,25 +13751,13 @@ div.timeline-plans-servant-trigger .timeline-plans-servant-name {
 }
 
 .schedule-page {
-  --schedule-spine-banner: var(--md-primary);
-  --schedule-spine-paid: var(--paid-border);
-  --schedule-spine-event: var(--md-event);
-  --schedule-spine-ended: #64748b;
-  --schedule-row-hover-bg: var(--md-surface-low);
+  --schedule-spine-banner: var(--swiss-spine-standard);
+  --schedule-spine-paid: var(--swiss-spine-paid);
+  --schedule-spine-event: var(--swiss-spine-event);
+  --schedule-spine-ended: var(--swiss-spine-ended);
+  --schedule-row-hover-bg: var(--swiss-row-hover-bg);
   --schedule-rail-width: 82px;
   --schedule-content-gutter: 14px;
-}
-
-:root[data-theme="dark"] .schedule-page {
-  --schedule-spine-banner: color-mix(
-    in srgb,
-    var(--md-brand-action) 65%,
-    var(--md-primary)
-  );
-  --schedule-spine-paid: #d4a94e;
-  --schedule-spine-event: var(--md-event);
-  --schedule-spine-ended: #64748b;
-  --schedule-row-hover-bg: var(--md-surface-low);
 }
 
 .schedule-top-band {
@@ -14331,20 +14347,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   margin-top: 4px;
 }
 
-.schedule-spine-col {
-  position: relative;
-  display: flex;
-  justify-content: center;
-}
-
 .schedule-spine-col::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  transform: translateX(-50%);
   background: var(--schedule-spine-banner);
 }
 
@@ -14549,13 +14552,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .schedule-badge[data-tone="paid"] {
-  background: rgba(212, 169, 78, 0.18);
-  color: #92400e;
-}
-
-:root[data-theme="dark"] .schedule-badge[data-tone="paid"] {
-  background: rgba(212, 169, 78, 0.2);
-  color: #f3d284;
+  background: var(--paid-tag-bg);
+  color: var(--paid-tag-ink);
 }
 
 .schedule-row-link {
@@ -14981,10 +14979,10 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .servant-sheet {
-  --servant-spine-banner: var(--md-primary);
-  --servant-spine-paid: var(--paid-border);
-  --servant-spine-ended: #64748b;
-  --servant-row-hover-bg: var(--md-surface-low);
+  --servant-spine-banner: var(--swiss-spine-standard);
+  --servant-spine-paid: var(--swiss-spine-paid);
+  --servant-spine-ended: var(--swiss-spine-ended);
+  --servant-row-hover-bg: var(--swiss-row-hover-bg);
   --servant-rail-width: 82px;
   --schedule-content-gutter: 14px;
   width: min(100% - 32px, 980px);
@@ -14994,16 +14992,6 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   background: var(--md-surface);
   color: var(--md-on-surface);
   overflow-x: clip;
-}
-
-:root[data-theme="dark"] .servant-sheet {
-  --servant-spine-banner: color-mix(
-    in srgb,
-    var(--md-brand-action) 65%,
-    var(--md-primary)
-  );
-  --servant-spine-paid: #d4a94e;
-  --servant-spine-ended: #64748b;
 }
 
 .servant-top-band {
@@ -15221,13 +15209,8 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .servant-pity-badge[data-tone="positive"] {
-  background: rgba(5, 150, 105, 0.12);
-  color: #065f46;
-}
-
-:root[data-theme="dark"] .servant-pity-badge[data-tone="positive"] {
-  background: rgba(52, 211, 153, 0.14);
-  color: #34d399;
+  background: var(--md-pity-1-surface);
+  color: var(--md-pity-1-ink);
 }
 
 .servant-forecast-sub {
@@ -15238,13 +15221,9 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
 }
 
 .servant-pity-milestone {
-  color: #065f46;
+  color: var(--md-pity-1-ink);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-
-:root[data-theme="dark"] .servant-pity-milestone {
-  color: #34d399;
 }
 
 .servant-inline-note {
@@ -15350,20 +15329,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   white-space: nowrap;
 }
 
-.servant-spine-col {
-  position: relative;
-  display: flex;
-  justify-content: center;
-}
-
 .servant-spine-col::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  transform: translateX(-50%);
   background: var(--servant-spine-banner);
 }
 
