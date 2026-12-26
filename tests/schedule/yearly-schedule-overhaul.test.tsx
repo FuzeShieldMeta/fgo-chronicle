@@ -513,5 +513,14 @@ describe("ScheduleLedgerClient Swiss Spine overhaul", () => {
     fireEvent.change(searchInput, { target: { value: "artoria" } });
     expect(screen.queryByText("Altria Celebration Event")).toBeNull();
     expect(screen.getByText("Avalon Caster Pickup")).toBeTruthy();
+
+    // Year switch links preserve active ?q= alongside ?filter=
+    expect(
+      screen.getByRole("link", { name: "2028 Schedule" }).getAttribute("href"),
+    ).toBe("/schedule/2028?q=artoria");
+    fireEvent.click(screen.getByRole("button", { name: /^Banners\b/ }));
+    expect(
+      screen.getByRole("link", { name: "2028 Schedule" }).getAttribute("href"),
+    ).toBe("/schedule/2028?filter=Banners&q=artoria");
   });
 });

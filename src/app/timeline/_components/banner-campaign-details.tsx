@@ -260,7 +260,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
 
     for (const pickup of pickups) {
       const sortedServants = sortedServantsByPickupId.get(pickup.id) ?? [];
-      if (!showScheduleFilter || !parsedFilter) {
+      if (!parsedFilter) {
         matchInfo.set(pickup.id, {
           matchedIds: new Set<number>(),
           targetServantId: sortedServants[0]?.id,
@@ -292,7 +292,7 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         }
       }
 
-      if (titleMatches || matchedIds.size > 0) {
+      if (!showScheduleFilter || titleMatches || matchedIds.size > 0) {
         matchInfo.set(pickup.id, {
           matchedIds,
           targetServantId: bestMatchedServantId ?? sortedServants[0]?.id,
@@ -495,7 +495,10 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
         ) : null}
 
         {shownPickups.length === 0 ? (
-          <div className="timeline-details-message timeline-filter-empty">
+          <div
+            className="timeline-details-message timeline-filter-empty"
+            role="status"
+          >
             <p>No pickup rotations match “{servantFilter}”.</p>
             <button
               type="button"
@@ -674,7 +677,8 @@ export const BannerCampaignDetails = memo(function BannerCampaignDetails({
                                 </span>
                               ) : null}
                               <span>
-                                {servant.className ?? "Unknown class"}
+                                {normaliseServantClassName(servant.className) ||
+                                  "Unknown class"}
                               </span>
                             </small>
                           </span>

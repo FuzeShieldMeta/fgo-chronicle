@@ -647,9 +647,14 @@ export function ScheduleLedgerClient({
   }, [activeMonth]);
 
   const filterParam = filterToQueryParam(filter);
-  const yearFilterQuery = filterParam
-    ? `?filter=${encodeURIComponent(filterParam)}`
-    : "";
+  const yearFilterQuery = (() => {
+    const params = new URLSearchParams();
+    if (filterParam) params.set("filter", filterParam);
+    const trimmedQuery = query.trim();
+    if (trimmedQuery) params.set("q", trimmedQuery);
+    const serialised = params.toString();
+    return serialised ? `?${serialised}` : "";
+  })();
 
   const currentYearIndex = years.indexOf(year);
   const prevYear = currentYearIndex > 0 ? years[currentYearIndex - 1] : null;
@@ -906,7 +911,7 @@ export function ScheduleLedgerClient({
           ) : null}
 
           {groupEntries.length === 0 ? (
-            <div className="schedule-empty-state">
+            <div className="schedule-empty-state" role="status">
               <p>
                 {parsedQuery
                   ? `No ${filter === "All" ? "events or banners" : filter.toLowerCase()} match “${query.trim()}” in ${year}.`

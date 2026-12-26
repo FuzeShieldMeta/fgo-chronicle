@@ -218,9 +218,15 @@ export function groupCampaignBanners<
   });
 
   const counts = new Map<string, number>();
+  const canonicalGroupLabels = new Map<string, string>();
   for (const item of resolved) {
     if (!item.groupCandidate) continue;
-    counts.set(item.groupCandidate, (counts.get(item.groupCandidate) ?? 0) + 1);
+    const groupKey = normaliseSearchText(item.groupCandidate);
+    if (!groupKey) continue;
+    counts.set(groupKey, (counts.get(groupKey) ?? 0) + 1);
+    if (!canonicalGroupLabels.has(groupKey)) {
+      canonicalGroupLabels.set(groupKey, item.groupCandidate);
+    }
   }
   const groupOrder: Array<string | null> = [];
   const buckets = new Map<
@@ -235,14 +241,17 @@ export function groupCampaignBanners<
   >();
 
   for (const item of resolved) {
+    const groupKey = item.groupCandidate
+      ? normaliseSearchText(item.groupCandidate)
+      : "";
     const activeGroup =
-      item.groupCandidate &&
-      (counts.get(item.groupCandidate) ?? 0) >= MIN_GROUP_MEMBER_COUNT
-        ? item.groupCandidate
+      groupKey && (counts.get(groupKey) ?? 0) >= MIN_GROUP_MEMBER_COUNT
+        ? (canonicalGroupLabels.get(groupKey) ?? item.groupCandidate)
         : null;
-    if (!buckets.has(activeGroup)) {
-      groupOrder.push(activeGroup);
-      buckets.set(activeGroup, []);
+    const bucketKey = activeGroup ? groupKey : null;
+    if (!buckets.has(bucketKey)) {
+      groupOrder.push(bucketKey);
+      buckets.set(bucketKey, []);
     }
     const shortLabel =
       item.banner.featuredServants?.length &&
@@ -265,7 +274,7 @@ export function groupCampaignBanners<
         normalisedActiveGroup.includes(normalisedTriggerSubtitle));
     const optionSubtitle =
       triggerSubtitle && !isRedundantUnderGroup ? triggerSubtitle : null;
-    buckets.get(activeGroup)!.push({
+    buckets.get(bucketKey)!.push({
       banner: item.banner,
       groupLabel: activeGroup,
       shortLabel,

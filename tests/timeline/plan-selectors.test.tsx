@@ -824,4 +824,47 @@ describe("Plan screen custom selectors and sorting fixes", () => {
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(screen.getByRole("option", { name: /BB Dubai/i })).toBeTruthy();
   });
+
+  it("groups fallback campaign prefixes case-insensitively and ignores Shift+Cmd/Ctrl+K", async () => {
+    const { groupCampaignBanners } =
+      await import("~/app/timeline/_components/plan-selector");
+    const { isCommandKShortcut } =
+      await import("~/app/_lib/use-search-shortcut");
+
+    const grouped = groupCampaignBanners([
+      {
+        id: "b1",
+        name: "Alter Ego Weekly: Kazuradrop",
+        featuredServants: [
+          { id: 423, name: "Kazuradrop", rarity: 5, className: "Alter Ego" },
+        ],
+      },
+      {
+        id: "b2",
+        name: "alter ego weekly: Sitonai",
+        featuredServants: [
+          { id: 224, name: "Sitonai", rarity: 5, className: "Alter Ego" },
+        ],
+      },
+    ]);
+    expect(grouped.map((item) => item.groupLabel)).toEqual([
+      "Alter Ego Weekly",
+      "Alter Ego Weekly",
+    ]);
+
+    expect(
+      isCommandKShortcut(
+        new KeyboardEvent("keydown", { key: "k", metaKey: true }),
+      ),
+    ).toBe(true);
+    expect(
+      isCommandKShortcut(
+        new KeyboardEvent("keydown", {
+          key: "k",
+          metaKey: true,
+          shiftKey: true,
+        }),
+      ),
+    ).toBe(false);
+  });
 });

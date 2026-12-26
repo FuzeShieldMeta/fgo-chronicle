@@ -772,3 +772,56 @@ it("honours an active servantFilter when clicking Plan summons, highlights match
   fireEvent.keyDown(filterInput, { key: "Escape" });
   expect(filterInput.value).toBe("");
 });
+
+it("pre-selects the searched Servant on single-pickup banners without hiding the lone pickup", async () => {
+  const ssr = {
+    id: 410,
+    name: "Aozaki Aoko",
+    className: "foreigner",
+    rarity: 5,
+    thumbnailUrl: null,
+  };
+  const sr = {
+    id: 237,
+    name: "Miyu Edelfelt",
+    className: "caster",
+    rarity: 4,
+    thumbnailUrl: null,
+  };
+  const only = pickup("solo-pickup", "2026-11-07T12:00Z", [
+    { servant: ssr },
+    { servant: sr },
+  ]);
+  const onPlan = vi.fn().mockResolvedValue(true);
+
+  render(
+    <BannerCampaignDetails
+      entry={{ ...only, pickups: [only] }}
+      timeZone="UTC"
+      today="2026-11-11"
+      endDay="2028-11-11"
+      selectedKey={null}
+      searchQuery="miyu"
+      onClose={vi.fn()}
+      onPlan={onPlan}
+    />,
+  );
+
+  // Raw className is normalised cleanly
+  expect(screen.getByText("Foreigner")).toBeTruthy();
+  expect(screen.getByText("Caster")).toBeTruthy();
+
+  const miyuRow = screen
+    .getByRole("link", { name: "Miyu Edelfelt: upcoming NA banners" })
+    .closest("li");
+  expect(miyuRow?.getAttribute("data-matched")).toBe("true");
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Plan summons on Campaign: solo-pickup",
+    }),
+  );
+  await waitFor(() =>
+    expect(onPlan).toHaveBeenCalledExactlyOnceWith(only, 237),
+  );
+});
