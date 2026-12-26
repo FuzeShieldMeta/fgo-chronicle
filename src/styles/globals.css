@@ -11846,6 +11846,10 @@ button[aria-busy="true"],
   align-self: stretch;
 }
 
+.swiss-spine-gap-col::before {
+  display: none;
+}
+
 .swiss-spine-col::before {
   content: "";
   position: absolute;
@@ -11875,10 +11879,6 @@ button[aria-busy="true"],
 
 .timeline-search-swiss-row:last-child .timeline-search-spine-col::before {
   bottom: 14px;
-}
-
-.timeline-search-swiss-row:only-child .timeline-search-spine-col::before {
-  display: none;
 }
 
 .timeline-search-swiss-row[data-spine="paid"]
@@ -13075,10 +13075,6 @@ button[aria-busy="true"],
 
 .timeline-plans-swiss-row:last-child .timeline-plans-spine-col::before {
   bottom: 14px;
-}
-
-.timeline-plans-swiss-row:only-child .timeline-plans-spine-col::before {
-  display: none;
 }
 
 .timeline-plans-swiss-row[data-spine="shortfall"]
@@ -14550,10 +14546,6 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   bottom: 14px;
 }
 
-.schedule-spine-row:only-child .schedule-spine-col::before {
-  display: none;
-}
-
 .schedule-spine-row[data-spine="paid"] .schedule-spine-col::before {
   background: var(--schedule-spine-paid);
 }
@@ -15522,20 +15514,12 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   bottom: 14px;
 }
 
-.servant-spine-list > li:only-child .servant-spine-col::before {
-  display: none;
-}
-
 .servant-spine-row[data-spine="paid"] .servant-spine-col::before {
   background: var(--servant-spine-paid);
 }
 
 .servant-spine-row[data-spine="ended"] .servant-spine-col::before {
   background: var(--servant-spine-ended);
-}
-
-.servant-gap-row .servant-spine-col::before {
-  background: var(--md-outline-variant);
 }
 
 .servant-spine-dot {
