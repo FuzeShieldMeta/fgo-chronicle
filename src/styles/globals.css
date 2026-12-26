@@ -464,7 +464,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 6px clamp(16px, 3vw, 48px);
+  padding: 6px max(clamp(16px, 3vw, 48px), env(safe-area-inset-right, 0px)) 6px
+    max(clamp(16px, 3vw, 48px), env(safe-area-inset-left, 0px));
   border-bottom: 2px solid var(--md-brand-bar-rule);
   background-color: var(--md-brand-bar);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='48' viewBox='0 0 640 48' preserveAspectRatio='none'%3E%3Cpolygon points='0,0 180,0 110,48 0,48' fill='%23ffffff' fill-opacity='0.035'/%3E%3Cpolygon points='180,0 340,0 245,48 110,48' fill='%2338bdf8' fill-opacity='0.03'/%3E%3Cpolygon points='340,0 510,0 430,48 245,48' fill='%23ffffff' fill-opacity='0.025'/%3E%3Cpolygon points='510,0 640,0 640,48 430,48' fill='%2338bdf8' fill-opacity='0.035'/%3E%3C/svg%3E");
@@ -9302,6 +9303,11 @@ button[aria-busy="true"],
     min-height: 36px;
   }
 
+  .paid-sort-toggle button,
+  .paid-evaluate-controls button {
+    min-height: 44px;
+  }
+
   .paid-destiny-slot[data-filled="true"] .paid-destiny-slot-button {
     padding: 44px 8px 10px;
   }
@@ -9459,7 +9465,8 @@ button[aria-busy="true"],
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 48px;
     gap: 0 8px;
-    padding: 2px 12px;
+    padding: 2px max(12px, env(safe-area-inset-right, 0px)) 2px
+      max(12px, env(safe-area-inset-left, 0px));
   }
 
   .timeline-header-brand {
@@ -9493,7 +9500,7 @@ button[aria-busy="true"],
     background: rgb(255 255 255 / 12%);
     color: var(--md-on-brand-bar);
     font: inherit;
-    font-size: 0.9375rem;
+    font-size: 1rem;
     font-weight: 600;
   }
 
@@ -9704,7 +9711,7 @@ button[aria-busy="true"],
   .servant-share-button,
   .timeline-matched-servant-btn,
   .summon-session-actions button,
-  .timeline-search-filter-chip {
+  .timeline-search-chip {
     min-height: 44px;
     min-width: 44px;
   }
@@ -10174,6 +10181,20 @@ button[aria-busy="true"],
 
   .timeline-scroll {
     overflow-y: auto;
+  }
+
+  .timeline-frozen-date {
+    align-items: center;
+    justify-content: center;
+    padding: 4px 6px;
+  }
+
+  .timeline-frozen-date-label {
+    display: none;
+  }
+
+  .timeline-rail-compact-btn {
+    min-height: 30px;
   }
 
   .timeline-ledger,
@@ -11228,13 +11249,23 @@ button[aria-busy="true"],
   .content-app-bar {
     flex-wrap: nowrap;
     gap: 8px;
-    padding: 6px 12px;
+    padding: 6px max(12px, env(safe-area-inset-right, 0px)) 6px
+      max(12px, env(safe-area-inset-left, 0px));
   }
 
   .content-brand {
-    gap: 8px;
-    font-size: 1.0625rem;
+    min-width: 0;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.9375rem;
     white-space: nowrap;
+  }
+
+  .content-brand > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .content-app-bar-actions {
@@ -11248,6 +11279,10 @@ button[aria-busy="true"],
     min-height: 36px;
     padding: 0 9px;
     font-size: 0.8125rem;
+  }
+
+  .content-app-bar .appearance-setting select {
+    font-size: 1rem;
   }
 }
 
@@ -14256,6 +14291,14 @@ div.timeline-plans-servant-trigger .timeline-plans-servant-name {
   font-size: 0.875rem;
 }
 
+@media (max-width: 640px), (pointer: coarse) {
+  .schedule-search-input,
+  .directory-search-wrap .sheet-input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}
+
 .schedule-search-input::placeholder {
   color: var(--md-on-surface-variant);
 }
@@ -16105,7 +16148,7 @@ a.schedule-month-item[data-active="true"] .schedule-month-count {
   .schedule-search-clear,
   .paid-slot-search-clear,
   .summon-listbox-filter-clear {
-    min-height: 30px;
+    min-height: 36px;
     padding: 0 10px;
   }
 }
