@@ -2,11 +2,9 @@ import {
   forecastResourceTypes,
   type ForecastResourceType,
 } from "./player-forecast";
-import { timelineLayout } from "./timeline-layout-config";
 
 export const timelineDisplayStorageKeys = {
   resourceDetails: "fgo-chronicle:timeline-resources",
-  resourceDetailsSession: "fgo-chronicle:timeline-resources:session",
   resourceVisibility: (resource: ForecastResourceType) =>
     `fgo-chronicle:timeline-resources:${resource}`,
   pullFragments: "fgo-chronicle:forecast-pull-fragments",
@@ -36,31 +34,22 @@ export const defaultTimelineDisplaySettings = {
   classicStacking: false,
 } as const;
 
-export function loadResourceDetailsPreference(
+function loadBooleanPreference(
   storage: Storage,
-  options?: {
-    viewportHeight?: number;
-    sessionStorage?: Storage;
-  },
+  key: string,
+  fallback: boolean,
 ): boolean {
-  const sessionStored = options?.sessionStorage?.getItem(
-    timelineDisplayStorageKeys.resourceDetailsSession,
-  );
-  if (sessionStored === "true") return true;
-  if (sessionStored === "false") return false;
-
-  if (
-    options?.viewportHeight !== undefined &&
-    options.viewportHeight <= timelineLayout.shortViewportHeightThreshold
-  ) {
-    return false;
-  }
-
-  const stored = storage.getItem(timelineDisplayStorageKeys.resourceDetails);
-  if (stored === null) {
-    return defaultTimelineDisplaySettings.resourceDetailsExpanded;
-  }
+  const stored = storage.getItem(key);
+  if (stored === null) return fallback;
   return stored === "true";
+}
+
+export function loadResourceDetailsPreference(storage: Storage): boolean {
+  return loadBooleanPreference(
+    storage,
+    timelineDisplayStorageKeys.resourceDetails,
+    defaultTimelineDisplaySettings.resourceDetailsExpanded,
+  );
 }
 
 export function loadHiddenResourcesPreference(
@@ -85,9 +74,9 @@ export function loadPullFragmentsPreference(storage: Storage): boolean {
 }
 
 export function loadClassicStackingPreference(storage: Storage): boolean {
-  const stored = storage.getItem(timelineDisplayStorageKeys.classicStacking);
-  if (stored === null) {
-    return defaultTimelineDisplaySettings.classicStacking;
-  }
-  return stored === "true";
+  return loadBooleanPreference(
+    storage,
+    timelineDisplayStorageKeys.classicStacking,
+    defaultTimelineDisplaySettings.classicStacking,
+  );
 }

@@ -568,7 +568,7 @@ describe("exact-timestamp handover packing, classification, and responsive helpe
     }
   });
 
-  it("auto-collapses Resources on <= 800px viewports and scales banner artwork on tall heads", () => {
+  it("keeps Resources expanded by default and scales banner artwork on tall heads", () => {
     const map = new Map<string, string>();
     const storage: Storage = {
       get length() {
@@ -583,18 +583,11 @@ describe("exact-timestamp handover packing, classification, and responsive helpe
       },
     };
 
-    expect(
-      loadResourceDetailsPreference(storage, {
-        viewportHeight: 768,
-        sessionStorage: storage,
-      }),
-    ).toBe(false);
-    expect(
-      loadResourceDetailsPreference(storage, {
-        viewportHeight: 1080,
-        sessionStorage: storage,
-      }),
-    ).toBe(true);
+    expect(loadResourceDetailsPreference(storage)).toBe(true);
+    storage.setItem(timelineDisplayStorageKeys.resourceDetails, "false");
+    expect(loadResourceDetailsPreference(storage)).toBe(false);
+    storage.setItem(timelineDisplayStorageKeys.resourceDetails, "true");
+    expect(loadResourceDetailsPreference(storage)).toBe(true);
 
     expect(loadClassicStackingPreference(storage)).toBe(false);
     storage.setItem(timelineDisplayStorageKeys.classicStacking, "true");

@@ -25,7 +25,6 @@ export const timelineLayout = {
   maximumInsetLaneCount: 12,
   comfortableLaneCount: DEFAULT_VISIBLE_LANES,
   compactLaneCount: 6,
-  shortViewportHeightThreshold: 800,
   mobileViewportWidthThreshold: 768,
   mobileLandscapeHeightThreshold: 500,
   mobileLandscapeMaxWidth: 960,

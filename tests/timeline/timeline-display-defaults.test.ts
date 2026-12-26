@@ -28,30 +28,12 @@ function storageOf(initial: Record<string, string> = {}): Storage {
 }
 
 describe("timeline-display-defaults", () => {
-  it("resolves resourceDetails preference with session override, short viewport fallback, and localStorage", () => {
+  it("resolves resourceDetails preference from localStorage and defaults to expanded", () => {
     const empty = storageOf();
     expect(loadResourceDetailsPreference(empty)).toBe(
       defaultTimelineDisplaySettings.resourceDetailsExpanded,
     );
-    expect(
-      loadResourceDetailsPreference(empty, {
-        sessionStorage: storageOf({
-          [timelineDisplayStorageKeys.resourceDetailsSession]: "true",
-        }),
-        viewportHeight: 300,
-      }),
-    ).toBe(true);
-    expect(
-      loadResourceDetailsPreference(empty, {
-        sessionStorage: storageOf({
-          [timelineDisplayStorageKeys.resourceDetailsSession]: "false",
-        }),
-        viewportHeight: 1200,
-      }),
-    ).toBe(false);
-    expect(loadResourceDetailsPreference(empty, { viewportHeight: 350 })).toBe(
-      false,
-    );
+    expect(loadResourceDetailsPreference(empty)).toBe(true);
     expect(
       loadResourceDetailsPreference(
         storageOf({ [timelineDisplayStorageKeys.resourceDetails]: "false" }),

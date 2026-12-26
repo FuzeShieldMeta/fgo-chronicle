@@ -767,12 +767,7 @@ function TimelineScheduleContent({
   >(null);
 
   const hydrateFromLocalStorage = useCallback(() => {
-    setResourceDetails(
-      loadResourceDetailsPreference(window.localStorage, {
-        viewportHeight: window.innerHeight,
-        sessionStorage: window.sessionStorage,
-      }),
-    );
+    setResourceDetails(loadResourceDetailsPreference(window.localStorage));
     setHiddenResources(loadHiddenResourcesPreference(window.localStorage));
     const rawProfile = window.localStorage.getItem(playerForecastStorageKey);
     const profile = loadPlayerForecastProfile(window.localStorage);
@@ -1845,13 +1840,16 @@ function TimelineScheduleContent({
     }
   }
 
-  function saveTimelinePreference(key: string, enabled: boolean) {
-    try {
-      window.localStorage.setItem(key, String(enabled));
-    } catch {
-      setRewardStorageError(true);
-    }
-  }
+  const saveTimelinePreference = useCallback(
+    (key: string, enabled: boolean) => {
+      try {
+        window.localStorage.setItem(key, String(enabled));
+      } catch {
+        setRewardStorageError(true);
+      }
+    },
+    [],
+  );
 
   function replaceLocalPlannerState(payload: typeof plannerPayload) {
     inlineProfileRef.current = payload.profile;
@@ -2856,14 +2854,6 @@ function TimelineScheduleContent({
     setSelectedKey(null);
     setResourceDetails(true);
     saveTimelinePreference(timelineDisplayStorageKeys.resourceDetails, true);
-    try {
-      window.sessionStorage.setItem(
-        timelineDisplayStorageKeys.resourceDetailsSession,
-        "true",
-      );
-    } catch {
-      // ignore sessionStorage failure
-    }
     returnToToday({ includeStartingColumn: true });
     requestAnimationFrame(() =>
       scrollRef.current
@@ -2871,6 +2861,17 @@ function TimelineScheduleContent({
         ?.focus({ preventScroll: true }),
     );
   }
+
+  const handleToggleResourceDetails = useCallback(
+    (enabled: boolean) => {
+      setResourceDetails(enabled);
+      saveTimelinePreference(
+        timelineDisplayStorageKeys.resourceDetails,
+        enabled,
+      );
+    },
+    [saveTimelinePreference],
+  );
 
   function updateProfile(
     patch:
@@ -3316,21 +3317,7 @@ function TimelineScheduleContent({
           onSelectIncomeCell={selectIncomeCell}
           visibleMonth={visibleMonth}
           wishlistByKey={wishlistByKey}
-          onToggleResourceDetails={(enabled) => {
-            setResourceDetails(enabled);
-            saveTimelinePreference(
-              timelineDisplayStorageKeys.resourceDetails,
-              enabled,
-            );
-            try {
-              window.sessionStorage.setItem(
-                timelineDisplayStorageKeys.resourceDetailsSession,
-                String(enabled),
-              );
-            } catch {
-              // ignore sessionStorage failure
-            }
-          }}
+          onToggleResourceDetails={handleToggleResourceDetails}
         />
 
         <TimelineSidebar
