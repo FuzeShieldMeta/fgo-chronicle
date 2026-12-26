@@ -15,7 +15,7 @@ export const revalidate = 86400;
 export const metadata = buildPageMetadata({
   title: "FGO NA Upcoming Servant Banners & Dates",
   description:
-    "Look up any Servant's next FGO NA banner by name, class, or rarity. Filter live pickups, standard rate-ups, and paid SQ campaigns in one table.",
+    "Look up any Servant's next FGO NA banner by name, class, or rarity. Filter live pickups, standard rate-ups, and Paid SQ campaigns in one table.",
   path: "/servants",
 });
 

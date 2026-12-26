@@ -8,7 +8,6 @@ import {
 } from "~/app/_lib/json-ld";
 import { buildPageMetadata, getFeaturedScheduleYear } from "~/app/_lib/site";
 import { siteUrl } from "~/app/_lib/site-url";
-import { activeScheduleYears } from "~/app/timeline/_lib/schedule-date";
 import { PityCalculatorClient } from "./_components/pity-calculator-client";
 import {
   pityBonusCaption,
@@ -37,7 +36,6 @@ export default async function PityCalculatorPage({
 }: {
   searchParams?: Promise<PitySearchParams>;
 }) {
-  const activeYear = activeScheduleYears()[0]!;
   const featuredYear = getFeaturedScheduleYear();
   const resolvedParams = searchParams ? await searchParams : {};
   const initialParams = {
@@ -148,8 +146,8 @@ export default async function PityCalculatorPage({
           <footer className="servant-footer">
             <nav aria-label="Site links" className="servant-site-footer">
               <Link href="/">Planner</Link>
-              <Link href={`/schedule/${activeYear}`}>
-                {activeYear} schedule
+              <Link href={`/schedule/${featuredYear}`}>
+                {featuredYear} schedule
               </Link>
               <Link href="/servants">Servants</Link>
               <Link href="/pity-calculator">Pity calculator</Link>

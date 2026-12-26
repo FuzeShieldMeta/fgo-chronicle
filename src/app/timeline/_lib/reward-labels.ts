@@ -125,7 +125,7 @@ function fallbackEnglishLabel(context?: RewardLabelContext): string {
   const typeLabel =
     (context?.sourceType ? fallbackTypeLabels[context.sourceType] : null) ??
     "Event Reward";
-  return eventName ? `${eventName} — ${typeLabel}` : typeLabel;
+  return eventName ? `${eventName} - ${typeLabel}` : typeLabel;
 }
 
 export function hasJapaneseRewardText(value: string): boolean {
@@ -143,7 +143,7 @@ export function englishRewardLabel(
   if (rankUp) {
     const name = servantNames[rankUp[1] ?? ""];
     if (name) {
-      return `${name} — Rank Up Quest${rankUp[2] ? ` ${rankUp[2]}` : ""}`;
+      return `${name} - Rank Up Quest${rankUp[2] ? ` ${rankUp[2]}` : ""}`;
     }
     return `Rank Up Quest${rankUp[2] ? ` ${rankUp[2]}` : ""}`;
   }
@@ -185,17 +185,17 @@ export function englishRewardLabel(
 
   if (unwrapped === "伝承結晶") {
     return context?.sourceType === "EVENT_SHOP"
-      ? "Event Shop — Crystallised Lore"
+      ? "Event Shop - Crystallised Lore"
       : "Crystallised Lore";
   }
   if (unwrapped === "聖杯") {
     return context?.sourceType === "EVENT_SHOP"
-      ? "Event Shop — Holy Grail"
+      ? "Event Shop - Holy Grail"
       : "Holy Grail";
   }
   if (unwrapped === "呼符") {
     return context?.sourceType === "EVENT_SHOP"
-      ? "Event Shop — Summon Ticket"
+      ? "Event Shop - Summon Ticket"
       : "Summon Ticket";
   }
 
@@ -204,7 +204,7 @@ export function englishRewardLabel(
   }
 
   if (unwrapped.startsWith("冠位認定戦")) {
-    return "Grand Duel — Certification Quest";
+    return "Grand Duel - Certification Quest";
   }
 
   const trialQuest = /^(.+?)体験クエスト$/u.exec(unwrapped);
@@ -213,14 +213,14 @@ export function englishRewardLabel(
     const servant = servantNames[rawServant];
     if (servant) return `${servant} Trial Quest`;
     const eventName = nonEmptyEventName(context);
-    return eventName ? `${eventName} — Trial Quest` : "Trial Quest";
+    return eventName ? `${eventName} - Trial Quest` : "Trial Quest";
   }
 
   if (/^(?:プロローグ|序幕|序章)(?:[\s].*)?$/u.test(unwrapped)) {
-    return "Main Quest — Prologue";
+    return "Main Quest - Prologue";
   }
   if (/^(?:エピローグ|終幕|終章)(?:[\s].*)?$/u.test(unwrapped)) {
-    return "Main Quest — Epilogue";
+    return "Main Quest - Epilogue";
   }
 
   const interlude =
@@ -237,7 +237,7 @@ export function englishRewardLabel(
   if (numberedSection) {
     const num = parseJapaneseNumber(numberedSection[1]!);
     const unit = sectionUnitLabels[numberedSection[2]!] ?? "Section";
-    if (num !== null) return `Main Quest — ${unit} ${num}`;
+    if (num !== null) return `Main Quest - ${unit} ${num}`;
   }
 
   const clearNumberedMain =
@@ -247,7 +247,7 @@ export function englishRewardLabel(
   if (clearNumberedMain) {
     const num = parseJapaneseNumber(clearNumberedMain[1]!);
     const unit = sectionUnitLabels[clearNumberedMain[2]!] ?? "Section";
-    if (num !== null) return `Clear Main Quest — ${unit} ${num}.`;
+    if (num !== null) return `Clear Main Quest - ${unit} ${num}.`;
   }
 
   if (/^(?:すべて|全て)のミッションをクリアせよ$/u.test(unwrapped)) {

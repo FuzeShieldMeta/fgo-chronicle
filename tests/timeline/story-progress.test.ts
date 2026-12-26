@@ -133,10 +133,10 @@ describe("story progress", () => {
 describe("English reward labels", () => {
   it("translates a Rank Up label using an unambiguous servant name", () => {
     expect(englishRewardLabel("強化クエスト ステンノ 3")).toBe(
-      "Stheno — Rank Up Quest 3",
+      "Stheno - Rank Up Quest 3",
     );
     expect(englishRewardLabel("Clear 強化クエスト ステンノ 3.")).toBe(
-      "Complete Stheno — Rank Up Quest 3.",
+      "Complete Stheno - Rank Up Quest 3.",
     );
   });
   it("translates whole-story missions and section labels without changing unknown text", () => {

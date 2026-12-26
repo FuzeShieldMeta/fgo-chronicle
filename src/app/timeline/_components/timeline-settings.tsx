@@ -14,6 +14,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { AppearanceControl } from "~/app/_components/appearance-control";
+import { getFeaturedScheduleYear } from "~/app/_lib/site";
 import { kofiSupportUrl } from "~/app/_lib/support";
 import { formatCalendarDay } from "../_lib/schedule-date";
 import { TimelinePanel } from "./timeline-panel";
@@ -170,9 +171,7 @@ export function TimelineSettingsDetails({
         <nav className="timeline-settings-links" aria-label="Planner guides">
           <Link href="/servants">Servant directory</Link>
           <Link href="/pity-calculator">Pity calculator</Link>
-          <Link
-            href={`/schedule/${(validLastCheckedAt ?? new Date()).getUTCFullYear()}`}
-          >
+          <Link href={`/schedule/${getFeaturedScheduleYear()}`}>
             Yearly schedule
           </Link>
           <Link href="/methodology">Methodology</Link>

@@ -324,9 +324,9 @@ export function ServantDirectoryClient({
             onChange={(event) => setRarity(event.target.value)}
           >
             <option value="">All rarities</option>
-            <option value="5">5★</option>
-            <option value="4">4★</option>
-            <option value="low">1–3★</option>
+            <option value="5">★5</option>
+            <option value="4">★4</option>
+            <option value="low">★1-★3</option>
           </select>
         </label>
         <label className="sheet-field">
@@ -452,7 +452,7 @@ export function ServantDirectoryClient({
           )}
       </ul>
       {!matches.length && (
-        <div className="sheet-callout directory-empty-callout">
+        <div className="sheet-callout directory-empty-callout" role="status">
           <p>
             No Servants match these filters.
             {hiddenWithoutUpcomingCount > 0

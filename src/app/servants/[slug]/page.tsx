@@ -128,13 +128,13 @@ export async function generateMetadata({
         : nameLength <= 21
           ? `${servant.name} FGO NA GSSR Dates`
           : `${servant.name} GSSR Dates`;
-    description = `Upcoming FGO NA banners for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}): paid SQ Lucky Bag and Destiny Order pools plus projected dates, excluded from SQ forecast.`;
+    description = `Upcoming FGO NA banners for ${servant.name} (${servant.rarity != null ? `★${servant.rarity}` : "★?"} ${servant.className}): Paid SQ Lucky Bag and Destiny Order pools plus projected dates, excluded from SQ forecast.`;
   } else {
     title =
       nameLength <= 21
         ? `${servant.name} FGO NA Banners & Dates`
         : `${servant.name} Banners & Dates`;
-    description = `FGO NA banner schedule for ${servant.name} (${servant.rarity ?? "?"}★ ${servant.className}). No upcoming banners in the next 2 years; view NP1-NP6 summon odds and future updates.`;
+    description = `FGO NA banner schedule for ${servant.name} (${servant.rarity != null ? `★${servant.rarity}` : "★?"} ${servant.className}). No upcoming banners in the next 2 years; view NP1-NP6 summon odds and future updates.`;
   }
 
   return buildPageMetadata({

@@ -76,10 +76,10 @@ describe("englishRewardLabel", () => {
   it("translates rank-up quests, story sections, story clears, nested Clear wrappers, and preserves unknown labels", () => {
     const [jpServant, enServant] = Object.entries(servants.names)[0]!;
     expect(englishRewardLabel(`強化クエスト ${jpServant}`)).toBe(
-      `${enServant} — Rank Up Quest`,
+      `${enServant} - Rank Up Quest`,
     );
     expect(englishRewardLabel(`強化クエスト ${jpServant} 2`)).toBe(
-      `${enServant} — Rank Up Quest 2`,
+      `${enServant} - Rank Up Quest 2`,
     );
     expect(englishRewardLabel("強化クエスト UnknownServantXYZ")).toBe(
       "Rank Up Quest",
@@ -93,7 +93,7 @@ describe("englishRewardLabel", () => {
       `Clear ${chapter.name}.`,
     );
     expect(englishRewardLabel(`Clear 強化クエスト ${jpServant}.`)).toBe(
-      `Complete ${enServant} — Rank Up Quest.`,
+      `Complete ${enServant} - Rank Up Quest.`,
     );
     expect(englishRewardLabel("Clear Unmatched Label.")).toBe(
       "Clear Unmatched Label.",
@@ -104,17 +104,17 @@ describe("englishRewardLabel", () => {
   it("translates Japanese event quests, challenge quests, shop items, missions, and falls back cleanly", () => {
     expect(
       englishRewardLabel("『第7幕　～パ・ド・ドゥ　金平糖の精の踊り～』"),
-    ).toBe("Main Quest — Act 7");
+    ).toBe("Main Quest - Act 7");
     expect(
       englishRewardLabel(
         "Clear 『第7幕　～パ・ド・ドゥ　金平糖の精の踊り～』.",
       ),
-    ).toBe("Clear Main Quest — Act 7.");
+    ).toBe("Clear Main Quest - Act 7.");
     expect(englishRewardLabel("第四節 幻想令嬢ロマンチカ")).toBe(
-      "Main Quest — Section 4",
+      "Main Quest - Section 4",
     );
     expect(englishRewardLabel("プロローグ 神罰の雨")).toBe(
-      "Main Quest — Prologue",
+      "Main Quest - Prologue",
     );
     expect(englishRewardLabel("幕間２")).toBe("Interlude 2");
     expect(englishRewardLabel("【高難易度】真夏のPeriod.")).toBe(
@@ -124,15 +124,15 @@ describe("englishRewardLabel", () => {
       "Clear Challenge Quest.",
     );
     expect(englishRewardLabel("冠位認定戦〔セイバー〕")).toBe(
-      "Grand Duel — Certification Quest",
+      "Grand Duel - Certification Quest",
     );
     expect(
       englishRewardLabel("Ｕ－オルガマリー体験クエスト", {
         eventName: "10th Anniversary",
       }),
-    ).toBe("10th Anniversary — Trial Quest");
+    ).toBe("10th Anniversary - Trial Quest");
     expect(englishRewardLabel("伝承結晶", { sourceType: "EVENT_SHOP" })).toBe(
-      "Event Shop — Crystallised Lore",
+      "Event Shop - Crystallised Lore",
     );
     expect(englishRewardLabel("すべてのミッションをクリアせよ")).toBe(
       "Complete all event missions",
@@ -152,12 +152,12 @@ describe("englishRewardLabel", () => {
         eventName: "GUDAGUDA Shinsengumi",
         sourceType: "QUEST_CLEAR",
       }),
-    ).toBe("GUDAGUDA Shinsengumi — Quest Clear");
+    ).toBe("GUDAGUDA Shinsengumi - Quest Clear");
     expect(
       englishRewardLabel("Clear 南極.", {
         eventName: "Final Chapter",
         sourceType: "QUEST_CLEAR",
       }),
-    ).toBe("Clear Final Chapter — Quest Clear.");
+    ).toBe("Clear Final Chapter - Quest Clear.");
   });
 });
