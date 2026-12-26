@@ -116,6 +116,13 @@ export default async function Image({
     : !standard && first
       ? colours.goldTagText
       : colours.secondaryText;
+  const spineColor = isLiveNow
+    ? colours.positive
+    : standard
+      ? colours.summonRail
+      : first
+        ? colours.summonGold
+        : colours.borderL1;
 
   const pickupsPrimary =
     standardCount > 0
@@ -321,51 +328,88 @@ export default async function Image({
           <div
             style={{
               display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
+              alignItems: "stretch",
               width: 440,
               flexShrink: 0,
-              paddingLeft: 26,
-              borderLeft:
-                "3px solid " +
-                (isLiveNow ? colours.positive : colours.summonGold),
-              gap: 8,
+              gap: 18,
             }}
           >
-            <span
-              style={{
-                fontSize: 15,
-                fontWeight: 700,
-                letterSpacing: 0.9,
-                color: rightEyebrowColor,
-              }}
-            >
-              {rightEyebrow}
-            </span>
-            <span
-              style={{
-                fontSize: 40,
-                fontWeight: 700,
-                color: colours.primaryText,
-                lineHeight: 1.1,
-              }}
-            >
-              {isLiveNow ? "Live now" : dateLabel}
-            </span>
             <div
               style={{
-                display: "-webkit-box",
-                WebkitLineClamp: 3,
-                WebkitBoxOrient: "vertical",
-                overflow: "hidden",
-                fontSize: 21,
-                fontWeight: 400,
-                color: colours.secondaryText,
-                lineHeight: 1.35,
-                maxHeight: 86,
+                display: "flex",
+                position: "relative",
+                width: 15,
+                flexShrink: 0,
+                justifyContent: "center",
               }}
             >
-              {nextTitle ?? "No upcoming NA banner in the next 2 years"}
+              <div
+                style={{
+                  position: "absolute",
+                  top: 9,
+                  bottom: 0,
+                  left: 6,
+                  width: 3,
+                  background: spineColor,
+                }}
+              />
+              <div
+                style={{
+                  position: "relative",
+                  width: 13,
+                  height: 13,
+                  marginTop: 3,
+                  borderRadius: 999,
+                  background: spineColor,
+                  border: "2px solid " + colours.surfaceL1,
+                }}
+              />
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                flex: 1,
+                minWidth: 0,
+                gap: 8,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 15,
+                  fontWeight: 700,
+                  letterSpacing: 0.9,
+                  color: rightEyebrowColor,
+                }}
+              >
+                {rightEyebrow}
+              </span>
+              <span
+                style={{
+                  fontSize: 40,
+                  fontWeight: 700,
+                  color: colours.primaryText,
+                  lineHeight: 1.1,
+                }}
+              >
+                {isLiveNow ? "Live now" : dateLabel}
+              </span>
+              <div
+                style={{
+                  display: "-webkit-box",
+                  WebkitLineClamp: 3,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                  fontSize: 21,
+                  fontWeight: 400,
+                  color: colours.secondaryText,
+                  lineHeight: 1.35,
+                  maxHeight: 86,
+                }}
+              >
+                {nextTitle ?? "No upcoming NA banner in the next 2 years"}
+              </div>
             </div>
           </div>
         </div>
